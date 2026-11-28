@@ -42,23 +42,257 @@ export function decodeValue(value) {
 }
 
 export function encodeRow(row) {
-  const out = {};
-  for (const [k, v] of Object.entries(row)) {
-    out[k] = encodeValue(v);
-  }
-  return out;
+  return Object.fromEntries(
+    Object.entries(row).map(([k, v]) => [k, encodeValue(v)])
+  );
 }
 
 export function decodeRow(row) {
-  const out = {};
-  for (const [k, v] of Object.entries(row)) {
-    out[k] = decodeValue(v);
-  }
-  return out;
+  return Object.fromEntries(
+    Object.entries(row).map(([k, v]) => [k, decodeValue(v)])
+  );
 }
 
 export function isValidIdentifier(name) {
   return typeof name === "string" && /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name);
+}
+
+function unquoteSqlIdentifier(raw) {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
+    return trimmed.slice(1, -1).replace(/""/g, '"');
+  }
+  if (trimmed.startsWith("`") && trimmed.endsWith("`") && trimmed.length >= 2) {
+    return trimmed.slice(1, -1).replace(/``/g, "`");
+  }
+  if (trimmed.startsWith("[") && trimmed.endsWith("]") && trimmed.length >= 2) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed;
+}
+
+function splitTopLevelSqlItems(body) {
+  const items = [];
+  let current = "";
+  let depth = 0;
+  let inSingle = false;
+  let inDouble = false;
+  let inBacktick = false;
+  let inBracket = false;
+
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    const next = body[i + 1];
+
+    if (inSingle) {
+      current += ch;
+      if (ch === "'" && next === "'") {
+        current += next;
+        i += 1;
+      } else if (ch === "'") {
+        inSingle = false;
+      }
+      continue;
+    }
+    if (inDouble) {
+      current += ch;
+      if (ch === '"' && next === '"') {
+        current += next;
+        i += 1;
+      } else if (ch === '"') {
+        inDouble = false;
+      }
+      continue;
+    }
+    if (inBacktick) {
+      current += ch;
+      if (ch === "`" && next === "`") {
+        current += next;
+        i += 1;
+      } else if (ch === "`") {
+        inBacktick = false;
+      }
+      continue;
+    }
+    if (inBracket) {
+      current += ch;
+      if (ch === "]") {
+        inBracket = false;
+      }
+      continue;
+    }
+
+    if (ch === "'") {
+      inSingle = true;
+      current += ch;
+    } else if (ch === '"') {
+      inDouble = true;
+      current += ch;
+    } else if (ch === "`") {
+      inBacktick = true;
+      current += ch;
+    } else if (ch === "[") {
+      inBracket = true;
+      current += ch;
+    } else if (ch === "(") {
+      depth += 1;
+      current += ch;
+    } else if (ch === ")") {
+      depth -= 1;
+      current += ch;
+    } else if (ch === "," && depth === 0) {
+      if (current.trim()) items.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  if (current.trim()) items.push(current.trim());
+  return items;
+}
+
+/**
+ * Parses column names from a SQLite CREATE TABLE DDL statement and verifies
+ * that the declared table name matches expectedTableName.
+ * @param {string} ddl
+ * @param {string} expectedTableName
+ * @returns {Set<string>}
+ */
+export function parseCreateTableColumns(ddl, expectedTableName) {
+  if (typeof ddl !== "string" || !ddl.trim()) {
+    throw new Error(`Invalid v3 backup file: empty DDL for table "${expectedTableName}".`);
+  }
+
+  const headerMatch = ddl
+    .trim()
+    .match(
+      /^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?("(?:[^"]|"")+"|`(?:[^`]|``)+`|\[[^\]]+\]|[a-zA-Z_][a-zA-Z0-9_]*)\s*\(/i
+    );
+  if (!headerMatch) {
+    throw new Error(
+      `Invalid v3 backup file: DDL for "${expectedTableName}" is not a valid CREATE TABLE statement.`
+    );
+  }
+
+  const declaredTable = unquoteSqlIdentifier(headerMatch[1]);
+  if (declaredTable !== expectedTableName) {
+    throw new Error(
+      `Invalid v3 backup file: DDL table name "${declaredTable}" does not match objects.tables name "${expectedTableName}".`
+    );
+  }
+
+  const openIdx = ddl.indexOf("(");
+  let depth = 0;
+  let closeIdx = -1;
+  let inSingle = false;
+  let inDouble = false;
+  let inBacktick = false;
+  let inBracket = false;
+
+  for (let i = openIdx; i < ddl.length; i++) {
+    const ch = ddl[i];
+    const next = ddl[i + 1];
+    if (inSingle) {
+      if (ch === "'" && next === "'") i += 1;
+      else if (ch === "'") inSingle = false;
+      continue;
+    }
+    if (inDouble) {
+      if (ch === '"' && next === '"') i += 1;
+      else if (ch === '"') inDouble = false;
+      continue;
+    }
+    if (inBacktick) {
+      if (ch === "`" && next === "`") i += 1;
+      else if (ch === "`") inBacktick = false;
+      continue;
+    }
+    if (inBracket) {
+      if (ch === "]") inBracket = false;
+      continue;
+    }
+    if (ch === "'") inSingle = true;
+    else if (ch === '"') inDouble = true;
+    else if (ch === "`") inBacktick = true;
+    else if (ch === "[") inBracket = true;
+    else if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        closeIdx = i;
+        break;
+      }
+    }
+  }
+
+  if (closeIdx === -1) {
+    throw new Error(
+      `Invalid v3 backup file: malformed parentheses in CREATE TABLE DDL for "${expectedTableName}".`
+    );
+  }
+
+  const body = ddl.slice(openIdx + 1, closeIdx);
+  const items = splitTopLevelSqlItems(body);
+  const columns = new Set();
+
+  for (const item of items) {
+    if (/^(CONSTRAINT|PRIMARY\s+KEY|FOREIGN\s+KEY|UNIQUE|CHECK)\b/i.test(item)) {
+      continue;
+    }
+    const colMatch = item.match(
+      /^("(?:[^"]|"")+"|`(?:[^`]|``)+`|\[[^\]]+\]|[a-zA-Z_][a-zA-Z0-9_]*)(?:\s|$)/
+    );
+    if (!colMatch) {
+      throw new Error(
+        `Invalid v3 backup file: malformed column definition "${item}" in table "${expectedTableName}".`
+      );
+    }
+    const colName = unquoteSqlIdentifier(colMatch[1]);
+    if (!isValidIdentifier(colName)) {
+      throw new Error(
+        `Invalid v3 backup file: unsafe column name "${colName}" in DDL for "${expectedTableName}".`
+      );
+    }
+    if (columns.has(colName)) {
+      throw new Error(
+        `Invalid v3 backup file: duplicate column "${colName}" in DDL for "${expectedTableName}".`
+      );
+    }
+    columns.add(colName);
+  }
+
+  if (columns.size === 0) {
+    throw new Error(
+      `Invalid v3 backup file: CREATE TABLE DDL for "${expectedTableName}" declares zero columns.`
+    );
+  }
+  return columns;
+}
+
+function isPlainRowObject(val) {
+  if (!val || typeof val !== "object" || Array.isArray(val)) return false;
+  const proto = Object.getPrototypeOf(val);
+  return proto === Object.prototype || proto === null;
+}
+
+function isValidEncodedBlob(val) {
+  if (!isPlainRowObject(val)) return false;
+  const keys = Object.keys(val);
+  if (keys.length !== 3) return false;
+  if (val.__type !== "blob" || val.encoding !== "base64" || typeof val.data !== "string") {
+    return false;
+  }
+  const clean = val.data.replace(/\s+/g, "");
+  return clean.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(clean);
+}
+
+function isSupportedSqliteValue(val) {
+  if (val === null) return true;
+  if (typeof val === "string") return true;
+  if (typeof val === "number") return Number.isFinite(val);
+  if (typeof val === "boolean") return true;
+  if (isValidEncodedBlob(val)) return true;
+  return false;
 }
 
 export function validateBackupPayload(backup, options = {}) {
@@ -185,6 +419,59 @@ export function validateBackupPayload(backup, options = {}) {
         throw new Error(
           `Invalid v3 backup file: rowCount mismatch for table "${name}" (rowCounts=${count}, rows.length=${backup.tables[name].length}).`
         );
+      }
+    }
+
+    // Strict per-table DDL and row validation
+    for (const [tableName, sql] of objectTablesByName.entries()) {
+      const ddlCols = parseCreateTableColumns(sql, tableName);
+      const rows = backup.tables[tableName];
+      let firstRowCols = null;
+
+      for (let rowIdx = 0; rowIdx < rows.length; rowIdx++) {
+        const row = rows[rowIdx];
+        if (!isPlainRowObject(row)) {
+          throw new Error(
+            `Invalid v3 backup file: row ${rowIdx} in table "${tableName}" must be a plain object.`
+          );
+        }
+        const rowKeys = Object.keys(row);
+        if (rowKeys.length === 0) {
+          throw new Error(
+            `Invalid v3 backup file: row ${rowIdx} in table "${tableName}" must not be an empty object.`
+          );
+        }
+        for (const col of rowKeys) {
+          if (!isValidIdentifier(col)) {
+            throw new Error(
+              `Invalid v3 backup file: unsafe column name "${col}" in row ${rowIdx} of table "${tableName}".`
+            );
+          }
+          if (!ddlCols.has(col)) {
+            throw new Error(
+              `Invalid v3 backup file: column "${col}" in row ${rowIdx} of table "${tableName}" is not declared in CREATE TABLE DDL.`
+            );
+          }
+          if (!isSupportedSqliteValue(row[col])) {
+            throw new Error(
+              `Invalid v3 backup file: unsupported value for "${tableName}.${col}" at row ${rowIdx}.`
+            );
+          }
+        }
+        for (const ddlCol of ddlCols) {
+          if (!Object.hasOwn(row, ddlCol)) {
+            throw new Error(
+              `Invalid v3 backup file: row ${rowIdx} in table "${tableName}" is missing DDL column "${ddlCol}".`
+            );
+          }
+        }
+        if (!firstRowCols) {
+          firstRowCols = new Set(rowKeys);
+        } else if (rowKeys.length !== firstRowCols.size || rowKeys.some((k) => !firstRowCols.has(k))) {
+          throw new Error(
+            `Invalid v3 backup file: row ${rowIdx} in table "${tableName}" has a different column set from row 0.`
+          );
+        }
       }
     }
     if (backup.sequences !== undefined) {

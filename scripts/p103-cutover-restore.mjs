@@ -430,7 +430,8 @@ export async function verifyCutoverTargetDatabase(client, backup) {
 }
 
 /**
- * Executes dry-run or live Production cutover restore against a libSQL-compatible client.
+ * Executes dry-run or live Production cutover restore against a libSQL-compatible client
+ * using atomic `client.migrate(stmts)` (single transaction with foreign_keys OFF/ON).
  */
 export async function runCutoverRestore({
   client,
@@ -473,30 +474,30 @@ export async function runCutoverRestore({
     };
   }
 
+  if (typeof client?.migrate !== "function") {
+    throw new Error(
+      "Fail closed: target database client does not support atomic migrate(stmts)."
+    );
+  }
+
+  const stmts = [];
   const restoredCounts = {};
   const schemaMap = Object.fromEntries(tableDefs.map((t) => [t.name, t.sql]));
 
-  await client.execute("PRAGMA foreign_keys = OFF;");
-
-  // 1. Create tables
-  for (const { name, sql } of tableDefs) {
-    try {
-      const safeDdl = makeIfNotExistsDdl(
-        sql,
-        /^CREATE\s+TABLE\b(?!\s+IF\s+NOT\s+EXISTS)/i
-      );
-      await client.execute(safeDdl);
-    } catch (err) {
-      throw new Error(
-        `Failed creating table "${name}": ${err instanceof Error ? err.message : String(err)}. Fail closed: provision a fresh empty target database before retrying.`
-      );
-    }
+  // 1. CREATE TABLE statements (preserving parent/child order)
+  for (const { sql } of tableDefs) {
+    const safeDdl = makeIfNotExistsDdl(
+      sql,
+      /^CREATE\s+TABLE\b(?!\s+IF\s+NOT\s+EXISTS)/i
+    );
+    stmts.push(safeDdl);
   }
 
-  // 2. Restore row data (before triggers are created)
+  // 2. Parameterized INSERT statements (before triggers are created)
   for (const [tableName, rows] of Object.entries(backup.tables)) {
-    if (!isValidIdentifier(tableName) || !Array.isArray(rows)) continue;
-
+    if (!isValidIdentifier(tableName) || !Array.isArray(rows)) {
+      throw new Error(`Restore blocked: invalid table entry "${tableName}".`);
+    }
     if (!schemaMap[tableName]) {
       throw new Error(
         `Restore blocked: missing DDL in objects.tables for data table "${tableName}".`
@@ -509,26 +510,25 @@ export async function runCutoverRestore({
     }
 
     const decodedRows = rows.map((r) => decodeRow(r));
-    const cols = Object.keys(decodedRows[0]).filter((c) => isValidIdentifier(c));
-    if (cols.length === 0) {
+    if (decodedRows.length === 0) {
       restoredCounts[tableName] = 0;
       continue;
+    }
+    const cols = Object.keys(decodedRows[0]);
+    if (cols.length === 0 || cols.some((c) => !isValidIdentifier(c))) {
+      throw new Error(
+        `Restore blocked: invalid or empty columns in table "${tableName}".`
+      );
     }
 
     const placeholders = cols.map(() => "?").join(", ");
     const insertSql = `INSERT INTO "${tableName}" (${cols.map((c) => `"${c}"`).join(", ")}) VALUES (${placeholders});`;
 
     for (const row of decodedRows) {
-      try {
-        await client.execute({
-          sql: insertSql,
-          args: cols.map((c) => (row[c] === undefined ? null : row[c])),
-        });
-      } catch (err) {
-        throw new Error(
-          `Failed inserting row into table "${tableName}": ${err instanceof Error ? err.message : String(err)}. Fail closed: provision a fresh empty target database before retrying.`
-        );
-      }
+      stmts.push({
+        sql: insertSql,
+        args: cols.map((c) => (row[c] === undefined ? null : row[c])),
+      });
     }
     restoredCounts[tableName] = decodedRows.length;
   }
@@ -540,62 +540,58 @@ export async function runCutoverRestore({
     triggers: 0,
   };
 
-  // 3. Create indexes
+  // 3. CREATE INDEX statements
   for (const idx of backup.objects.indexes) {
-    try {
-      const safeSql = makeIfNotExistsDdl(
-        idx.sql,
-        /^CREATE\s+(?:UNIQUE\s+)?INDEX\b(?!\s+IF\s+NOT\s+EXISTS)/i
-      );
-      await client.execute(safeSql);
-      objectCounts.indexes += 1;
-    } catch (err) {
-      throw new Error(
-        `Failed creating index "${idx.name}": ${err instanceof Error ? err.message : String(err)}. Fail closed: provision a fresh empty target database before retrying.`
-      );
-    }
+    const safeSql = makeIfNotExistsDdl(
+      idx.sql,
+      /^CREATE\s+(?:UNIQUE\s+)?INDEX\b(?!\s+IF\s+NOT\s+EXISTS)/i
+    );
+    stmts.push(safeSql);
+    objectCounts.indexes += 1;
   }
 
-  // 4. Create views in dependency order
-  await restoreViewsWithDependencies(backup.objects.views, (sql) =>
-    client.execute(sql)
-  );
-  objectCounts.views = backup.objects.views.length;
+  // 4. CREATE VIEW statements
+  for (const view of backup.objects.views) {
+    const safeSql = makeIfNotExistsDdl(
+      view.sql,
+      /^CREATE\s+VIEW\b(?!\s+IF\s+NOT\s+EXISTS)/i
+    );
+    stmts.push(safeSql);
+    objectCounts.views += 1;
+  }
 
-  // 5. Create triggers AFTER historical data is restored
+  // 5. CREATE TRIGGER statements AFTER historical data is restored
   for (const trg of backup.objects.triggers) {
-    try {
-      const safeSql = makeIfNotExistsDdl(
-        trg.sql,
-        /^CREATE\s+TRIGGER\b(?!\s+IF\s+NOT\s+EXISTS)/i
-      );
-      await client.execute(safeSql);
-      objectCounts.triggers += 1;
-    } catch (err) {
-      throw new Error(
-        `Failed creating trigger "${trg.name}": ${err instanceof Error ? err.message : String(err)}. Fail closed: provision a fresh empty target database before retrying.`
-      );
-    }
+    const safeSql = makeIfNotExistsDdl(
+      trg.sql,
+      /^CREATE\s+TRIGGER\b(?!\s+IF\s+NOT\s+EXISTS)/i
+    );
+    stmts.push(safeSql);
+    objectCounts.triggers += 1;
   }
 
   // 6. Restore sqlite_sequence for AUTOINCREMENT tables
   if (Array.isArray(backup.sequences) && backup.sequences.length > 0) {
     for (const seqEntry of backup.sequences) {
-      if (!isValidIdentifier(seqEntry.name)) continue;
-      try {
-        await client.execute({
-          sql: `INSERT INTO sqlite_sequence (name, seq) VALUES (?, MAX(?, COALESCE((SELECT MAX(rowid) FROM "${seqEntry.name}"), 0)));`,
-          args: [seqEntry.name, seqEntry.seq],
-        });
-      } catch (err) {
+      if (!isValidIdentifier(seqEntry.name)) {
         throw new Error(
-          `Failed restoring sqlite_sequence for "${seqEntry.name}": ${err instanceof Error ? err.message : String(err)}. Fail closed: provision a fresh empty target database before retrying.`
+          `Restore blocked: unsafe sqlite_sequence table name "${seqEntry.name}".`
         );
       }
+      stmts.push({
+        sql: `INSERT INTO sqlite_sequence (name, seq) VALUES (?, MAX(?, COALESCE((SELECT MAX(rowid) FROM "${seqEntry.name}"), 0)));`,
+        args: [seqEntry.name, seqEntry.seq],
+      });
     }
   }
 
-  await client.execute("PRAGMA foreign_keys = ON;");
+  try {
+    await client.migrate(stmts);
+  } catch (err) {
+    throw new Error(
+      `Atomic migrate failed and rolled back: ${err instanceof Error ? err.message : String(err)}. Fail closed: provision a fresh empty target database before retrying.`
+    );
+  }
 
   const verification = await verifyCutoverTargetDatabase(client, backup);
 

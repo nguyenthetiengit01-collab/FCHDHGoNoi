@@ -5,6 +5,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 import { generateBackupKeypair, encryptBufferWithPublicKey } from "../../scripts/backup-crypto.mjs";
+import { decodeRow, encodeRow } from "../../scripts/lib/backup-format.mjs";
 import {
   APPROVED_CUTOVER_TARGET_HOST,
   assertEmptyTargetDatabase,
@@ -19,30 +20,59 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "gonoi-p103-cutover-"));
 
 function createSqliteLibsqlAdapter(db: DatabaseSync) {
   const executedSql: string[] = [];
+  const runStmt = (stmt: string | { sql: string; args?: unknown[] }) => {
+    const sql = typeof stmt === "string" ? stmt : stmt.sql;
+    const args = typeof stmt === "string" ? [] : stmt.args || [];
+    executedSql.push(sql);
+
+    const trimmed = sql.trim().toUpperCase();
+    if (
+      trimmed.startsWith("SELECT") ||
+      trimmed.startsWith("PRAGMA TABLE_INFO") ||
+      trimmed.startsWith("PRAGMA INTEGRITY_CHECK") ||
+      trimmed.startsWith("PRAGMA FOREIGN_KEY_CHECK")
+    ) {
+      const rows = db.prepare(sql).all(...(args as never[]));
+      return { rows };
+    }
+
+    if (args.length > 0) {
+      db.prepare(sql).run(...(args as never[]));
+    } else {
+      db.exec(sql);
+    }
+    return { rows: [] };
+  };
+
   return {
     executedSql,
     async execute(stmt: string | { sql: string; args?: unknown[] }) {
-      const sql = typeof stmt === "string" ? stmt : stmt.sql;
-      const args = typeof stmt === "string" ? [] : stmt.args || [];
-      executedSql.push(sql);
-
-      const trimmed = sql.trim().toUpperCase();
-      if (
-        trimmed.startsWith("SELECT") ||
-        trimmed.startsWith("PRAGMA TABLE_INFO") ||
-        trimmed.startsWith("PRAGMA INTEGRITY_CHECK") ||
-        trimmed.startsWith("PRAGMA FOREIGN_KEY_CHECK")
-      ) {
-        const rows = db.prepare(sql).all(...(args as never[]));
-        return { rows };
+      return runStmt(stmt);
+    },
+    async migrate(stmts: Array<string | { sql: string; args?: unknown[] }>) {
+      db.exec("PRAGMA foreign_keys = OFF;");
+      db.exec("BEGIN;");
+      const results = [];
+      try {
+        for (const stmt of stmts) {
+          results.push(runStmt(stmt));
+        }
+        db.exec("COMMIT;");
+        return results;
+      } catch (err) {
+        try {
+          db.exec("ROLLBACK;");
+        } catch {
+          // Ignore rollback error
+        }
+        throw err;
+      } finally {
+        try {
+          db.exec("PRAGMA foreign_keys = ON;");
+        } catch {
+          // Ignore pragma restore error
+        }
       }
-
-      if (args.length > 0) {
-        db.prepare(sql).run(...(args as never[]));
-      } else {
-        db.exec(sql);
-      }
-      return { rows: [] };
     },
     close() {
       db.close();
@@ -440,6 +470,117 @@ describe("P103 Production Cutover Restore Tooling", () => {
       }
     });
 
+    it("rejects all 14 malformed v3 row/DDL/BLOB payloads before any DB call (executedSql empty)", async () => {
+      const valid = buildValidP103BackupV3();
+      const clone = () => JSON.parse(JSON.stringify(valid));
+
+      const malformedCases: Array<{ label: string; mutate: (b: ReturnType<typeof clone>) => void }> = [
+        { label: "row null", mutate: (b) => { b.tables.payments[0] = null; } },
+        { label: "row string", mutate: (b) => { b.tables.payments[0] = "not-an-object"; } },
+        { label: "row number", mutate: (b) => { b.tables.payments[0] = 42; } },
+        { label: "row array", mutate: (b) => { b.tables.payments[0] = [10, 1, 50000]; } },
+        { label: "empty object row", mutate: (b) => { b.tables.payments[0] = {}; } },
+        {
+          label: "missing column",
+          mutate: (b) => {
+            delete b.tables.payments[0].amount;
+          },
+        },
+        {
+          label: "extra column",
+          mutate: (b) => {
+            b.tables.payments[0].extra_col = "unexpected";
+          },
+        },
+        {
+          label: "unsafe column name",
+          mutate: (b) => {
+            b.tables.payments[0]["bad-col; DROP TABLE players"] = 1;
+          },
+        },
+        {
+          label: "two rows with different column sets",
+          mutate: (b) => {
+            const row1 = { ...b.tables.payments[0], id: 11 };
+            delete row1.amount;
+            b.tables.payments.push(row1);
+            b.rowCounts.payments = 2;
+          },
+        },
+        {
+          label: "DDL table name mismatch vs objects.tables[].name",
+          mutate: (b) => {
+            const badDdl = "CREATE TABLE other_table (id INTEGER PRIMARY KEY, player_id INTEGER, amount INTEGER)";
+            b.schema.payments = badDdl;
+            const obj = b.objects.tables.find((t: { name: string }) => t.name === "payments");
+            obj.sql = badDdl;
+          },
+        },
+        {
+          label: "DDL missing column present in row",
+          mutate: (b) => {
+            const badDdl = "CREATE TABLE payments (id INTEGER PRIMARY KEY AUTOINCREMENT, player_id INTEGER NOT NULL)";
+            b.schema.payments = badDdl;
+            const obj = b.objects.tables.find((t: { name: string }) => t.name === "payments");
+            obj.sql = badDdl;
+          },
+        },
+        {
+          label: "malformed BLOB payload",
+          mutate: (b) => {
+            b.tables.players[0].avatar = { __type: "blob", encoding: "hex", data: "deadbeef" };
+          },
+        },
+        {
+          label: "missing prototype-named column constructor",
+          mutate: (b) => {
+            const ddl = "CREATE TABLE proto_ctor (id INTEGER PRIMARY KEY, constructor TEXT)";
+            b.schema.proto_ctor = ddl;
+            b.objects.tables.push({ name: "proto_ctor", sql: ddl });
+            b.tables.proto_ctor = [{ id: 1 }];
+            b.rowCounts.proto_ctor = 1;
+          },
+        },
+        {
+          label: "missing prototype-named column toString",
+          mutate: (b) => {
+            const ddl = "CREATE TABLE proto_tostr (id INTEGER PRIMARY KEY, toString TEXT)";
+            b.schema.proto_tostr = ddl;
+            b.objects.tables.push({ name: "proto_tostr", sql: ddl });
+            b.tables.proto_tostr = [{ id: 1 }];
+            b.rowCounts.proto_tostr = 1;
+          },
+        },
+      ];
+
+      const preflight = validateCutoverTarget({
+        url: `libsql://${APPROVED_CUTOVER_TARGET_HOST}`,
+        token: "secret-token",
+      });
+
+      for (const tc of malformedCases) {
+        const bad = clone();
+        tc.mutate(bad);
+
+        expect(
+          () => loadAndValidateCutoverBackup({ rawContent: JSON.stringify(bad) }),
+          `loadAndValidateCutoverBackup should reject: ${tc.label}`
+        ).toThrow(/Invalid v3 backup file/i);
+
+        const db = new DatabaseSync(":memory:");
+        const client = createSqliteLibsqlAdapter(db);
+        try {
+          await expect(
+            runCutoverRestore({ client, backup: bad, preflight, dryRun: false }),
+            `runCutoverRestore should reject: ${tc.label}`
+          ).rejects.toThrow(/Invalid v3 backup file/i);
+          expect(client.executedSql).toEqual([]);
+        } finally {
+          client.close();
+        }
+      }
+    });
+
     it("decrypts and validates an encrypted v3 backup, and rejects missing private key", () => {
       const backup = buildValidP103BackupV3();
       const { publicKey, privateKey } = generateBackupKeypair();
@@ -480,20 +621,26 @@ describe("P103 Production Cutover Restore Tooling", () => {
       }
     });
 
-    it("fails closed on mid-restore error without auto-retrying", async () => {
+    it("fails closed on mid-restore error via atomic migrate() rollback (0 tables, 0 rows, no auto-retry)", async () => {
       const backup = buildValidP103BackupV3();
       const db = new DatabaseSync(":memory:");
       const baseClient = createSqliteLibsqlAdapter(db);
-      let insertAttempts = 0;
+      let migrateAttempts = 0;
 
       const failingClient = {
         async execute(stmt: string | { sql: string; args?: unknown[] }) {
-          const sql = typeof stmt === "string" ? stmt : stmt.sql;
-          if (/INSERT INTO "players"/i.test(sql)) {
-            insertAttempts += 1;
-            throw new Error("Simulated network/constraint failure mid-restore");
-          }
           return baseClient.execute(stmt);
+        },
+        async migrate(stmts: Array<string | { sql: string; args?: unknown[] }>) {
+          migrateAttempts += 1;
+          const badStmts = stmts.map((s) => {
+            const sql = typeof s === "string" ? s : s.sql;
+            if (/INSERT INTO "payments"/i.test(sql)) {
+              return "INSERT INTO nonexistent_table_force_rollback VALUES (1);";
+            }
+            return s;
+          });
+          return baseClient.migrate(badStmts);
         },
         close() {
           baseClient.close();
@@ -513,10 +660,140 @@ describe("P103 Production Cutover Restore Tooling", () => {
             preflight,
             dryRun: false,
           })
-        ).rejects.toThrow(/Fail closed: provision a fresh empty target database/i);
-        expect(insertAttempts).toBe(1);
+        ).rejects.toThrow(/Atomic migrate failed and rolled back/i);
+        expect(migrateAttempts).toBe(1);
+
+        // Transaction rollback must leave zero tables and zero rows on target
+        const remaining = db
+          .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+          .all();
+        expect(remaining).toEqual([]);
       } finally {
         failingClient.close();
+      }
+    });
+
+    it("fails closed when target client does not support atomic migrate()", async () => {
+      const backup = buildValidP103BackupV3();
+      const db = new DatabaseSync(":memory:");
+      const baseClient = createSqliteLibsqlAdapter(db);
+      const clientWithoutMigrate = {
+        execute: baseClient.execute,
+        close: baseClient.close,
+      };
+      const preflight = validateCutoverTarget({
+        url: `libsql://${APPROVED_CUTOVER_TARGET_HOST}`,
+        token: "secret-token",
+      });
+
+      try {
+        await expect(
+          runCutoverRestore({
+            client: clientWithoutMigrate as never,
+            backup,
+            preflight,
+            dryRun: false,
+          })
+        ).rejects.toThrow(/does not support atomic migrate/i);
+      } finally {
+        clientWithoutMigrate.close();
+      }
+    });
+
+    it("restores valid v3 backup containing an empty table (table created, 0 INSERTs, row count 0)", async () => {
+      const backup = buildValidP103BackupV3();
+      const emptyDdl = "CREATE TABLE empty_notes (id INTEGER PRIMARY KEY, note TEXT)";
+      backup.schema.empty_notes = emptyDdl;
+      backup.objects.tables.push({ name: "empty_notes", sql: emptyDdl });
+      backup.tables.empty_notes = [];
+      backup.rowCounts.empty_notes = 0;
+
+      const db = new DatabaseSync(":memory:");
+      const client = createSqliteLibsqlAdapter(db);
+      const preflight = validateCutoverTarget({
+        url: `libsql://${APPROVED_CUTOVER_TARGET_HOST}`,
+        token: "secret-token",
+      });
+
+      try {
+        const report = await runCutoverRestore({
+          client,
+          backup,
+          preflight,
+          dryRun: false,
+        });
+        expect(report.status).toBe("ok");
+        expect((report.restoredCounts as Record<string, number> | undefined)?.empty_notes).toBe(0);
+        expect(
+          (report.verification?.rowCounts as Record<string, number> | undefined)?.empty_notes
+        ).toBe(0);
+
+        const tbl = db
+          .prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'empty_notes'")
+          .get() as { ok?: number } | undefined;
+        expect(tbl?.ok).toBe(1);
+        const cnt = db.prepare("SELECT COUNT(*) AS cnt FROM empty_notes").get() as { cnt: number };
+        expect(cnt.cnt).toBe(0);
+      } finally {
+        client.close();
+      }
+    });
+
+    it("preserves own property __proto__ across encodeRow/decodeRow round-trip", () => {
+      const sourceRow = JSON.parse('{"id":1,"__proto__":"proto-val","note":null}') as Record<
+        string,
+        unknown
+      >;
+      const encoded = encodeRow(sourceRow) as Record<string, unknown>;
+      expect(Object.hasOwn(encoded, "__proto__")).toBe(true);
+      expect(Object.getPrototypeOf(encoded)).toBe(Object.prototype);
+      expect(encoded.__proto__).toBe("proto-val");
+
+      const decoded = decodeRow(
+        JSON.parse(JSON.stringify(encoded)) as Record<string, unknown>
+      ) as Record<string, unknown>;
+      expect(Object.hasOwn(decoded, "__proto__")).toBe(true);
+      expect(Object.getPrototypeOf(decoded)).toBe(Object.prototype);
+      expect(decoded.__proto__).toBe("proto-val");
+      expect(decoded.note).toBeNull();
+    });
+
+    it("restores valid v3 backup with DDL column __proto__ and preserves exact value", async () => {
+      const backup = buildValidP103BackupV3();
+      const ddl = 'CREATE TABLE proto_col_table (id INTEGER PRIMARY KEY, "__proto__" TEXT)';
+      backup.schema.proto_col_table = ddl;
+      backup.objects.tables.push({ name: "proto_col_table", sql: ddl });
+      backup.tables.proto_col_table = [
+        JSON.parse('{"id":1,"__proto__":"kept-proto-value"}') as Record<string, unknown>,
+      ];
+      backup.rowCounts.proto_col_table = 1;
+
+      const db = new DatabaseSync(":memory:");
+      const client = createSqliteLibsqlAdapter(db);
+      const preflight = validateCutoverTarget({
+        url: `libsql://${APPROVED_CUTOVER_TARGET_HOST}`,
+        token: "secret-token",
+      });
+
+      try {
+        const report = await runCutoverRestore({
+          client,
+          backup,
+          preflight,
+          dryRun: false,
+        });
+        expect(report.status).toBe("ok");
+        expect((report.restoredCounts as Record<string, number> | undefined)?.proto_col_table).toBe(
+          1
+        );
+
+        const row = db
+          .prepare('SELECT id, "__proto__" AS proto_val FROM proto_col_table WHERE id = 1')
+          .get() as { id: number; proto_val: string | null } | undefined;
+        expect(row).toBeDefined();
+        expect(row?.proto_val).toBe("kept-proto-value");
+      } finally {
+        client.close();
       }
     });
   });

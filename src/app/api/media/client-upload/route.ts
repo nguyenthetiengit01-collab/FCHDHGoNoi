@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
-import { getAuthSession, verifyCsrfOrigin } from "@/lib/auth";
+import { requirePlayerSession, verifyCsrfOrigin } from "@/lib/auth";
 import {
   CLIENT_UPLOAD_TOKEN_TTL_MS,
   guardCutoverWrite,
@@ -108,13 +108,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const session = getAuthSession(req);
-    if (!session) {
+    const auth = await requirePlayerSession(req);
+    if (!auth.authorized || !auth.session || !auth.player) {
       return NextResponse.json(
-        { error: "Vui lòng đăng nhập để tải ảnh lên." },
-        { status: 401, headers: NO_STORE_HEADERS }
+        {
+          error: auth.error || "Vui lòng đăng nhập để tải ảnh lên.",
+          ...(auth.errorCode ? { code: auth.errorCode } : {}),
+        },
+        { status: auth.status, headers: NO_STORE_HEADERS }
       );
     }
+    const dbPlayer = auth.player;
+    const dbAccessRole = dbPlayer.access_role;
 
     const callbackUrl = resolveClientUploadCallbackUrl(req);
 
@@ -141,19 +146,19 @@ export async function POST(req: NextRequest) {
         }
 
         const targetPlayerId =
-          entity === "player" ? (payload.playerId ?? session.playerId) : null;
+          entity === "player" ? (payload.playerId ?? dbPlayer.id) : null;
 
         if (entity === "post" || entity === "sponsor") {
-          if (session.accessRole !== "manager") {
+          if (dbAccessRole !== "manager") {
             throw new Error(
               "Chỉ Ban Quản Lý mới có quyền tải ảnh bài viết hoặc nhà tài trợ."
             );
           }
         } else {
           if (
-            session.accessRole !== "manager" &&
+            dbAccessRole !== "manager" &&
             (!Number.isInteger(targetPlayerId) ||
-              targetPlayerId !== session.playerId)
+              targetPlayerId !== dbPlayer.id)
           ) {
             throw new Error("Bạn không có quyền tải ảnh cho hồ sơ cầu thủ khác.");
           }
@@ -188,7 +193,7 @@ export async function POST(req: NextRequest) {
           tokenPayload: JSON.stringify({
             entity,
             playerId: targetPlayerId,
-            uploadedByPlayerId: session.playerId,
+            uploadedByPlayerId: dbPlayer.id,
             issuedAt,
             expiresAt,
           }),

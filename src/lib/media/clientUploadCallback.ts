@@ -90,14 +90,8 @@ export async function handleClientUploadCompletedCallback(
           }
         }
 
-        if (
-          typeof parsed.expiresAt === "number" &&
-          Number.isFinite(parsed.expiresAt) &&
-          Date.now() > parsed.expiresAt
-        ) {
-          throw new Error("Upload token has expired.");
-        }
-
+        // Note: validUntil governs client upload token lifetime; onUploadCompleted
+        // is Vercel's HMAC-signed completion webhook and may arrive after expiresAt.
         await ensureMediaUploadRecordsTable();
         const db = getAsyncDb();
         const nowIso = new Date().toISOString();

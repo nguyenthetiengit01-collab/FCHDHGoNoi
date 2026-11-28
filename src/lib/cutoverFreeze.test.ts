@@ -547,31 +547,34 @@ describe("cutoverFreeze (P1-03 write freeze & cutover safety)", () => {
       process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_mockstore123_secret456";
       process.env.VERCEL_BLOB_CALLBACK_URL = "http://localhost:3000";
 
-      const managerCookie = authModule.createSessionToken(
-        {
-          id: 1,
-          code_order: 1,
-          full_name: "Manager Test",
-          short_name: "Mgr",
-          jersey_number: 1,
-          position: "MF",
-          birth_year: "1995",
-          phone: "",
-          role: "Đội trưởng",
-          status: "active",
-          access_role: "manager",
-          pin_code: authModule.hashPassword("MgrStrong@2026"),
-          notes: "",
-          hometown: "Điện Phong",
-          nickname: "",
-          playing_style: "",
-          bio: "",
-          avatar_url: "",
-          profile_image_url: "",
-          gallery_urls: [],
-        },
-        1
-      );
+      const managerPlayer = {
+        id: 1,
+        code_order: 1,
+        full_name: "Manager Test",
+        short_name: "Mgr",
+        jersey_number: 1,
+        position: "MF" as const,
+        birth_year: "1995",
+        phone: "",
+        role: "Đội trưởng",
+        status: "Đang sinh hoạt",
+        access_role: "manager" as const,
+        pin_code: authModule.hashPassword("MgrStrong@2026"),
+        must_change_pin: 0,
+        notes: "",
+        hometown: "Điện Phong",
+        nickname: "",
+        playing_style: "",
+        bio: "",
+        avatar_url: "",
+        profile_image_url: "",
+        gallery_urls: [],
+      };
+      vi.spyOn(dbModule, "getAsyncDb").mockReturnValue({
+        query: vi.fn(async () => [managerPlayer]),
+      } as unknown as ReturnType<typeof dbModule.getAsyncDb>);
+
+      const managerCookie = authModule.createSessionToken(managerPlayer, 1);
 
       const beforeMs = Date.now();
       const res = await postMediaClientUploadRoute(
@@ -694,11 +697,18 @@ describe("cutoverFreeze (P1-03 write freeze & cutover safety)", () => {
         );
         expect(badSigRes.status).toBe(401);
 
-        // 4. Expired tokenPayload rejected (400), 0 DB rows
-        const expiredBody = {
-          ...validCallbackBody,
+        // 4. Valid Vercel-signed callback arriving AFTER token expiresAt STILL succeeds (200) and persists metadata
+        const lateCallbackBody = {
+          type: "blob.upload-completed",
           payload: {
-            ...validCallbackBody.payload,
+            blob: {
+              url: "https://mockstore123.public.blob.vercel-storage.com/public-media/uploads/post/late-after-expiry.webp",
+              downloadUrl:
+                "https://mockstore123.public.blob.vercel-storage.com/public-media/uploads/post/late-after-expiry.webp?download=1",
+              pathname: "public-media/uploads/post/late-after-expiry.webp",
+              contentType: "image/webp",
+              contentDisposition: 'inline; filename="late-after-expiry.webp"',
+            },
             tokenPayload: JSON.stringify({
               entity: "post",
               playerId: null,
@@ -708,17 +718,21 @@ describe("cutoverFreeze (P1-03 write freeze & cutover safety)", () => {
             }),
           },
         };
-        const expiredRes = await postMediaClientUploadCallbackRoute(
+        const lateRes = await postMediaClientUploadCallbackRoute(
           makeRequest("http://localhost:3000/api/media/client-upload/callback", {
             method: "POST",
             headers: {
               "content-type": "application/json",
-              "x-vercel-signature": signVercelBlobCallback(expiredBody, rwToken),
+              "x-vercel-signature": signVercelBlobCallback(lateCallbackBody, rwToken),
             },
-            body: JSON.stringify(expiredBody),
+            body: JSON.stringify(lateCallbackBody),
           })
         );
-        expect(expiredRes.status).toBe(400);
+        expect(lateRes.status).toBe(200);
+        const lateCount = sqlite
+          .prepare("SELECT COUNT(*) as cnt FROM media_upload_records WHERE blob_url = ?")
+          .get(lateCallbackBody.payload.blob.url) as { cnt: number };
+        expect(lateCount.cnt).toBe(1);
 
         // 5. Valid Vercel-signed callback succeeds during Stage 1 Drain (new route + legacy route)
         const validSig = signVercelBlobCallback(validCallbackBody, rwToken);
@@ -858,6 +872,117 @@ describe("cutoverFreeze (P1-03 write freeze & cutover safety)", () => {
       } finally {
         sqlite.close();
       }
+    });
+
+    it("enforces DB-first authorization (requirePlayerSession) on POST /api/media/client-upload and rejects stale/demoted/inactive/revoked/must_change_pin sessions", async () => {
+      delete process.env.P103_CUTOVER_FREEZE_WRITES;
+      process.env.MEDIA_STORAGE_ENABLED = "true";
+      process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_mockstore123_secret456";
+      process.env.VERCEL_BLOB_CALLBACK_URL = "http://localhost:3000";
+
+      const pinHash = authModule.hashPassword("StrongPin@2026");
+      const basePlayer = (overrides: Record<string, unknown>) => ({
+        id: 1,
+        code_order: 1,
+        full_name: "Test User",
+        short_name: "Test",
+        jersey_number: 1,
+        position: "MF" as const,
+        birth_year: "1995",
+        phone: "",
+        role: "Thành viên",
+        status: "Đang sinh hoạt",
+        access_role: "player" as const,
+        pin_code: pinHash,
+        must_change_pin: 0,
+        notes: "",
+        hometown: "Điện Phong",
+        nickname: "",
+        playing_style: "",
+        bio: "",
+        avatar_url: "",
+        profile_image_url: "",
+        gallery_urls: [],
+        ...overrides,
+      });
+
+      let dbRow = basePlayer({ id: 1, access_role: "manager" });
+      vi.spyOn(dbModule, "getAsyncDb").mockReturnValue({
+        query: vi.fn(async () => [dbRow]),
+      } as unknown as ReturnType<typeof dbModule.getAsyncDb>);
+
+      const tokenReq = (
+        cookie: string | undefined,
+        entity: "post" | "sponsor" | "player",
+        playerId?: number
+      ) =>
+        makeRequest("http://localhost:3000/api/media/client-upload", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(cookie ? { cookie: `${authModule.SESSION_COOKIE_NAME}=${cookie}` } : {}),
+          },
+          body: JSON.stringify({
+            type: "blob.generate-client-token",
+            payload: {
+              pathname: `public-media/uploads/${entity}/0123456789abcdef0123456789abcdef.webp`,
+              multipart: false,
+              clientPayload: JSON.stringify({
+                entity,
+                playerId,
+                contentType: "image/webp",
+                sizeBytes: 1024,
+              }),
+            },
+          }),
+        });
+
+      const mgrCookie = authModule.createSessionToken(dbRow as never, 1);
+
+      // 1. Active manager can issue token for post/sponsor/player
+      const mgrOk = await postMediaClientUploadRoute(tokenReq(mgrCookie, "post"));
+      expect(mgrOk.status).toBe(200);
+
+      // 2. Player cannot issue token for post or sponsor
+      dbRow = basePlayer({ id: 7, access_role: "player" });
+      const playerCookie = authModule.createSessionToken(dbRow as never, 1);
+      const playerPost = await postMediaClientUploadRoute(tokenReq(playerCookie, "post"));
+      expect(playerPost.status).toBe(403);
+      const playerSponsor = await postMediaClientUploadRoute(tokenReq(playerCookie, "sponsor"));
+      expect(playerSponsor.status).toBe(403);
+
+      // 3. Player cannot issue token for another player's profile, but can for own profile
+      const playerOther = await postMediaClientUploadRoute(tokenReq(playerCookie, "player", 99));
+      expect(playerOther.status).toBe(403);
+      const playerSelf = await postMediaClientUploadRoute(tokenReq(playerCookie, "player", 7));
+      expect(playerSelf.status).toBe(200);
+
+      // 4. Stale Manager cookie (accessRole="manager" in cookie) whose DB access_role was demoted to "player" MUST be rejected (403)
+      dbRow = basePlayer({ id: 1, access_role: "player" });
+      const demotedRes = await postMediaClientUploadRoute(tokenReq(mgrCookie, "post"));
+      expect(demotedRes.status).toBe(403);
+
+      // 5. Inactive account rejected (401)
+      dbRow = basePlayer({ id: 1, access_role: "manager", status: "inactive" });
+      const inactiveRes = await postMediaClientUploadRoute(tokenReq(mgrCookie, "post"));
+      expect(inactiveRes.status).toBe(401);
+
+      // 6. Invalid / revoked session rejected (401)
+      const invalidRes = await postMediaClientUploadRoute(tokenReq("invalid.token.here", "post"));
+      expect(invalidRes.status).toBe(401);
+      dbRow = basePlayer({
+        id: 1,
+        access_role: "manager",
+        pin_code: authModule.hashPassword("NewChangedPin@2026"),
+      });
+      const revokedRes = await postMediaClientUploadRoute(tokenReq(mgrCookie, "post"));
+      expect(revokedRes.status).toBe(401);
+
+      // 7. must_change_pin=1 rejected with 403 PIN_CHANGE_REQUIRED
+      dbRow = basePlayer({ id: 1, access_role: "manager", must_change_pin: 1 });
+      const mustChangeRes = await postMediaClientUploadRoute(tokenReq(mgrCookie, "post"));
+      expect(mustChangeRes.status).toBe(403);
+      expect(((await mustChangeRes.json()) as { code?: string }).code).toBe("PIN_CHANGE_REQUIRED");
     });
   });
 });
