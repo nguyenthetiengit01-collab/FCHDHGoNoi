@@ -13,12 +13,14 @@ Sử dụng checklist này song song với [p103-production-cutover-plan.md](p10
 - [ ] Đã thông báo lịch bảo trì cho anh em đội bóng (ngoài giờ thi đấu/điểm danh).
 - [ ] Đã chuẩn bị sẵn `privateKey` (`gonoi-priv-v1:...`) ở file quyền `600` (`~/.secrets/gonoi-backup-priv.key`) và `publicKey` (`gonoi-pub-v1:...`).
 - [ ] Đã tạo sẵn Turso Production DB mới (trống) và lưu URL + RW token vào Password Manager của Chủ sở hữu.
-- [ ] Đã lưu dự phòng RW token của Turso Production DB cũ trong Password Manager để phục vụ rollback nếu cần.
+- [ ] Không lưu giữ RW token của Turso Production DB cũ làm phương án dự phòng vô thời hạn; đã lập bảng kiểm kê token tách biệt **Source DB** vs **Target DB** và mọi consumer (Vercel Production/Preview, CI/CD, scripts, backup jobs, máy vận hành, integration khác), sẵn sàng thu hồi/rotate toàn bộ RW token Source DB ở Stage 2 và cấp RW token mới trên Control Plane nếu Owner phê duyệt rollback.
 - [ ] Thư mục ngoài repo `../backups/` đã sẵn sàng, không nằm trong Git working tree.
 
 ---
 
 ## 1. Trình Tự Cắt Chuyển Chuẩn (Bootstrap → Stage 1 → Legacy Token Expiry → Callback Drain → Stage 2 → Read-only Turso)
+> **Chỉ tiêu thời gian (Mục tiêu thiết kế, chưa phải SLA đo đạc)**: **Post-Drain Execution RTO `<= 45 phút`** bắt đầu từ **`Stage 2 close`**; khi cutover thành công kết thúc tại **`Unfreeze` + post-unfreeze smoke test pass**; khi rollback kết thúc tại **hoàn tất rollback (khôi phục env vars + cấp RW token mới nếu cần + Vercel deployment `Ready` + rollback smoke test pass)** (không bao gồm **`>= 65 phút`** Stage 1 Drain từ `T_drain-start`). **Tổng cửa sổ bảo trì ghi (`T_drain-start` → `Unfreeze`) là `> 65 phút`**.
+
 > **Lưu ý:** Tuyệt đối không dùng bản snapshot cũ làm final cutover backup. Tuân thủ đúng trình tự: `Bootstrap Deployment → Stage 1 → Legacy Token Expiry → Callback Drain → Stage 2 → Read-only Turso → Final Backup → Offline Migration → Restore → DB Switch → Smoke Test → Unfreeze`.
 
 - [ ] **Tích hợp PR & Bootstrap Deployment (Bắt buộc trước Stage 1)**:
@@ -35,7 +37,10 @@ Sử dụng checklist này song song với [p103-production-cutover-plan.md](p10
   - [ ] Xác nhận không còn upload/multipart upload in-flight, callback & retry đã hoàn tất và `media_upload_records` / DB metadata nhất quán (không còn Blob mồ côi).
 - [ ] **Stage 2 → Read-only Turso**:
   - [ ] Bật `P103_CUTOVER_FREEZE_CALLBACKS=true` (app trả `503 CUTOVER_WRITE_FROZEN`) và bật WAF `Deny` chặn toàn bộ `POST /api/*` gồm cả callback (`403`).
-  - [ ] **Sau khi Stage 2 có hiệu lực**, tạo `--read-only` token cho Turso Production DB cũ (`turso db tokens create <old-prod-db> --read-only`), lưu RW token cũ vào Password Manager, đặt `TURSO_AUTH_TOKEN` = RO token và `MEDIA_STORAGE_ENABLED=false` trên Vercel Production rồi redeploy (đợi `Ready`).
+  - [ ] **Sau khi Stage 2 có hiệu lực — Cô lập RW / RO Token (Control Plane + Owner approval)**:
+    - [ ] Kiểm kê toàn bộ token đang hoạt động theo từng DB (**Source DB** vs **Target DB**) và từng consumer (Vercel Production/Preview, CI/CD, scripts, backup jobs, máy vận hành, integration khác); không thu hồi nhầm token Target DB.
+    - [ ] Tạo `--read-only` token mới cho **Source DB** (`turso db tokens create <old-prod-db> --read-only`), gán `TURSO_AUTH_TOKEN` = RO token và `MEDIA_STORAGE_ENABLED=false` trên Vercel Production rồi **redeploy Vercel và xác minh Deployment `Ready`**.
+    - [ ] Thu hồi / rotate **toàn bộ RW token cũ** của Source DB trên Turso Control Plane (không thu hồi nhầm token Target DB cần cho restore/verify; không giữ RW token cũ làm dự phòng — nếu Owner phê duyệt rollback sẽ cấp RW token mới, cập nhật Vercel env vars và **redeploy Vercel `Ready`**) rồi xác minh consumer cũ không còn ghi được vào Source DB.
   - [ ] Xác nhận `GET /api/health` trả HTTP `200`, `POST /api/team`, `POST /api/media/upload`, `POST /api/media/client-upload` và `POST /api/media/client-upload/callback` đều bị chặn (`403` ở WAF hoặc `503` từ app; **0 DB write, 0 Blob write**) trước khi chụp final backup.
 
 ---

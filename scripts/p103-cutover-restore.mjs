@@ -33,6 +33,7 @@ import { decryptEnvelopeWithPrivateKey } from "./backup-crypto.mjs";
 import {
   decodeRow,
   isValidIdentifier,
+  TRUSTED_PROJECT_TRIGGERS,
   validateBackupPayload,
 } from "./lib/backup-format.mjs";
 
@@ -219,7 +220,11 @@ export function validateCutoverTarget({
  * Loads and validates a plaintext or encrypted backup v3 payload BEFORE
  * touching the target database.
  */
-export function loadAndValidateCutoverBackup({ rawContent, privateKey = "" }) {
+export function loadAndValidateCutoverBackup({
+  rawContent,
+  privateKey = "",
+  trustedTriggers = TRUSTED_PROJECT_TRIGGERS,
+}) {
   if (typeof rawContent !== "string" || !rawContent.trim()) {
     throw new Error("Invalid backup file: content is empty.");
   }
@@ -255,7 +260,10 @@ export function loadAndValidateCutoverBackup({ rawContent, privateKey = "" }) {
     }
   }
 
-  const { version } = validateBackupPayload(backup, { requireSchemaMap: true });
+  const { version } = validateBackupPayload(backup, {
+    requireSchemaMap: true,
+    trustedTriggers,
+  });
   if (version !== 3) {
     throw new Error(
       `Production cutover restore requires backup version 3 (received version ${version}).`
@@ -440,8 +448,12 @@ export async function runCutoverRestore({
   preflight,
   dryRun = true,
   encrypted = false,
+  trustedTriggers = TRUSTED_PROJECT_TRIGGERS,
 }) {
-  const { version } = validateBackupPayload(backup, { requireSchemaMap: true });
+  const { version } = validateBackupPayload(backup, {
+    requireSchemaMap: true,
+    trustedTriggers,
+  });
   if (version !== 3) {
     throw new Error(
       `Production cutover restore requires backup version 3 (received version ${version}).`

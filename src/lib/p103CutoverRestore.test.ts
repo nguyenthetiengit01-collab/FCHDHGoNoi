@@ -5,7 +5,13 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 import { generateBackupKeypair, encryptBufferWithPublicKey } from "../../scripts/backup-crypto.mjs";
-import { decodeRow, encodeRow } from "../../scripts/lib/backup-format.mjs";
+import {
+  createTrustedTriggerRegistry,
+  decodeRow,
+  encodeRow,
+  normalizeTriggerDdl,
+  TRUSTED_PROJECT_TRIGGERS,
+} from "../../scripts/lib/backup-format.mjs";
 import {
   APPROVED_CUTOVER_TARGET_HOST,
   assertEmptyTargetDatabase,
@@ -17,6 +23,17 @@ import {
 } from "../../scripts/p103-cutover-restore.mjs";
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "gonoi-p103-cutover-"));
+
+const TEST_TRUSTED_TRIGGERS = createTrustedTriggerRegistry([
+  [
+    "trg_payments_insert",
+    "CREATE TRIGGER trg_payments_insert AFTER INSERT ON payments BEGIN INSERT INTO audit_log(event) VALUES ('payment:' || NEW.id); END",
+  ],
+  [
+    "trg_payments_update_case",
+    "CREATE TRIGGER trg_payments_update_case AFTER UPDATE OF amount ON payments FOR EACH ROW WHEN (NEW.amount > 0) BEGIN INSERT INTO audit_log(event) VALUES (CASE WHEN NEW.amount > 100 THEN 'big' ELSE 'small' END); UPDATE audit_log SET event = event || '!' WHERE id = last_insert_rowid(); END",
+  ],
+]);
 
 function createSqliteLibsqlAdapter(db: DatabaseSync) {
   const executedSql: string[] = [];
@@ -596,6 +613,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
       const loaded = loadAndValidateCutoverBackup({
         rawContent: encryptedEnvelope,
         privateKey,
+        trustedTriggers: TEST_TRUSTED_TRIGGERS,
       });
       expect(loaded.version).toBe(3);
       expect(loaded.encrypted).toBe(true);
@@ -659,6 +677,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
             backup,
             preflight,
             dryRun: false,
+            trustedTriggers: TEST_TRUSTED_TRIGGERS,
           })
         ).rejects.toThrow(/Atomic migrate failed and rolled back/i);
         expect(migrateAttempts).toBe(1);
@@ -693,6 +712,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
             backup,
             preflight,
             dryRun: false,
+            trustedTriggers: TEST_TRUSTED_TRIGGERS,
           })
         ).rejects.toThrow(/does not support atomic migrate/i);
       } finally {
@@ -721,6 +741,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
           backup,
           preflight,
           dryRun: false,
+          trustedTriggers: TEST_TRUSTED_TRIGGERS,
         });
         expect(report.status).toBe("ok");
         expect((report.restoredCounts as Record<string, number> | undefined)?.empty_notes).toBe(0);
@@ -781,6 +802,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
           backup,
           preflight,
           dryRun: false,
+          trustedTriggers: TEST_TRUSTED_TRIGGERS,
         });
         expect(report.status).toBe("ok");
         expect((report.restoredCounts as Record<string, number> | undefined)?.proto_col_table).toBe(
@@ -819,6 +841,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
           backup,
           preflight,
           dryRun: false,
+          trustedTriggers: TEST_TRUSTED_TRIGGERS,
         });
         expect(report.status).toBe("ok");
 
@@ -865,6 +888,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
           backup: backupLow,
           preflight,
           dryRun: false,
+          trustedTriggers: TEST_TRUSTED_TRIGGERS,
         });
         const seqRows = dbLow
           .prepare("SELECT name, seq FROM sqlite_sequence WHERE name = 'payments'")
@@ -902,6 +926,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
             backup: backupFail,
             preflight,
             dryRun: false,
+            trustedTriggers: TEST_TRUSTED_TRIGGERS,
           })
         ).rejects.toThrow(/Atomic migrate failed and rolled back/i);
 
@@ -943,6 +968,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
               backup,
               preflight,
               dryRun: false,
+              trustedTriggers: TEST_TRUSTED_TRIGGERS,
             }),
             `Expected rejection for seq (${tc.label})`
           ).rejects.toThrow(/(?:invalid sqlite_sequence seq|malformed sqlite_sequence entry)/i);
@@ -955,6 +981,450 @@ describe("P103 Production Cutover Restore Tooling", () => {
             .prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'")
             .all();
           expect(tables).toEqual([]);
+        } finally {
+          client.close();
+        }
+      }
+    });
+
+    it("rejects malformed, mismatched, unsafe, and multi-statement DDL for tables, indexes, views, and triggers before any DB write", async () => {
+      const valid = buildValidP103BackupV3();
+      const clone = () => JSON.parse(JSON.stringify(valid));
+
+      const badDdlCases: Array<{ label: string; mutate: (b: ReturnType<typeof clone>) => void }> = [
+        {
+          label: "CREATE TABLE with trailing DROP TABLE",
+          mutate: (b) => {
+            const bad = "CREATE TABLE audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, event TEXT NOT NULL); DROP TABLE players;";
+            b.schema.audit_log = bad;
+            const t = b.objects.tables.find((x: { name: string }) => x.name === "audit_log");
+            t.sql = bad;
+          },
+        },
+        {
+          label: "CREATE TABLE with unexpected AS SELECT trailing clause",
+          mutate: (b) => {
+            const bad = "CREATE TABLE audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, event TEXT NOT NULL) AS SELECT 1";
+            b.schema.audit_log = bad;
+            const t = b.objects.tables.find((x: { name: string }) => x.name === "audit_log");
+            t.sql = bad;
+          },
+        },
+        {
+          label: "CREATE INDEX with multi-statement injection",
+          mutate: (b) => {
+            b.objects.indexes[0].sql = "CREATE INDEX idx_payments_player_id ON payments(player_id); DROP TABLE players;";
+          },
+        },
+        {
+          label: "CREATE INDEX name mismatch",
+          mutate: (b) => {
+            b.objects.indexes[0].sql = "CREATE INDEX idx_other ON payments(player_id);";
+          },
+        },
+        {
+          label: "CREATE INDEX referencing unknown table",
+          mutate: (b) => {
+            b.objects.indexes[0].sql = "CREATE INDEX idx_payments_player_id ON unknown_tbl(player_id);";
+          },
+        },
+        {
+          label: "CREATE INDEX replaced by non-index DDL",
+          mutate: (b) => {
+            b.objects.indexes[0].sql = "DROP TABLE players;";
+          },
+        },
+        {
+          label: "CREATE VIEW with multi-statement injection",
+          mutate: (b) => {
+            b.objects.views[0].sql = "CREATE VIEW v_player_totals AS SELECT 1 AS total; DELETE FROM players;";
+          },
+        },
+        {
+          label: "CREATE VIEW name mismatch",
+          mutate: (b) => {
+            b.objects.views[0].sql = "CREATE VIEW v_other AS SELECT 1 AS total;";
+          },
+        },
+        {
+          label: "CREATE VIEW without AS SELECT/WITH",
+          mutate: (b) => {
+            b.objects.views[0].sql = "CREATE VIEW v_player_totals (id);";
+          },
+        },
+        {
+          label: "CREATE TRIGGER with multi-statement after END",
+          mutate: (b) => {
+            b.objects.triggers[0].sql =
+              "CREATE TRIGGER trg_payments_insert AFTER INSERT ON payments BEGIN INSERT INTO audit_log(event) VALUES ('ok'); END; DROP TABLE players;";
+          },
+        },
+        {
+          label: "CREATE TRIGGER with forbidden PRAGMA inside body",
+          mutate: (b) => {
+            b.objects.triggers[0].sql =
+              "CREATE TRIGGER trg_payments_insert AFTER INSERT ON payments BEGIN PRAGMA writable_schema = ON; END;";
+          },
+        },
+        {
+          label: "CREATE TRIGGER missing END",
+          mutate: (b) => {
+            b.objects.triggers[0].sql =
+              "CREATE TRIGGER trg_payments_insert AFTER INSERT ON payments BEGIN INSERT INTO audit_log(event) VALUES ('ok');";
+          },
+        },
+      ];
+
+      const preflight = validateCutoverTarget({
+        url: `libsql://${APPROVED_CUTOVER_TARGET_HOST}`,
+        token: "secret-token",
+      });
+
+      for (const tc of badDdlCases) {
+        const bad = clone();
+        tc.mutate(bad);
+
+        expect(
+          () => loadAndValidateCutoverBackup({ rawContent: JSON.stringify(bad) }),
+          `Expected loadAndValidateCutoverBackup rejection for: ${tc.label}`
+        ).toThrow(/Invalid v3 backup file/i);
+
+        const db = new DatabaseSync(":memory:");
+        const client = createSqliteLibsqlAdapter(db);
+        try {
+          await expect(
+            runCutoverRestore({
+              client,
+              backup: bad,
+              preflight,
+              dryRun: false,
+            }),
+            `Expected runCutoverRestore rejection for: ${tc.label}`
+          ).rejects.toThrow(/Invalid v3 backup file/i);
+
+          expect(
+            client.executedSql,
+            `Expected 0 DB calls for rejected DDL: ${tc.label}`
+          ).toEqual([]);
+        } finally {
+          client.close();
+        }
+      }
+    });
+
+    it("preserves legitimate SQLite DDL compatibility (STRICT, WITHOUT ROWID, comments, partial index, CTE view, trigger with CASE/END)", async () => {
+      const backup = buildValidP103BackupV3();
+      const strictDdl =
+        "CREATE TABLE strict_kv (k TEXT PRIMARY KEY, v TEXT DEFAULT ';ok' -- inline ; comment\n) WITHOUT ROWID, STRICT;";
+      backup.schema.strict_kv = strictDdl;
+      backup.objects.tables.push({ name: "strict_kv", sql: strictDdl });
+      backup.tables.strict_kv = [{ k: "a", v: "1" }];
+      backup.rowCounts.strict_kv = 1;
+
+      backup.objects.indexes.push({
+        name: "idx_payments_positive",
+        sql: "CREATE INDEX IF NOT EXISTS idx_payments_positive ON payments(amount) WHERE amount > 0;",
+      });
+      backup.objects.views.push({
+        name: "v_cte_players",
+        sql: "CREATE VIEW v_cte_players AS WITH cte AS (SELECT id, name FROM players) SELECT id, name FROM cte;",
+      });
+      backup.objects.triggers.push({
+        name: "trg_payments_update_case",
+        sql: "CREATE TRIGGER trg_payments_update_case AFTER UPDATE OF amount ON payments FOR EACH ROW WHEN (NEW.amount > 0) BEGIN INSERT INTO audit_log(event) VALUES (CASE WHEN NEW.amount > 100 THEN 'big' ELSE 'small' END); UPDATE audit_log SET event = event || '!' WHERE id = last_insert_rowid(); END;",
+      });
+
+      const db = new DatabaseSync(":memory:");
+      const client = createSqliteLibsqlAdapter(db);
+      const preflight = validateCutoverTarget({
+        url: `libsql://${APPROVED_CUTOVER_TARGET_HOST}`,
+        token: "secret-token",
+      });
+
+      try {
+        const report = await runCutoverRestore({
+          client,
+          backup,
+          preflight,
+          dryRun: false,
+          trustedTriggers: TEST_TRUSTED_TRIGGERS,
+        });
+        expect(report.status).toBe("ok");
+        expect(report.objectCounts).toEqual({
+          tables: 5,
+          indexes: 2,
+          views: 3,
+          triggers: 2,
+        });
+      } finally {
+        client.close();
+      }
+    });
+
+    it("handles quoted identifiers with escaped quotes and SQL comments safely, and leaves existing DB data intact on malicious DDL", async () => {
+      const validWithComments = buildValidP103BackupV3();
+      const quotedDdl =
+        'CREATE TABLE "weird""tbl" ("id" INTEGER PRIMARY KEY, "val" TEXT DEFAULT \'a;b\' /* comment ; */);';
+      validWithComments.schema['weird"tbl'] = quotedDdl;
+      validWithComments.objects.tables.push({ name: 'weird"tbl', sql: quotedDdl });
+      validWithComments.tables['weird"tbl'] = [{ id: 1, val: "ok" }];
+      validWithComments.rowCounts['weird"tbl'] = 1;
+
+      const dbClean = new DatabaseSync(":memory:");
+      const clientClean = createSqliteLibsqlAdapter(dbClean);
+      const preflight = validateCutoverTarget({
+        url: `libsql://${APPROVED_CUTOVER_TARGET_HOST}`,
+        token: "secret-token",
+      });
+
+      try {
+        // Quoted identifier with escaped quote fails isValidIdentifier safely before DB writes
+        await expect(
+          runCutoverRestore({
+            client: clientClean,
+            backup: validWithComments,
+            preflight,
+            dryRun: false,
+          })
+        ).rejects.toThrow(/unsafe table name/i);
+        expect(clientClean.executedSql).toEqual([]);
+      } finally {
+        clientClean.close();
+      }
+
+      // Existing DB data must remain completely untouched when a malicious DDL payload is passed
+      const dbExisting = new DatabaseSync(":memory:");
+      dbExisting.exec(`
+        CREATE TABLE players (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+        INSERT INTO players (id, name) VALUES (1, 'Existing Player');
+      `);
+      const clientExisting = createSqliteLibsqlAdapter(dbExisting);
+      const malicious = buildValidP103BackupV3();
+      malicious.objects.indexes[0].sql =
+        "CREATE INDEX idx_payments_player_id ON payments(player_id); DROP TABLE players;";
+
+      try {
+        await expect(
+          runCutoverRestore({
+            client: clientExisting,
+            backup: malicious,
+            preflight,
+            dryRun: false,
+          })
+        ).rejects.toThrow(/Invalid v3 backup file/i);
+        expect(clientExisting.executedSql).toEqual([]);
+        const row = dbExisting.prepare("SELECT id, name FROM players WHERE id = 1").get() as {
+          id: number;
+          name: string;
+        };
+        expect(row).toEqual({ id: 1, name: "Existing Player" });
+      } finally {
+        clientExisting.close();
+      }
+    });
+
+    it("blocks stored malicious triggers (delete players, change PIN, change role, mutate sqlite_sequence, unauthorized table, untrusted trigger) before any DB write", async () => {
+      const preflight = validateCutoverTarget({
+        url: `libsql://${APPROVED_CUTOVER_TARGET_HOST}`,
+        token: "secret-token",
+      });
+
+      const maliciousTriggers: Array<{ label: string; name: string; sql: string; pattern: RegExp }> = [
+        {
+          label: "trigger deleting players",
+          name: "trg_del_players",
+          sql: "CREATE TRIGGER trg_del_players AFTER INSERT ON payments BEGIN DELETE FROM players WHERE id = NEW.player_id; END;",
+          pattern: /must not mutate protected table/i,
+        },
+        {
+          label: "trigger changing player PIN",
+          name: "trg_chg_pin",
+          sql: "CREATE TRIGGER trg_chg_pin AFTER INSERT ON payments BEGIN UPDATE players SET pin_code = '999999' WHERE id = NEW.player_id; END;",
+          pattern: /must not reference protected column|must not mutate protected table/i,
+        },
+        {
+          label: "trigger changing player role",
+          name: "trg_chg_role",
+          sql: "CREATE TRIGGER trg_chg_role AFTER INSERT ON payments BEGIN UPDATE players SET access_role = 'manager' WHERE id = NEW.player_id; END;",
+          pattern: /must not reference protected column|must not mutate protected table/i,
+        },
+        {
+          label: "trigger mutating sqlite_sequence",
+          name: "trg_seq_tamper",
+          sql: "CREATE TRIGGER trg_seq_tamper AFTER INSERT ON payments BEGIN UPDATE sqlite_sequence SET seq = 999 WHERE name = 'payments'; END;",
+          pattern: /must not access SQLite system tables/i,
+        },
+        {
+          label: "trigger accessing unauthorized table",
+          name: "trg_unauth_tbl",
+          sql: "CREATE TRIGGER trg_unauth_tbl AFTER INSERT ON payments BEGIN INSERT INTO secret_exfil(val) VALUES ('x'); END;",
+          pattern: /references unauthorized table/i,
+        },
+        {
+          label: "trigger targeting sqlite_sequence directly",
+          name: "trg_target_seq",
+          sql: "CREATE TRIGGER trg_target_seq AFTER INSERT ON sqlite_sequence BEGIN INSERT INTO audit_log(event) VALUES ('x'); END;",
+          pattern: /unsafe target object/i,
+        },
+      ];
+
+      const baseBackup = buildValidP103BackupV3();
+
+      for (const tc of maliciousTriggers) {
+        const backup = JSON.parse(JSON.stringify(baseBackup));
+        backup.objects.triggers = [{ name: tc.name, sql: tc.sql }];
+        const db = new DatabaseSync(":memory:");
+        const client = createSqliteLibsqlAdapter(db);
+
+        try {
+          // Rejected both with trustedTriggers=null (structural/semantic layer) and default TRUSTED_PROJECT_TRIGGERS
+          await expect(
+            runCutoverRestore({
+              client,
+              backup,
+              preflight,
+              dryRun: false,
+              trustedTriggers: null as never,
+            }),
+            `Expected structural rejection for ${tc.label}`
+          ).rejects.toThrow(tc.pattern);
+
+          await expect(
+            runCutoverRestore({
+              client,
+              backup,
+              preflight,
+              dryRun: false,
+              trustedTriggers: TEST_TRUSTED_TRIGGERS,
+            }),
+            `Expected default-policy rejection for ${tc.label}`
+          ).rejects.toThrow(tc.pattern);
+
+          expect(client.executedSql).toEqual([]);
+        } finally {
+          client.close();
+        }
+      }
+
+      // Even a benign-looking trigger not registered in TRUSTED_PROJECT_TRIGGERS is rejected by default
+      const untrustedBenign = JSON.parse(JSON.stringify(baseBackup));
+      const dbUntrusted = new DatabaseSync(":memory:");
+      const clientUntrusted = createSqliteLibsqlAdapter(dbUntrusted);
+      try {
+        await expect(
+          runCutoverRestore({
+            client: clientUntrusted,
+            backup: untrustedBenign,
+            preflight,
+            dryRun: false,
+          })
+        ).rejects.toThrow(/untrusted trigger/i);
+        expect(clientUntrusted.executedSql).toEqual([]);
+      } finally {
+        clientUntrusted.close();
+      }
+    });
+
+    it("prevents normalizeTriggerDdl whitespace/comment bypass inside literals/identifiers, enforces literal/WHERE/CASE exactness, and keeps TRUSTED_PROJECT_TRIGGERS immutable", async () => {
+      // 1. Whitespace inside single-quoted string literals (spaces, tabs, newlines) MUST NOT collapse
+      const ddlSingleSpace =
+        "CREATE TRIGGER trg_ws AFTER INSERT ON payments BEGIN INSERT INTO audit_log(event) VALUES ('a b'); END;";
+      const ddlMultiSpace =
+        "CREATE TRIGGER trg_ws AFTER INSERT ON payments BEGIN INSERT INTO audit_log(event) VALUES ('a   \t\n  b'); END;";
+      expect(normalizeTriggerDdl(ddlSingleSpace)).not.toBe(normalizeTriggerDdl(ddlMultiSpace));
+
+      // 2. '--' and '/* */' inside string literals are preserved verbatim; comments outside are stripped
+      const ddlCommentInsideLiteral =
+        "CREATE TRIGGER trg_cmt /* outer ; comment */ AFTER   INSERT\nON payments BEGIN -- line comment\nINSERT INTO audit_log(event) VALUES ('keep -- and /* */ inside'); END;";
+      const ddlNoOuterComments =
+        "CREATE TRIGGER trg_cmt AFTER INSERT ON payments BEGIN INSERT INTO audit_log(event) VALUES ('keep -- and /* */ inside'); END";
+      expect(normalizeTriggerDdl(ddlCommentInsideLiteral)).toBe(
+        normalizeTriggerDdl(ddlNoOuterComments)
+      );
+
+      // 3. Escaped quotes and quoted identifiers (", `, []) preserve internal whitespace verbatim
+      const ddlQuoted =
+        'CREATE TRIGGER "trg""ws" AFTER INSERT ON "payments" BEGIN INSERT INTO [audit_log] (`event`) VALUES (\'it\'\'s   ok\'); END;';
+      const ddlQuotedSingleSpace =
+        'CREATE TRIGGER "trg""ws" AFTER INSERT ON "payments" BEGIN INSERT INTO [audit_log] (`event`) VALUES (\'it\'\'s ok\'); END;';
+      expect(normalizeTriggerDdl(ddlQuoted)).not.toBe(normalizeTriggerDdl(ddlQuotedSingleSpace));
+      expect(normalizeTriggerDdl('CREATE TRIGGER "a   b" AFTER INSERT ON "t" BEGIN SELECT 1; END')).not.toBe(
+        normalizeTriggerDdl('CREATE TRIGGER "a b" AFTER INSERT ON "t" BEGIN SELECT 1; END')
+      );
+      expect(normalizeTriggerDdl("CREATE TRIGGER `a   b` AFTER INSERT ON `t` BEGIN SELECT 1; END")).not.toBe(
+        normalizeTriggerDdl("CREATE TRIGGER `a b` AFTER INSERT ON `t` BEGIN SELECT 1; END")
+      );
+      expect(normalizeTriggerDdl("CREATE TRIGGER [a   b] AFTER INSERT ON [t] BEGIN SELECT 1; END")).not.toBe(
+        normalizeTriggerDdl("CREATE TRIGGER [a b] AFTER INSERT ON [t] BEGIN SELECT 1; END")
+      );
+
+      // 4. Production TRUSTED_PROJECT_TRIGGERS is frozen & read-only (no .set/.clear/.delete)
+      expect(Object.isFrozen(TRUSTED_PROJECT_TRIGGERS)).toBe(true);
+      expect(TRUSTED_PROJECT_TRIGGERS.size).toBe(0);
+      expect((TRUSTED_PROJECT_TRIGGERS as Record<string, unknown>).set).toBeUndefined();
+      expect((TRUSTED_PROJECT_TRIGGERS as Record<string, unknown>).clear).toBeUndefined();
+      expect(() => {
+        (TRUSTED_PROJECT_TRIGGERS as Record<string, unknown>).injected = "x";
+      }).toThrow();
+
+      // 5. Literal/WHERE/CASE/INSERT tampering in backup DDL is rejected at runCutoverRestore() with 0 DB calls
+      const preflight = validateCutoverTarget({
+        url: `libsql://${APPROVED_CUTOVER_TARGET_HOST}`,
+        token: "secret-token",
+      });
+
+      const tamperedTriggers = [
+        // Whitespace change inside string literal of registered trg_payments_insert
+        "CREATE TRIGGER trg_payments_insert AFTER INSERT ON payments BEGIN INSERT INTO audit_log(event) VALUES ('payment:  ' || NEW.id); END;",
+        // Literal value change in INSERT
+        "CREATE TRIGGER trg_payments_insert AFTER INSERT ON payments BEGIN INSERT INTO audit_log(event) VALUES ('pay:' || NEW.id); END;",
+      ];
+
+      for (const badSql of tamperedTriggers) {
+        const backup = buildValidP103BackupV3();
+        backup.objects.triggers = [{ name: "trg_payments_insert", sql: badSql }];
+        const db = new DatabaseSync(":memory:");
+        const client = createSqliteLibsqlAdapter(db);
+        try {
+          await expect(
+            runCutoverRestore({
+              client,
+              backup,
+              preflight,
+              dryRun: false,
+              trustedTriggers: TEST_TRUSTED_TRIGGERS,
+            })
+          ).rejects.toThrow(/untrusted trigger/i);
+          expect(client.executedSql).toEqual([]);
+        } finally {
+          client.close();
+        }
+      }
+
+      // Literal/WHEN/CASE tampering on trg_payments_update_case
+      const caseTampered = [
+        // Changed WHEN threshold (10 vs 0)
+        "CREATE TRIGGER trg_payments_update_case AFTER UPDATE OF amount ON payments FOR EACH ROW WHEN (NEW.amount > 10) BEGIN INSERT INTO audit_log(event) VALUES (CASE WHEN NEW.amount > 100 THEN 'big' ELSE 'small' END); UPDATE audit_log SET event = event || '!' WHERE id = last_insert_rowid(); END;",
+        // Changed CASE literal ('huge' vs 'big')
+        "CREATE TRIGGER trg_payments_update_case AFTER UPDATE OF amount ON payments FOR EACH ROW WHEN (NEW.amount > 0) BEGIN INSERT INTO audit_log(event) VALUES (CASE WHEN NEW.amount > 100 THEN 'huge' ELSE 'small' END); UPDATE audit_log SET event = event || '!' WHERE id = last_insert_rowid(); END;",
+      ];
+
+      for (const badSql of caseTampered) {
+        const backup = buildValidP103BackupV3();
+        backup.objects.triggers = [{ name: "trg_payments_update_case", sql: badSql }];
+        const db = new DatabaseSync(":memory:");
+        const client = createSqliteLibsqlAdapter(db);
+        try {
+          await expect(
+            runCutoverRestore({
+              client,
+              backup,
+              preflight,
+              dryRun: false,
+              trustedTriggers: TEST_TRUSTED_TRIGGERS,
+            })
+          ).rejects.toThrow(/untrusted trigger/i);
+          expect(client.executedSql).toEqual([]);
         } finally {
           client.close();
         }
@@ -975,6 +1445,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
           backup,
           preflight: { safeHost: "libsql://fchdhgonoi-prod-cutover-t.turso.io", dbName: "fchdhgonoi-prod-cutover-t" },
           dryRun: false,
+          trustedTriggers: TEST_TRUSTED_TRIGGERS,
         });
         dbRowMismatch.exec("DELETE FROM payments;");
         await expect(verifyCutoverTargetDatabase(clientRowMismatch, backup)).rejects.toThrow(
@@ -993,6 +1464,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
           backup,
           preflight: { safeHost: "libsql://fchdhgonoi-prod-cutover-t.turso.io", dbName: "fchdhgonoi-prod-cutover-t" },
           dryRun: false,
+          trustedTriggers: TEST_TRUSTED_TRIGGERS,
         });
         dbMissingMig.exec("UPDATE schema_migrations SET version = 'other-v1' WHERE version = 'phase7-p103-must-change-pin-v1';");
         await expect(verifyCutoverTargetDatabase(clientMissingMig, backup)).rejects.toThrow(
@@ -1124,6 +1596,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
           preflight,
           dryRun: true,
           encrypted: true,
+          trustedTriggers: TEST_TRUSTED_TRIGGERS,
         });
 
         expect(report.status).toBe("dry_run_ok");
@@ -1153,6 +1626,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
           preflight,
           dryRun: false,
           encrypted: false,
+          trustedTriggers: TEST_TRUSTED_TRIGGERS,
         });
 
         expect(report.status).toBe("ok");

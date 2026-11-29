@@ -13,11 +13,12 @@ Tài liệu thiết kế quy trình cắt chuyển (cutover) có kiểm soát ch
 
 ## 1. Mục Tiêu RPO / RTO & Phân Công Trách Nhiệm (Incident Responsibilities)
 
-### 1.1. Mục tiêu RPO & RTO
-| Kịch bản | RPO (Mất dữ liệu tối đa) | RTO (Thời gian khôi phục) | Ghi chú |
+### 1.1. Mục tiêu RPO & RTO *(Mục tiêu thiết kế — chưa phải SLA đã được Owner phê duyệt)*
+| Kịch bản | RPO (Mất dữ liệu tối đa) | Chỉ tiêu thời gian | Ghi chú |
 | --- | --- | --- | --- |
-| **Cắt chuyển có kế hoạch (Planned Cutover)** | **0 (Zero data loss)** | **<= 45 phút** | Đóng băng ghi trước khi chụp final backup nên không có giao dịch phát sinh bị bỏ sót. |
-| **Rollback trước khi mở khóa ghi** | **0** | **<= 15 phút** | DB Production cũ còn nguyên vẹn; chỉ cần trỏ lại env vars + rollback deployment Vercel. |
+| **Cắt chuyển có kế hoạch — Post-Drain Execution RTO** | **0 (Zero data loss)** | **<= 45 phút** *(từ `Stage 2 close` đến `Unfreeze` + post-unfreeze smoke test pass; nếu rollback thì đến khi hoàn tất rollback: env vars + RW token mới + Vercel deployment `Ready` + rollback smoke test pass)* | **Không** bao gồm cửa sổ Stage 1 Drain (`>= 3.900s` = 65 phút). Đóng băng ghi trước khi chụp final backup nên không bỏ sót giao dịch. |
+| **Cắt chuyển có kế hoạch — Tổng cửa sổ bảo trì ghi (Total Maintenance Window)** | **0 (Zero data loss)** | **> 65 phút** *(tính từ `T_drain-start` đến `Unfreeze`)* | Bao gồm bắt buộc **>= 65 phút (`3.900s`)** Stage 1 Legacy Token Expiry + Callback Drain cộng thời gian Stage 2, backup, migrate, restore, switch và smoke test. |
+| **Rollback trước khi mở khóa ghi** | **0** | **<= 15 phút** | DB Production cũ còn nguyên vẹn; phải khôi phục cả env vars (`TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` RW hợp lệ, cờ freeze) và rollback deployment Vercel (`Vercel Instant Rollback` chỉ hoàn tác code). |
 | **Sự cố sau khi đã có giao dịch ghi mới** | **0 (sau đối soát)** | **<= 60 phút** | Bắt buộc đóng băng ghi lại và đối soát đầy đủ trước khi quyết định fix-forward hay rollback có bù giao dịch. |
 | **Khôi phục thảm họa ngoài giờ cắt chuyển** | **<= 7 ngày** (hoặc **0** nếu DB gốc còn truy cập đọc) | **<= 60 phút** | Dựa trên artifact mã hóa tuần `.github/workflows/turso-backup.yml` và bản lưu trữ ngoại tuyến. |
 
@@ -68,7 +69,11 @@ PR Integration (PR #21 → PR #19 → main) / Bootstrap Deployment → Stage 1 �
    - Stage 2 không được phép bắt đầu trước khi đủ `3.900 giây` từ `T_drain-start` và đã đối chiếu xong upload in-flight, callback chờ, callback retry trong `media_upload_records` (không còn Blob mồ côi).
 4. **Stage 2 → Read-only Turso**:
    - Bật `P103_CUTOVER_FREEZE_CALLBACKS=true` (app trả `503 CUTOVER_WRITE_FROZEN` cho cả `/api/media/client-upload` và `/api/media/client-upload/callback`) và cập nhật Edge WAF `Deny` chặn toàn bộ `POST /api/*` gồm cả hai callback path (`403` trước khi vào app).
-   - **Sau khi Stage 2 có hiệu lực**: chuyển `TURSO_AUTH_TOKEN` trên DB Production cũ sang `--read-only` (`turso db tokens create <old-prod-db-name> --read-only`), đặt `MEDIA_STORAGE_ENABLED=false` (nếu cần), và xác nhận **0 DB write, 0 Blob write** trước khi sang Giai đoạn 2 (Final Backup → Offline Migration → Restore → DB Switch → Smoke Test → Unfreeze).
+   - **Sau khi Stage 2 có hiệu lực — Quy trình cô lập RW / RO Token (`F-21-REV-02`)**:
+     1. **Kiểm kê token & phân tách Source vs Target DB**: lập danh sách toàn bộ token còn hiệu lực tách biệt giữa **Source DB** (Production cũ) và **Target DB** (Production mới), cùng toàn bộ consumer đang dùng RW token (Vercel Production/Preview, GitHub Actions CI/CD, scripts vận hành, backup jobs, máy vận hành và integration khác). Không thu hồi nhầm credential của **Target DB** đang cần cho bước restore/kiểm chứng.
+     2. **Cấp & xác minh RO token (Control Plane)**: Owner hoặc operator có quyền thực hiện `turso db tokens create <old-prod-db-name> --read-only` trên Turso Control Plane, đặt `TURSO_AUTH_TOKEN` = RO token và `MEDIA_STORAGE_ENABLED=false` trên Vercel Dashboard rồi **redeploy Vercel và xác minh Deployment `Ready`**.
+     3. **Thu hồi / Rotate toàn bộ RW token cũ của Source DB**: do `--read-only` chỉ giới hạn token mới được tạo và **không** vô hiệu hóa các RW token cũ, Owner/operator phải thu hồi hoặc rotate toàn bộ RW token cũ của Source DB trên Turso Control Plane, đồng thời xác minh deployment/script/integration cũ không còn ghi được vào Source DB (`0 DB write, 0 Blob write`) trước khi chụp Final Backup.
+     4. **Quy trình Rollback (cần Owner phê duyệt)**: tuyệt đối **không** lưu giữ vô thời hạn một RW token đang hoạt động làm phương án dự phòng. Nếu Owner phê duyệt rollback về Source DB, Owner/operator có quyền sẽ cấp **một RW token mới** trên Turso Control Plane, cập nhật lại `TURSO_AUTH_TOKEN` cùng các cờ freeze trên Vercel và **redeploy Vercel (xác minh Deployment `Ready`)** (vì `Vercel Instant Rollback` chỉ hoàn tác code deployment, không hoàn tác env vars).
 
 ---
 
