@@ -365,12 +365,13 @@ export async function verifyCutoverTargetDatabase(client, backup) {
   if (!pinCol) {
     throw new Error("Verification failed: players.pin_code column is missing.");
   }
-  const pinDefault = pinCol.dflt_value === null || pinCol.dflt_value === undefined
-    ? null
-    : String(pinCol.dflt_value).trim();
-  if (pinDefault === "'1234'" || pinDefault === "1234") {
+  const pinDefault =
+    pinCol.dflt_value === null || pinCol.dflt_value === undefined
+      ? null
+      : String(pinCol.dflt_value).trim();
+  if (pinDefault !== "''") {
     throw new Error(
-      "Verification failed: players.pin_code default must NOT be '1234'."
+      `Verification failed: players.pin_code default must be '' (got ${String(pinDefault)}).`
     );
   }
 
@@ -573,14 +574,32 @@ export async function runCutoverRestore({
   // 6. Restore sqlite_sequence for AUTOINCREMENT tables
   if (Array.isArray(backup.sequences) && backup.sequences.length > 0) {
     for (const seqEntry of backup.sequences) {
-      if (!isValidIdentifier(seqEntry.name)) {
+      if (
+        !seqEntry ||
+        typeof seqEntry !== "object" ||
+        !isValidIdentifier(seqEntry.name)
+      ) {
         throw new Error(
-          `Restore blocked: unsafe sqlite_sequence table name "${seqEntry.name}".`
+          `Restore blocked: unsafe sqlite_sequence table name "${String(seqEntry?.name)}".`
         );
       }
+      if (
+        typeof seqEntry.seq !== "number" ||
+        !Number.isSafeInteger(seqEntry.seq) ||
+        seqEntry.seq < 0
+      ) {
+        throw new Error(
+          `Restore blocked: invalid sqlite_sequence seq for "${seqEntry.name}".`
+        );
+      }
+      const seqVal = seqEntry.seq;
       stmts.push({
-        sql: `INSERT INTO sqlite_sequence (name, seq) VALUES (?, MAX(?, COALESCE((SELECT MAX(rowid) FROM "${seqEntry.name}"), 0)));`,
-        args: [seqEntry.name, seqEntry.seq],
+        sql: `UPDATE sqlite_sequence SET seq = MAX(COALESCE(seq, 0), ?, COALESCE((SELECT MAX(rowid) FROM "${seqEntry.name}"), 0)) WHERE name = ?;`,
+        args: [seqVal, seqEntry.name],
+      });
+      stmts.push({
+        sql: `INSERT INTO sqlite_sequence (name, seq) SELECT ?, MAX(?, COALESCE((SELECT MAX(rowid) FROM "${seqEntry.name}"), 0)) WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = ?);`,
+        args: [seqEntry.name, seqVal, seqEntry.name],
       });
     }
   }

@@ -95,7 +95,7 @@ function buildValidP103BackupV3() {
       CREATE TABLE players (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
-        pin_code TEXT NOT NULL,
+        pin_code TEXT NOT NULL DEFAULT '',
         must_change_pin INTEGER NOT NULL DEFAULT 0,
         avatar BLOB
       );
@@ -796,6 +796,170 @@ describe("P103 Production Cutover Restore Tooling", () => {
         client.close();
       }
     });
+
+    it("restores AUTOINCREMENT sqlite_sequence without duplicates across populated, higher-seq, lower-seq, and empty tables", async () => {
+      const backup = buildValidP103BackupV3();
+      // payments has row id=10; audit_log is empty (0 rows)
+      // Also test backup seq > MAX(rowid) on payments (25 > 10) and empty table audit_log (42 > 0)
+      backup.sequences = [
+        { name: "payments", seq: 25 },
+        { name: "audit_log", seq: 42 },
+      ];
+
+      const db = new DatabaseSync(":memory:");
+      const client = createSqliteLibsqlAdapter(db);
+      const preflight = validateCutoverTarget({
+        url: `libsql://${APPROVED_CUTOVER_TARGET_HOST}`,
+        token: "secret-token",
+      });
+
+      try {
+        const report = await runCutoverRestore({
+          client,
+          backup,
+          preflight,
+          dryRun: false,
+        });
+        expect(report.status).toBe("ok");
+
+        const seqRows = db
+          .prepare("SELECT name, seq FROM sqlite_sequence WHERE name IN ('payments', 'audit_log') ORDER BY name")
+          .all() as Array<{ name: string; seq: number }>;
+        expect(seqRows).toEqual([
+          { name: "audit_log", seq: 42 },
+          { name: "payments", seq: 25 },
+        ]);
+
+        // Next auto-generated IDs must be strictly greater than historical sequence
+        db.exec("INSERT INTO audit_log (event) VALUES ('post-restore');");
+        const nextAudit = db
+          .prepare("SELECT MAX(id) AS next_id FROM audit_log")
+          .get() as { next_id: number };
+        expect(nextAudit.next_id).toBe(43);
+
+        db.exec("INSERT INTO payments (player_id, amount) VALUES (1, 15000);");
+        const nextPayment = db
+          .prepare("SELECT MAX(id) AS next_id FROM payments")
+          .get() as { next_id: number };
+        expect(nextPayment.next_id).toBe(26);
+      } finally {
+        client.close();
+      }
+    });
+
+    it("clamps sqlite_sequence to MAX(rowid) when backup sequence is lower and rolls back on sequence failure", async () => {
+      const backupLow = buildValidP103BackupV3();
+      // payments has row id=10, backup seq=3 -> final seq must be >= MAX(rowid) = 10
+      backupLow.sequences = [{ name: "payments", seq: 3 }];
+
+      const dbLow = new DatabaseSync(":memory:");
+      const clientLow = createSqliteLibsqlAdapter(dbLow);
+      const preflight = validateCutoverTarget({
+        url: `libsql://${APPROVED_CUTOVER_TARGET_HOST}`,
+        token: "secret-token",
+      });
+
+      try {
+        await runCutoverRestore({
+          client: clientLow,
+          backup: backupLow,
+          preflight,
+          dryRun: false,
+        });
+        const seqRows = dbLow
+          .prepare("SELECT name, seq FROM sqlite_sequence WHERE name = 'payments'")
+          .all() as Array<{ name: string; seq: number }>;
+        expect(seqRows).toHaveLength(1);
+        expect(seqRows[0].seq).toBe(10);
+      } finally {
+        clientLow.close();
+      }
+
+      // Rollback when migrate() fails during sqlite_sequence step
+      const backupFail = buildValidP103BackupV3();
+      backupFail.sequences = [{ name: "payments", seq: 50 }];
+      const dbFail = new DatabaseSync(":memory:");
+      const baseClient = createSqliteLibsqlAdapter(dbFail);
+      const failingSeqClient = {
+        execute: baseClient.execute,
+        async migrate(stmts: Array<string | { sql: string; args?: unknown[] }>) {
+          const badStmts = stmts.map((s) => {
+            const sql = typeof s === "string" ? s : s.sql;
+            if (/UPDATE\s+sqlite_sequence/i.test(sql)) {
+              return "UPDATE nonexistent_sequence_table SET seq = 1;";
+            }
+            return s;
+          });
+          return baseClient.migrate(badStmts);
+        },
+        close: baseClient.close,
+      };
+
+      try {
+        await expect(
+          runCutoverRestore({
+            client: failingSeqClient,
+            backup: backupFail,
+            preflight,
+            dryRun: false,
+          })
+        ).rejects.toThrow(/Atomic migrate failed and rolled back/i);
+
+        const remaining = dbFail
+          .prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'")
+          .all();
+        expect(remaining).toEqual([]);
+      } finally {
+        failingSeqClient.close();
+      }
+    });
+
+    it("rejects non-safe-integer or non-number sqlite_sequence seq values before any DB write", async () => {
+      const invalidSeqValues: Array<{ label: string; seq: unknown }> = [
+        { label: "null", seq: null },
+        { label: "empty string", seq: "" },
+        { label: "numeric string", seq: "25" },
+        { label: "boolean false", seq: false },
+        { label: "negative integer", seq: -1 },
+        { label: "fractional number", seq: 1.5 },
+        { label: "above MAX_SAFE_INTEGER", seq: Number.MAX_SAFE_INTEGER + 1 },
+      ];
+
+      const preflight = validateCutoverTarget({
+        url: `libsql://${APPROVED_CUTOVER_TARGET_HOST}`,
+        token: "secret-token",
+      });
+
+      for (const tc of invalidSeqValues) {
+        const backup = buildValidP103BackupV3();
+        backup.sequences = [{ name: "payments", seq: tc.seq }];
+        const db = new DatabaseSync(":memory:");
+        const client = createSqliteLibsqlAdapter(db);
+
+        try {
+          await expect(
+            runCutoverRestore({
+              client,
+              backup,
+              preflight,
+              dryRun: false,
+            }),
+            `Expected rejection for seq (${tc.label})`
+          ).rejects.toThrow(/(?:invalid sqlite_sequence seq|malformed sqlite_sequence entry)/i);
+
+          expect(
+            client.executedSql.every((sql) => /^\s*SELECT\b/i.test(sql)),
+            `Expected zero DB writes for seq (${tc.label})`
+          ).toBe(true);
+          const tables = db
+            .prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'")
+            .all();
+          expect(tables).toEqual([]);
+        } finally {
+          client.close();
+        }
+      }
+    });
   });
 
   describe("5. Post-Restore Verification Failures", () => {
@@ -838,7 +1002,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
         clientMissingMig.close();
       }
 
-      // 5c. Legacy pin_code DEFAULT '1234'
+      // 5c. Legacy pin_code DEFAULT '1234', NULL default, wrong default, and valid DEFAULT ''
       const dbLegacyPin = new DatabaseSync(":memory:");
       dbLegacyPin.exec(`
         CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL, summary TEXT);
@@ -850,9 +1014,58 @@ describe("P103 Production Cutover Restore Tooling", () => {
       try {
         await expect(
           verifyCutoverTargetDatabase(clientLegacyPin, { rowCounts: { players: 0 } })
-        ).rejects.toThrow(/pin_code default must NOT be '1234'/i);
+        ).rejects.toThrow(/pin_code default must be ''/i);
       } finally {
         clientLegacyPin.close();
+      }
+
+      const dbNullPinDefault = new DatabaseSync(":memory:");
+      dbNullPinDefault.exec(`
+        CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL, summary TEXT);
+        INSERT INTO schema_migrations VALUES ('phase7-p103-pin-default-v1', '2026-04-01', 'ok');
+        INSERT INTO schema_migrations VALUES ('phase7-p103-must-change-pin-v1', '2026-04-01', 'ok');
+        CREATE TABLE players (id INTEGER PRIMARY KEY, pin_code TEXT NOT NULL, must_change_pin INTEGER NOT NULL DEFAULT 0);
+      `);
+      const clientNullPinDefault = createSqliteLibsqlAdapter(dbNullPinDefault);
+      try {
+        await expect(
+          verifyCutoverTargetDatabase(clientNullPinDefault, { rowCounts: { players: 0 } })
+        ).rejects.toThrow(/pin_code default must be ''/i);
+      } finally {
+        clientNullPinDefault.close();
+      }
+
+      const dbWrongPinDefault = new DatabaseSync(":memory:");
+      dbWrongPinDefault.exec(`
+        CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL, summary TEXT);
+        INSERT INTO schema_migrations VALUES ('phase7-p103-pin-default-v1', '2026-04-01', 'ok');
+        INSERT INTO schema_migrations VALUES ('phase7-p103-must-change-pin-v1', '2026-04-01', 'ok');
+        CREATE TABLE players (id INTEGER PRIMARY KEY, pin_code TEXT NOT NULL DEFAULT '0000', must_change_pin INTEGER NOT NULL DEFAULT 0);
+      `);
+      const clientWrongPinDefault = createSqliteLibsqlAdapter(dbWrongPinDefault);
+      try {
+        await expect(
+          verifyCutoverTargetDatabase(clientWrongPinDefault, { rowCounts: { players: 0 } })
+        ).rejects.toThrow(/pin_code default must be ''/i);
+      } finally {
+        clientWrongPinDefault.close();
+      }
+
+      const dbValidPinDefault = new DatabaseSync(":memory:");
+      dbValidPinDefault.exec(`
+        CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL, summary TEXT);
+        INSERT INTO schema_migrations VALUES ('phase7-p103-pin-default-v1', '2026-04-01', 'ok');
+        INSERT INTO schema_migrations VALUES ('phase7-p103-must-change-pin-v1', '2026-04-01', 'ok');
+        CREATE TABLE players (id INTEGER PRIMARY KEY, pin_code TEXT NOT NULL DEFAULT '', must_change_pin INTEGER NOT NULL DEFAULT 0);
+      `);
+      const clientValidPinDefault = createSqliteLibsqlAdapter(dbValidPinDefault);
+      try {
+        const verified = await verifyCutoverTargetDatabase(clientValidPinDefault, {
+          rowCounts: { players: 0 },
+        });
+        expect(verified.playersSchemaVerified).toBe(true);
+      } finally {
+        clientValidPinDefault.close();
       }
 
       // 5d. Bad must_change_pin schema (nullable or wrong default)
@@ -861,7 +1074,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
         CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL, summary TEXT);
         INSERT INTO schema_migrations VALUES ('phase7-p103-pin-default-v1', '2026-04-01', 'ok');
         INSERT INTO schema_migrations VALUES ('phase7-p103-must-change-pin-v1', '2026-04-01', 'ok');
-        CREATE TABLE players (id INTEGER PRIMARY KEY, pin_code TEXT NOT NULL, must_change_pin TEXT DEFAULT '1');
+        CREATE TABLE players (id INTEGER PRIMARY KEY, pin_code TEXT NOT NULL DEFAULT '', must_change_pin TEXT DEFAULT '1');
       `);
       const clientBadMustChange = createSqliteLibsqlAdapter(dbBadMustChange);
       try {
@@ -879,7 +1092,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
         CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL, summary TEXT);
         INSERT INTO schema_migrations VALUES ('phase7-p103-pin-default-v1', '2026-04-01', 'ok');
         INSERT INTO schema_migrations VALUES ('phase7-p103-must-change-pin-v1', '2026-04-01', 'ok');
-        CREATE TABLE players (id INTEGER PRIMARY KEY, pin_code TEXT NOT NULL, must_change_pin INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE players (id INTEGER PRIMARY KEY, pin_code TEXT NOT NULL DEFAULT '', must_change_pin INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE payments (id INTEGER PRIMARY KEY, player_id INTEGER NOT NULL REFERENCES players(id));
         INSERT INTO payments VALUES (1, 999);
       `);
