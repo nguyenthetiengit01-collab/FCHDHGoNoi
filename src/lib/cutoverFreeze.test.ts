@@ -1938,4 +1938,300 @@ describe("cutoverFreeze (P1-03 write freeze & cutover safety)", () => {
       }
     );
   });
+
+  describe("F-AUD-CLN-01 / F-AUD-CLN-02 / F-AUD-TST-01 — Turso Preflight CLI Lifecycle & Cleanup Reliability", () => {
+    interface PreflightCliResult {
+      exitCode: number;
+      output: {
+        ok: boolean;
+        decision: "GO" | "NO-GO" | "BLOCKED";
+        errorCategory?: string;
+        error?: string;
+        primaryError?: { category: string; message: string };
+        checkedTables?: string[];
+        cleanup?: {
+          txClosed: boolean;
+          clientClosed: boolean;
+          errors: Array<{ resource: string; message: string }>;
+        };
+      };
+    }
+
+    type MockCreateClient = (cfg: { url: string; authToken: string }) => {
+      transaction: (mode: string) => Promise<{
+        execute: (sql: string) => Promise<{ rows: unknown[] }>;
+        close: () => void;
+      }>;
+      close: () => void;
+    };
+
+    async function loadPreflightCli() {
+      return (await import("../../scripts/p103-source-preflight.mjs")) as unknown as {
+        runSourcePreflightCli: (
+          argv?: string[],
+          env?: Record<string, string | undefined>,
+          deps?: { createClientImpl?: MockCreateClient }
+        ) => Promise<PreflightCliResult>;
+      };
+    }
+
+    function buildInMemoryFullSchemaSqlite(): DatabaseSync {
+      const s = new DatabaseSync(":memory:");
+      const pkMap: Record<string, string> = {
+        media_upload_records: "blob_url",
+        schema_migrations: "version",
+        team_settings: "id",
+        club_posts: "id",
+      };
+      for (const [tbl, cols] of Object.entries(CUTOVER_REQUIRED_SOURCE_SCHEMA)) {
+        const colDefs = cols.map((c) =>
+          pkMap[tbl] === c ? `"${c}" TEXT PRIMARY KEY` : `"${c}" TEXT`
+        );
+        if (tbl === "match_attendances") {
+          colDefs.push('UNIQUE("match_id", "player_id")');
+        }
+        s.exec(`CREATE TABLE "${tbl}" (${colDefs.join(", ")});`);
+      }
+      return s;
+    }
+
+    const TURSO_ARGV = ["--expected-source-host", "qa-source-org.aws-ap-northeast-1.turso.io"];
+    const TURSO_ENV = {
+      TURSO_DATABASE_URL: "libsql://qa-source-org.aws-ap-northeast-1.turso.io",
+      TURSO_AUTH_TOKEN: "mock-ro-token-not-real",
+    };
+
+    it("1. transaction open failure -> BLOCKED (TRANSACTION_OPEN_ERROR) and closes client", async () => {
+      const { runSourcePreflightCli } = await loadPreflightCli();
+      const closeClient = vi.fn();
+      const txOpen = vi.fn(async () => {
+        throw new Error("remote transaction(read) refused");
+      });
+
+      const res = await runSourcePreflightCli(TURSO_ARGV, TURSO_ENV, {
+        createClientImpl: () => ({
+          transaction: txOpen,
+          close: closeClient,
+        }),
+      });
+
+      expect(txOpen).toHaveBeenCalledWith("read");
+      expect(closeClient).toHaveBeenCalledTimes(1);
+      expect(res.exitCode).toBe(1);
+      expect(res.output.ok).toBe(false);
+      expect(res.output.decision).toBe("BLOCKED");
+      expect(res.output.errorCategory).toBe("TRANSACTION_OPEN_ERROR");
+      expect(res.output.primaryError).toEqual({
+        category: "TRANSACTION_OPEN_ERROR",
+        message: "remote transaction(read) refused",
+      });
+      expect(res.output.cleanup).toEqual({
+        txClosed: false,
+        clientClosed: true,
+        errors: [],
+      });
+    });
+
+    it("2. query/PRAGMA failure -> BLOCKED (QUERY_EXECUTION_ERROR) and closes tx then client", async () => {
+      const { runSourcePreflightCli } = await loadPreflightCli();
+      const callOrder: string[] = [];
+      const closeTx = vi.fn(() => {
+        callOrder.push("tx.close");
+      });
+      const closeClient = vi.fn(() => {
+        callOrder.push("client.close");
+      });
+
+      const res = await runSourcePreflightCli(TURSO_ARGV, TURSO_ENV, {
+        createClientImpl: () => ({
+          transaction: async () => ({
+            execute: async (sql: string) => {
+              if (sql.startsWith("PRAGMA table_info")) {
+                throw new Error("PRAGMA table_info remote timeout");
+              }
+              return { rows: [{ name: "team_settings" }] };
+            },
+            close: closeTx,
+          }),
+          close: closeClient,
+        }),
+      });
+
+      expect(callOrder).toEqual(["tx.close", "client.close"]);
+      expect(res.exitCode).toBe(1);
+      expect(res.output.ok).toBe(false);
+      expect(res.output.decision).toBe("BLOCKED");
+      expect(res.output.errorCategory).toBe("QUERY_EXECUTION_ERROR");
+      expect(res.output.primaryError).toEqual({
+        category: "QUERY_EXECUTION_ERROR",
+        message: "PRAGMA table_info remote timeout",
+      });
+      expect(res.output.cleanup).toEqual({
+        txClosed: true,
+        clientClosed: true,
+        errors: [],
+      });
+    });
+
+    it("3. tx.close failure after valid schema -> never GO, returns BLOCKED (CLEANUP_ERROR) and still closes client", async () => {
+      const { runSourcePreflightCli } = await loadPreflightCli();
+      const s = buildInMemoryFullSchemaSqlite();
+      const closeClient = vi.fn();
+
+      try {
+        const res = await runSourcePreflightCli(TURSO_ARGV, TURSO_ENV, {
+          createClientImpl: () => ({
+            transaction: async () => ({
+              execute: async (sql: string) => ({ rows: s.prepare(sql).all() }),
+              close: () => {
+                throw new Error("tx stream close failed");
+              },
+            }),
+            close: closeClient,
+          }),
+        });
+
+        expect(closeClient).toHaveBeenCalledTimes(1);
+        expect(res.exitCode).toBe(1);
+        expect(res.output.ok).toBe(false);
+        expect(res.output.decision).toBe("BLOCKED");
+        expect(res.output.decision).not.toBe("GO");
+        expect(res.output.errorCategory).toBe("CLEANUP_ERROR");
+        expect(res.output.cleanup).toEqual({
+          txClosed: false,
+          clientClosed: true,
+          errors: [{ resource: "tx", message: "tx stream close failed" }],
+        });
+      } finally {
+        s.close();
+      }
+    });
+
+    it("4. client.close failure after valid schema -> never GO, returns BLOCKED (CLEANUP_ERROR)", async () => {
+      const { runSourcePreflightCli } = await loadPreflightCli();
+      const s = buildInMemoryFullSchemaSqlite();
+      const closeTx = vi.fn();
+
+      try {
+        const res = await runSourcePreflightCli(TURSO_ARGV, TURSO_ENV, {
+          createClientImpl: () => ({
+            transaction: async () => ({
+              execute: async (sql: string) => ({ rows: s.prepare(sql).all() }),
+              close: closeTx,
+            }),
+            close: () => {
+              throw new Error("client transport shutdown failed");
+            },
+          }),
+        });
+
+        expect(closeTx).toHaveBeenCalledTimes(1);
+        expect(res.exitCode).toBe(1);
+        expect(res.output.ok).toBe(false);
+        expect(res.output.decision).toBe("BLOCKED");
+        expect(res.output.decision).not.toBe("GO");
+        expect(res.output.errorCategory).toBe("CLEANUP_ERROR");
+        expect(res.output.cleanup).toEqual({
+          txClosed: true,
+          clientClosed: false,
+          errors: [{ resource: "client", message: "client transport shutdown failed" }],
+        });
+      } finally {
+        s.close();
+      }
+    });
+
+    it("5. primary query error + cleanup errors -> preserves primaryError and records all cleanup errors", async () => {
+      const { runSourcePreflightCli } = await loadPreflightCli();
+
+      const res = await runSourcePreflightCli(TURSO_ARGV, TURSO_ENV, {
+        createClientImpl: () => ({
+          transaction: async () => ({
+            execute: async () => {
+              throw new Error("primary sqlite_master read error");
+            },
+            close: () => {
+              throw new Error("secondary tx close failure");
+            },
+          }),
+          close: () => {
+            throw new Error("secondary client close failure");
+          },
+        }),
+      });
+
+      expect(res.exitCode).toBe(1);
+      expect(res.output.ok).toBe(false);
+      expect(res.output.decision).toBe("BLOCKED");
+      expect(res.output.errorCategory).toBe("QUERY_EXECUTION_ERROR");
+      expect(res.output.primaryError).toEqual({
+        category: "QUERY_EXECUTION_ERROR",
+        message: "primary sqlite_master read error",
+      });
+      expect(res.output.error).toBe("primary sqlite_master read error");
+      expect(res.output.cleanup).toEqual({
+        txClosed: false,
+        clientClosed: false,
+        errors: [
+          { resource: "tx", message: "secondary tx close failure" },
+          { resource: "client", message: "secondary client close failure" },
+        ],
+      });
+    });
+
+    it("6. successful Turso lifecycle -> read transaction, SELECT/PRAGMA only, tx.close before client.close, GO (exit 0)", async () => {
+      const { runSourcePreflightCli } = await loadPreflightCli();
+      const s = buildInMemoryFullSchemaSqlite();
+      const executedSql: string[] = [];
+      const callOrder: string[] = [];
+      const createClientSpy = vi.fn((cfg: { url: string; authToken: string }) => {
+        expect(cfg.url).toBe("libsql://qa-source-org.aws-ap-northeast-1.turso.io");
+        expect(cfg.authToken).toBe("mock-ro-token-not-real");
+        return {
+          transaction: async (mode: string) => {
+            callOrder.push(`transaction:${mode}`);
+            return {
+              execute: async (sql: string) => {
+                executedSql.push(sql);
+                return { rows: s.prepare(sql).all() };
+              },
+              close: () => {
+                callOrder.push("tx.close");
+              },
+            };
+          },
+          close: () => {
+            callOrder.push("client.close");
+          },
+        };
+      });
+
+      try {
+        const res = await runSourcePreflightCli(TURSO_ARGV, TURSO_ENV, {
+          createClientImpl: createClientSpy,
+        });
+
+        expect(createClientSpy).toHaveBeenCalledTimes(1);
+        expect(callOrder).toEqual(["transaction:read", "tx.close", "client.close"]);
+        expect(executedSql.length).toBeGreaterThan(0);
+        expect(
+          executedSql.every((sql) => /^(SELECT\b|PRAGMA\b)/i.test(sql.trim()))
+        ).toBe(true);
+        expect(
+          executedSql.some((sql) => /\b(CREATE|ALTER|INSERT|UPDATE|DELETE|DROP|REPLACE)\b/i.test(sql))
+        ).toBe(false);
+        expect(res.exitCode).toBe(0);
+        expect(res.output.ok).toBe(true);
+        expect(res.output.decision).toBe("GO");
+        expect(res.output.checkedTables).toHaveLength(11);
+        expect(res.output.cleanup).toEqual({
+          txClosed: true,
+          clientClosed: true,
+          errors: [],
+        });
+      } finally {
+        s.close();
+      }
+    });
+  });
 });

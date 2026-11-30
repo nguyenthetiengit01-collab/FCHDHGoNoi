@@ -3,15 +3,22 @@
 ## 1. Base SHA & Branch
 - **Worktree**: `D:\Test1\QuanLyDoiBong-worktrees\p103-final-review-remediation-round2`
 - **Branch**: `fix/p103-final-review-remediation-round2`
-- **Base / Current HEAD**: `c11b2469e434d0eb6fbdd5ead61bccff567aaa50` (CI Run #85 `46245410082`, `success`; **Round 2 `F-21-FR-01..04` fixes are uncommitted/unstaged on top of `c11b246`**)
+- **Historical Baseline**: `c11b2469e434d0eb6fbdd5ead61bccff567aaa50` (**CI Run #85** `46245410082`, `completed / success`)
+- **Current Pushed HEAD (PR #21)**: `1a7106046142251829b16f7a5aad6dd63546b263` (**CI Run #86** `46356040948`, `completed / success`)
+- **Local Uncommitted Remediation (on top of `1a71060`)**: Post-Rehearsal Audit findings `F-AUD-CLN-01`, `F-AUD-CLN-02`, `F-AUD-TST-01`, and `F-AUD-DOC-01` (**pending fresh CI run** after Owner commit & push approval).
 
 ---
 
-## 2. Files Changed (Round 2 Remediation — Unstaged / Uncommitted on `c11b246`)
-1. `src/lib/cutoverPreflight.ts` & `src/app/api/audit-logs/route.ts` — Added read-only Source DB schema preflight (`runCutoverSourceSchemaPreflight`, `GO`/`NO-GO` using only `SELECT`/`PRAGMA`) and controlled `503 AUDIT_LOGS_SCHEMA_REQUIRED` when `audit_logs` is missing during Write Freeze (`F-21-FR-04`).
-2. `src/lib/db.ts`, `src/lib/media/clientUploadCallback.ts`, `scripts/p103-source-preflight.mjs`, & `src/lib/cutoverFreeze.test.ts` — Added test-only `setAsyncDbOverrideForTest` (guarded by `NODE_ENV === "test" || VITEST === "true"`), read-only Source DB preflight CLI with identity verification (`scripts/p103-source-preflight.mjs`), Stage 1 callback DDL guard (`503 MEDIA_UPLOAD_RECORDS_SCHEMA_REQUIRED`), `body.type` bypass tests (`F-21-FR-01`), and isolated SQLite tests for all 5 GET routes + missing `media_upload_records`/lazy-init tables/columns with 0 DDL/DML writes (`15/15` passed locally in Round 2.2, `F-21-FR-04`).
-3. `docs/p103-production-cutover-plan.md`, `docs/p103-production-cutover-checklist.md`, `docs/operations-runbook.md` — Synchronized **F-21-FR-01** (Bootstrap vs Stage 1 Freeze Deployment, fail-closed WAF ordering, 8-condition `T_drain-start`, Source Schema Preflight gate) and **F-21-FR-02** (new RW token on Turso Control Plane during rollback, never reuse revoked RW token, redeploy + `Ready` + smoke test before unfreezing).
-4. `docs/p103-cutover-security-qa-report.md`, `docs/p103-independent-review-remediation-report.md`, `docs/p103-final-review-round2-pr-description-draft.md`, `docs/p103-final-review-round2-remediation-report.md` — Synchronized **F-21-FR-03** with accurate baseline `c11b2469e434d0eb6fbdd5ead61bccff567aaa50` + CI Run #85 (`46245410082`) and Round 2 local Quality Gate evidence.
+## 2. Files Changed
+### Committed & CI-Verified in `1a71060` (CI Run #86 `46356040948`)
+1. `src/lib/cutoverPreflight.ts`, `scripts/lib/source-schema.mjs`, `scripts/p103-source-preflight.mjs`, & 5 GET routes (`audit-logs`, `export`, `public/activities`, `public/financial-report`, `team`) — Added read-only Source DB schema preflight (`SELECT`/`PRAGMA` only, 11 tables / 119 required columns / 5 PK-UNIQUE constraints, strict `index_info` / `sameColumnSet` validation, exact hostname pinning) and fail-closed `503` schema errors during Write Freeze (`F-21-FR-04`).
+2. `src/lib/db.ts`, `tests/vitest.setup.ts`, `vitest.config.ts`, `src/lib/media/clientUploadCallback.ts`, & 12 test files — Added Stage 1 callback DDL guard (`503 MEDIA_UPLOAD_RECORDS_SCHEMA_REQUIRED`), `VITEST_DB_BASE_ROOT` / `VITEST_DB_ROOT` test isolation with symlink/junction protection, Windows TEMP cleanup, and parallel Vitest stability (`45/45` files, `434/434` tests).
+3. `docs/p103-production-cutover-plan.md`, `docs/p103-production-cutover-checklist.md`, `docs/operations-runbook.md`, `docs/p103-cutover-security-qa-report.md`, `docs/p103-independent-review-remediation-report.md` — Synchronized `F-21-FR-01`..`F-21-FR-03`.
+
+### Local Uncommitted Post-Rehearsal Audit Remediation (on top of `1a71060`)
+1. `scripts/p103-source-preflight.mjs` — Added `createClientImpl` DI (`F-AUD-TST-01`), removed swallowed `tx.close()` / `client.close()` `catch {}` blocks, tracked `txClosed`/`clientClosed`/`cleanup.errors`, preserved `primaryError` when both query and cleanup fail, and added structured `GO` / `NO-GO` / `BLOCKED` decisions (`F-AUD-CLN-01`, `F-AUD-CLN-02`).
+2. `src/lib/cutoverFreeze.test.ts` — Added 6 mocked-`@libsql/client` Turso lifecycle & cleanup unit tests (`F-AUD-TST-01`).
+3. `docs/p103-cutover-security-qa-report.md` & `docs/p103-independent-review-remediation-report.md` — Synchronized CI Run #85 (`c11b246`), CI Run #86 (`1a71060`), Owner-attested Remote QA Rehearsal, and pending fresh CI status (`F-AUD-DOC-01`).
 
 ---
 
@@ -42,27 +49,25 @@
 
 ---
 
-## 5. Local Quality Gate Results (Distinct from GitHub CI Run #85 on `c11b246`)
-- *(Historical Round 1 baseline `007d0a7`/`c11b246` before Round 2 additions: `45/45` files, `400/400` tests passed; see `docs/p103-final-review-round2.2-remediation-report.md` for latest Round 2.2 `405/405` local results.)*
-- `npm test -- --maxWorkers=1`: **EXIT 0** (`45/45` test files, `405/405` tests passed in Round 2.2 local validation)
-- `npx tsc --noEmit`: **EXIT 0**
-- `npm run lint`: **EXIT 0** (`0` errors, `2` pre-existing warnings in `src/app/api/auth/route.ts:4` and `src/components/TeamManagerApp.tsx:259`)
-- `npm run build`: **EXIT 0** (`16/16` static pages)
-- `npm.cmd run test:e2e`: **EXIT 0** (`11/11` passed in isolated `QA_ROOT`)
-- `npm audit --omit=dev`: **EXIT 0** (`found 0 vulnerabilities`)
-- `git diff --check`: **EXIT 0**
+## 5. Local Quality Gate Results & CI History
+- **Historical CI Run #85 (`c11b2469e434d0eb6fbdd5ead61bccff567aaa50`, Run ID `46245410082`)**: `completed / success`.
+- **Pushed PR #21 Head CI Run #86 (`1a7106046142251829b16f7a5aad6dd63546b263`, Run ID `46356040948`)**: `completed / success` (`45/45` test files, `434/434` tests).
+- **Owner-Attested Remote Turso QA Rehearsal (on `1a71060`)**: Dedicated schema-only QA DB (**11 tables**, **119 required columns**, **5 PK/UNIQUE constraints**, **11 DDL**, **0 DML**, **0 seed**) → Remote Preflight **`GO`**, **`Exit Code 0`**, Bootstrap & RO tokens invalidated.
+- **Local Post-Rehearsal Audit Remediation (uncommitted on top of `1a71060` — pending fresh CI run)**:
+  - `src/lib/cutoverFreeze.test.ts` expanded to **39/39** (adding 6 mocked-`@libsql/client` Turso lifecycle & cleanup tests), total Vitest suite **45/45 files, 440/440 tests** (verified locally in both parallel `npm test` and serial `npm test -- --maxWorkers=1`).
+  - `npx tsc --noEmit`, `npm run lint`, `npm run build`, and `git diff --check` verified locally with `EXIT 0`.
 
 ---
 
 ## 6. Security Limitations & Outstanding Owner Gates
 - **In-test WAF simulation**: `src/lib/cutoverWafPolicy.test.ts` models Edge WAF `403` locally; live Vercel Firewall rule configuration remains an **Owner gate** before Production cutover.
-- **Turso remote rehearsal & Production cutover**: `p103CutoverRestore.test.ts` exercises the SQLite `migrate()` adapter locally; live Turso target rehearsal and Production cutover remain **Owner-controlled gates**.
+- **Turso remote rehearsal & Production cutover**: `p103CutoverRestore.test.ts` exercises the SQLite `migrate()` adapter locally; Owner-attested schema-only Remote Turso Source Preflight QA Rehearsal passed (`GO`, exit `0`), while live Production Source DB preflight, realistic-scale Turso target restore rehearsal, and Production cutover remain **Owner-controlled gates**.
 - **RTO vs. Planned Maintenance / Drain Window**: The `<= 45 minutes` Post-Drain Execution RTO design target (starts at `Stage 2 close`; ends at `Unfreeze` + post-unfreeze smoke test pass on cutover success, or at rollback completion: env vars restored + new RW token if needed + Vercel deployment `Ready` + rollback smoke test pass) **excludes** the mandatory `>= 3,900s (65-minute)` Stage 1 Legacy Token Expiry + Callback Drain window. Total planned write-freeze maintenance (`T_drain-start` to `Unfreeze`) is strictly **`> 65 minutes`**. All RPO/RTO figures are design targets, not Owner-approved SLAs.
-- **CI for Remediation**: Prior baseline `c11b2469e434d0eb6fbdd5ead61bccff567aaa50` (including `F-21-REV-01..04`) is pushed and verified by **CI #85** (Run ID `46245410082`: `Quality Gates (Node 22.23.5)`, `Playwright Visual & Accessibility QA (Linux)`, and `Playwright Visual & Accessibility QA (Windows)` all `completed / success`). Earlier baseline `007d0a77c2727274dc5131bd4a176413f3dbefd8` was verified by **CI #84** (`46228150530`). The new **Round 2 (`F-21-FR-01..04`)** fixes on `fix/p103-final-review-remediation-round2` are uncommitted/unstaged and have **not** run in GitHub Actions CI yet; separate Owner authorization is required before stage, commit, and push.
+- **Fresh CI for Post-Rehearsal Audit Remediation**: Local uncommitted fixes (`F-AUD-CLN-01`, `F-AUD-CLN-02`, `F-AUD-TST-01`, `F-AUD-DOC-01`) on `fix/p103-final-review-remediation-round2` over `1a7106046142251829b16f7a5aad6dd63546b263` have **not** run in GitHub Actions CI yet; separate Owner authorization is required before stage, commit, push, and PR #21 description update.
 
 ---
 
 ## 7. Commit / Push Status
 - **Staged**: None (`0` files staged)
-- **Committed**: None (`HEAD` remains `c11b2469e434d0eb6fbdd5ead61bccff567aaa50`)
-- **Pushed / PR / Deploy**: None (PR #21 and PR #19 remain untouched; zero Production/Turso/Vercel/WAF changes).
+- **Committed**: None for post-rehearsal audit remediation (`HEAD` remains `1a7106046142251829b16f7a5aad6dd63546b263`)
+- **Pushed / PR / Deploy**: None for post-rehearsal audit remediation (PR #21 description and PR #19 remain untouched; zero Production/Turso/Vercel/WAF changes).

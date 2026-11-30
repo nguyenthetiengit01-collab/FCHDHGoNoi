@@ -161,7 +161,17 @@ export function validateSourceIdentity({
   };
 }
 
-export async function runSourcePreflightCli(argv = process.argv.slice(2), env = process.env) {
+function toErrorMessage(err) {
+  return err instanceof Error ? err.message : String(err);
+}
+
+export async function runSourcePreflightCli(
+  argv = process.argv.slice(2),
+  env = process.env,
+  deps = {}
+) {
+  const createClientImpl =
+    typeof deps.createClientImpl === "function" ? deps.createClientImpl : createClient;
   const args = parsePreflightArgs(argv);
   if (args.help) {
     return {
@@ -185,51 +195,186 @@ export async function runSourcePreflightCli(argv = process.argv.slice(2), env = 
   if (target.mode === "sqlite") {
     const { DatabaseSync } = await import("node:sqlite");
     const db = new DatabaseSync(target.safeIdentity.path, { readOnly: true });
+    let result = null;
+    let primaryError = null;
+    let clientClosed = false;
+    const cleanupErrors = [];
     try {
-      const result = await evaluateSourceSchemaPreflight(async (sql) => db.prepare(sql).all());
-      return {
-        exitCode: result.ok ? 0 : 1,
-        output: {
-          identity: target.safeIdentity,
-          ...result,
-        },
+      result = await evaluateSourceSchemaPreflight(async (sql) => db.prepare(sql).all());
+    } catch (err) {
+      primaryError = {
+        category: "QUERY_EXECUTION_ERROR",
+        message: toErrorMessage(err),
       };
     } finally {
-      db.close();
+      try {
+        db.close();
+        clientClosed = true;
+      } catch (err) {
+        clientClosed = false;
+        cleanupErrors.push({
+          resource: "client",
+          message: toErrorMessage(err),
+        });
+      }
     }
-  }
 
-  const client = createClient({ url: target.url, authToken: target.token });
-  let tx = null;
-  try {
-    tx = await client.transaction("read");
-    const result = await evaluateSourceSchemaPreflight(async (sql) => {
-      const res = await tx.execute(sql);
-      return res.rows;
-    });
+    const cleanup = {
+      txClosed: false,
+      clientClosed,
+      errors: cleanupErrors,
+    };
+
+    if (primaryError) {
+      return {
+        exitCode: 1,
+        output: {
+          ok: false,
+          decision: "BLOCKED",
+          errorCategory: primaryError.category,
+          identity: target.safeIdentity,
+          primaryError,
+          error: primaryError.message,
+          cleanup,
+        },
+      };
+    }
+
+    if (cleanupErrors.length > 0) {
+      return {
+        exitCode: 1,
+        output: {
+          ok: false,
+          decision: "BLOCKED",
+          errorCategory: "CLEANUP_ERROR",
+          identity: target.safeIdentity,
+          schemaResult: result,
+          error: `Resource cleanup failed (${cleanupErrors.map((e) => `${e.resource}: ${e.message}`).join("; ")}).`,
+          cleanup,
+        },
+      };
+    }
+
     return {
       exitCode: result.ok ? 0 : 1,
       output: {
         identity: target.safeIdentity,
         ...result,
+        ...(result.ok ? {} : { errorCategory: "SCHEMA_INCOMPLETE" }),
+        cleanup,
       },
     };
+  }
+
+  const client = createClientImpl({ url: target.url, authToken: target.token });
+  let tx = null;
+  let result = null;
+  let primaryError = null;
+  let txClosed = false;
+  let clientClosed = false;
+  const cleanupErrors = [];
+
+  try {
+    try {
+      tx = await client.transaction("read");
+    } catch (err) {
+      primaryError = {
+        category: "TRANSACTION_OPEN_ERROR",
+        message: toErrorMessage(err),
+      };
+    }
+
+    if (!primaryError && tx) {
+      try {
+        result = await evaluateSourceSchemaPreflight(async (sql) => {
+          const res = await tx.execute(sql);
+          return res.rows;
+        });
+      } catch (err) {
+        primaryError = {
+          category: "QUERY_EXECUTION_ERROR",
+          message: toErrorMessage(err),
+        };
+      }
+    }
   } finally {
     if (tx) {
       try {
-        await tx.close();
-      } catch {
-        // ignore close errors on read tx
+        await Promise.resolve(tx.close());
+        txClosed = true;
+      } catch (err) {
+        txClosed = false;
+        cleanupErrors.push({
+          resource: "tx",
+          message: toErrorMessage(err),
+        });
       }
     }
-    if (typeof client.close === "function") {
+
+    if (client && typeof client.close === "function") {
       try {
-        client.close();
-      } catch {
-        // ignore client close errors
+        await Promise.resolve(client.close());
+        clientClosed = true;
+      } catch (err) {
+        clientClosed = false;
+        cleanupErrors.push({
+          resource: "client",
+          message: toErrorMessage(err),
+        });
       }
+    } else {
+      cleanupErrors.push({
+        resource: "client",
+        message: "LibSQL client does not expose a close() method.",
+      });
     }
   }
+
+  const cleanup = {
+    txClosed,
+    clientClosed,
+    errors: cleanupErrors,
+  };
+
+  if (primaryError) {
+    return {
+      exitCode: 1,
+      output: {
+        ok: false,
+        decision: "BLOCKED",
+        errorCategory: primaryError.category,
+        identity: target.safeIdentity,
+        primaryError,
+        error: primaryError.message,
+        cleanup,
+      },
+    };
+  }
+
+  if (cleanupErrors.length > 0) {
+    return {
+      exitCode: 1,
+      output: {
+        ok: false,
+        decision: "BLOCKED",
+        errorCategory: "CLEANUP_ERROR",
+        identity: target.safeIdentity,
+        schemaResult: result,
+        error: `Resource cleanup failed (${cleanupErrors.map((e) => `${e.resource}: ${e.message}`).join("; ")}).`,
+        cleanup,
+      },
+    };
+  }
+
+  return {
+    exitCode: result.ok ? 0 : 1,
+    output: {
+      identity: target.safeIdentity,
+      ...result,
+      ...(result.ok ? {} : { errorCategory: "SCHEMA_INCOMPLETE" }),
+      cleanup,
+    },
+  };
 }
 
 const isMain =
@@ -246,8 +391,9 @@ if (isMain) {
         JSON.stringify(
           {
             ok: false,
-            decision: "NO-GO",
-            error: err instanceof Error ? err.message : String(err),
+            decision: "BLOCKED",
+            errorCategory: "IDENTITY_OR_CONFIG_ERROR",
+            error: toErrorMessage(err),
           },
           null,
           2
