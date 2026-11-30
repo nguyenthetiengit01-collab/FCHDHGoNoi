@@ -4,7 +4,7 @@ import path from "node:path";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "gonoi-fin-p1-test-"));
+const tmpDir = fs.mkdtempSync(path.join(process.env.VITEST_DB_ROOT || os.tmpdir(), "gonoi-fin-p1-test-"));
 process.env.USE_LOCAL_SQLITE = "true";
 process.env.SQLITE_DB_PATH = path.join(tmpDir, "fin-p1-test.sqlite");
 
@@ -76,7 +76,9 @@ describe("Phase 5.2 (P1): Financial API Validation & Transaction Atomicity", () 
     await db.exec("DROP TRIGGER IF EXISTS test_fail_expenses_update;");
   });
 
-  afterAll(() => {
+  afterAll(async () => {
+    const { closeDb } = await import("./db");
+    closeDb();
     if (tmpDir && fs.existsSync(tmpDir)) {
       try {
         fs.rmSync(tmpDir, { recursive: true, force: true });

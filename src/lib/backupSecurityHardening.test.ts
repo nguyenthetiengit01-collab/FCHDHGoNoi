@@ -209,7 +209,7 @@ describe("Final Backup Security Hardening – Encryption & Workflow Validation",
     } finally {
       dstDb.close();
     }
-  });
+  }, 15_000);
 
   it("validates .github/workflows/turso-backup.yml hardening, SHA pinning, and no plaintext upload", () => {
     const workflowPath = path.resolve(".github/workflows/turso-backup.yml");

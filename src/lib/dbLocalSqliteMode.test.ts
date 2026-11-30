@@ -1,7 +1,11 @@
+import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import {
+  closeDb,
+  getAsyncDb,
+  getDb,
   resolveDatabaseMode,
   resolveLocalSqliteQaPath,
   resolveTursoConfig,
@@ -183,6 +187,147 @@ describe("Phase 3.6.3A.1 – Safe Local SQLite QA Mode", () => {
       adapter: "local-sqlite-default",
       dbPath: path.join(REPO_ROOT, "data", "gonoifc.sqlite"),
     });
+  });
+
+  it("TEST 11 (Isolation D.1): NODE_ENV=test without SQLITE_DB_PATH fails closed and never selects DB_PATH", () => {
+    const env: NodeJS.ProcessEnv = {
+      NODE_ENV: "test",
+    };
+    expect(() => resolveDatabaseMode(env, REPO_ROOT)).toThrow(/Test isolation error/i);
+  });
+
+  it("TEST 12 (Isolation D.2): NODE_ENV=test with USE_LOCAL_SQLITE=true and SQLITE_DB_PATH in TEMP VITEST_DB_ROOT selects isolated test DB", () => {
+    const env: NodeJS.ProcessEnv = {
+      NODE_ENV: "test",
+      USE_LOCAL_SQLITE: "true",
+      VITEST_DB_ROOT: path.resolve(os.tmpdir(), "FCHDHGoNoi-QA-Test"),
+      SQLITE_DB_PATH: OUTSIDE_QA_DB,
+    };
+    expect(resolveDatabaseMode(env, REPO_ROOT)).toEqual({
+      adapter: "local-sqlite-qa",
+      dbPath: OUTSIDE_QA_DB,
+    });
+  });
+
+  it("TEST 13 (Isolation D.3): NODE_ENV=test refuses to open data/gonoifc.sqlite via getDb()", () => {
+    const defaultRepoDb = path.resolve(REPO_ROOT, "data", "gonoifc.sqlite");
+    closeDb();
+    expect(() => getDb(defaultRepoDb)).toThrow(/refusing to open repository database path/i);
+  });
+
+  it("TEST 14 (Isolation D.4): internal getDb() uses isolated TEMP database from vitest.setup.ts, never data/gonoifc.sqlite", () => {
+    closeDb();
+    const db = getDb();
+    const rows = db.prepare("PRAGMA database_list").all() as Array<{ name: string; file: string }>;
+    const mainFile = path.resolve(rows.find((r) => r.name === "main")?.file || "");
+    const defaultRepoDb = path.resolve(REPO_ROOT, "data", "gonoifc.sqlite");
+    expect(mainFile).not.toBe(defaultRepoDb);
+    expect(mainFile.startsWith(path.resolve(os.tmpdir()))).toBe(true);
+    closeDb();
+  });
+
+  it("TEST 15 (Isolation D.5): isolation remains intact across vi.resetModules() and fresh dynamic imports", async () => {
+    closeDb();
+    vi.resetModules();
+    const freshDbMod = await import("./db");
+    const db = freshDbMod.getDb();
+    const rows = db.prepare("PRAGMA database_list").all() as Array<{ name: string; file: string }>;
+    const mainFile = path.resolve(rows.find((r) => r.name === "main")?.file || "");
+    const defaultRepoDb = path.resolve(REPO_ROOT, "data", "gonoifc.sqlite");
+    expect(mainFile).not.toBe(defaultRepoDb);
+    expect(mainFile.startsWith(path.resolve(os.tmpdir()))).toBe(true);
+    freshDbMod.closeDb();
+  });
+
+  it("TEST 16 (Hardening 2.4.4 D.1): rejects customDbPath outside VITEST_DB_ROOT even when outside repository", () => {
+    closeDb();
+    const outsideVitestRootDb = path.resolve(
+      os.tmpdir(),
+      `outside-vitest-root-${Date.now()}.sqlite`
+    );
+    expect(() => getDb(outsideVitestRootDb)).toThrow(/must be inside VITEST_DB_ROOT/i);
+  });
+
+  it("TEST 17 (Hardening 2.4.4 D.2): accepts customDbPath inside VITEST_DB_ROOT", () => {
+    closeDb();
+    const vitestRoot = process.env.VITEST_DB_ROOT!;
+    const validCustomDb = path.join(vitestRoot, `custom-valid-${Date.now()}.sqlite`);
+    try {
+      const db = getDb(validCustomDb);
+      const rows = db.prepare("PRAGMA database_list").all() as Array<{ name: string; file: string }>;
+      const mainFile = path.resolve(rows.find((r) => r.name === "main")?.file || "");
+      expect(mainFile.toLowerCase()).toBe(path.resolve(validCustomDb).toLowerCase());
+    } finally {
+      closeDb();
+      fs.rmSync(validCustomDb, { force: true });
+    }
+  });
+
+  it("TEST 18 (Hardening 2.4.4 D.3): rejects symlink/junction inside VITEST_DB_ROOT pointing into repository DB", () => {
+    closeDb();
+    const vitestRoot = process.env.VITEST_DB_ROOT!;
+    const junctionDir = path.join(vitestRoot, `repo-junction-${Date.now()}`);
+    const repoDataDir = path.resolve(REPO_ROOT, "data");
+    let linkCreated = false;
+    try {
+      fs.symlinkSync(repoDataDir, junctionDir, process.platform === "win32" ? "junction" : "dir");
+      linkCreated = true;
+    } catch {
+      // Skip assertion only if OS policy blocks symlink/junction creation
+    }
+    if (linkCreated) {
+      try {
+        const sneakyPath = path.join(junctionDir, "gonoifc.sqlite");
+        expect(() => getDb(sneakyPath)).toThrow(/refusing to open repository database path/i);
+      } finally {
+        fs.rmSync(junctionDir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it("TEST 19 (Hardening 2.4.4 D.4): opening valid DB then calling getDb(repo DB) rejects even when singleton exists", () => {
+    closeDb();
+    const validDb = getDb();
+    expect(validDb).toBeTruthy();
+    const defaultRepoDb = path.resolve(REPO_ROOT, "data", "gonoifc.sqlite");
+    expect(() => getDb(defaultRepoDb)).toThrow(/refusing to open repository database path/i);
+    closeDb();
+  });
+
+  it("TEST 20 (Hardening 2.4.4 D.5): open DB A -> closeDb() -> switch to DB B -> getAsyncDb() connects to DB B", async () => {
+    closeDb();
+    const vitestRoot = process.env.VITEST_DB_ROOT!;
+    const dbPathA = path.join(vitestRoot, `switch-a-${Date.now()}.sqlite`);
+    const dbPathB = path.join(vitestRoot, `switch-b-${Date.now()}.sqlite`);
+    try {
+      process.env.USE_LOCAL_SQLITE = "true";
+      process.env.SQLITE_DB_PATH = dbPathA;
+      const asyncA = getAsyncDb();
+      const rowsA = await asyncA.query<{ name: string; file: string }>("PRAGMA database_list");
+      const fileA = path.resolve(rowsA.find((r) => r.name === "main")?.file || "");
+      expect(fileA.toLowerCase()).toBe(path.resolve(dbPathA).toLowerCase());
+
+      closeDb();
+
+      process.env.SQLITE_DB_PATH = dbPathB;
+      const asyncB = getAsyncDb();
+      const rowsB = await asyncB.query<{ name: string; file: string }>("PRAGMA database_list");
+      const fileB = path.resolve(rowsB.find((r) => r.name === "main")?.file || "");
+      expect(fileB.toLowerCase()).toBe(path.resolve(dbPathB).toLowerCase());
+      expect(fileB.toLowerCase()).not.toBe(fileA.toLowerCase());
+    } finally {
+      closeDb();
+      fs.rmSync(dbPathA, { force: true });
+      fs.rmSync(dbPathB, { force: true });
+    }
+  });
+
+  it("TEST 21 (Hardening 2.4.4 D.6): VITEST=true with NODE_ENV=development still fails closed when SQLITE_DB_PATH is missing", () => {
+    const env: NodeJS.ProcessEnv = {
+      NODE_ENV: "development",
+      VITEST: "true",
+    };
+    expect(() => resolveDatabaseMode(env, REPO_ROOT)).toThrow(/Test isolation error/i);
   });
 });
 

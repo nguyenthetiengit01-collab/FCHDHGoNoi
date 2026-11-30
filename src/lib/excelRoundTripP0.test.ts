@@ -3,7 +3,7 @@ import path from "path";
 import fs from "fs";
 
 const tempDbPath = path.join(
-  os.tmpdir(),
+  process.env.VITEST_DB_ROOT || os.tmpdir(),
   `gonoifc-roundtrip-p0-${process.pid}-${Date.now()}.sqlite`
 );
 process.env.USE_LOCAL_SQLITE = "true";
@@ -123,7 +123,9 @@ describe("Phase 5.2 P0: Import Transaction Atomicity & Excel Round-Trip Integrit
     managerToken = createSessionToken(manager, 1);
   });
 
-  afterAll(() => {
+  afterAll(async () => {
+    const { closeDb } = await import("@/lib/db");
+    closeDb();
     for (const suffix of ["", "-wal", "-shm"]) {
       const target = `${tempDbPath}${suffix}`;
       if (fs.existsSync(target)) {

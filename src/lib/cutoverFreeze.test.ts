@@ -12,6 +12,7 @@ import {
   isCutoverWriteFrozen,
 } from "./cutoverFreeze";
 import crypto from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import * as dbModule from "./db";
 import * as authModule from "./auth";
 import * as mediaStorageModule from "./media/storage";
@@ -26,8 +27,15 @@ import { POST as postWebpRoute } from "@/app/api/webp/route";
 import { POST as postAnalyticsEventsRoute } from "@/app/api/analytics/events/route";
 import { GET as getCronAnalyticsCleanupRoute } from "@/app/api/cron/analytics-cleanup/route";
 import { GET as getHealthRoute } from "@/app/api/health/route";
+import { GET as getPublicActivitiesRoute } from "@/app/api/public/activities/route";
 import { GET as getPublicFinancialReportRoute } from "@/app/api/public/financial-report/route";
+import { GET as getExportRoute } from "@/app/api/export/route";
+import { GET as getAuditLogsRoute } from "@/app/api/audit-logs/route";
 import { GET as getAnalyticsRoute } from "@/app/api/analytics/route";
+import {
+  CUTOVER_REQUIRED_SOURCE_SCHEMA,
+  runCutoverSourceSchemaPreflight,
+} from "./cutoverPreflight";
 import type { FullAppData } from "@/types/app";
 
 const TEST_AUTH_SECRET = "cutover-freeze-test-auth-secret-32-chars-min!";
@@ -628,6 +636,19 @@ describe("cutoverFreeze (P1-03 write freeze & cutover safety)", () => {
     it("Stage 1 Drain: blocks new token issuance (503) while allowing valid Vercel-signed callback, rejecting bad signatures/expired tokens, and staying idempotent on duplicates", async () => {
       const { DatabaseSync } = await import("node:sqlite");
       const sqlite = new DatabaseSync(":memory:");
+      sqlite.exec(`
+        CREATE TABLE media_upload_records (
+          blob_url TEXT PRIMARY KEY,
+          pathname TEXT NOT NULL,
+          entity TEXT NOT NULL,
+          player_id INTEGER,
+          uploaded_by_player_id INTEGER,
+          content_type TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'completed',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `);
       const adapter = createInMemoryMediaDb(sqlite);
       vi.spyOn(dbModule, "getAsyncDb").mockReturnValue(adapter);
 
@@ -984,5 +1005,937 @@ describe("cutoverFreeze (P1-03 write freeze & cutover safety)", () => {
       expect(mustChangeRes.status).toBe(403);
       expect(((await mustChangeRes.json()) as { code?: string }).code).toBe("PIN_CHANGE_REQUIRED");
     });
+
+    it("rejects body.type bypass attempts on both media client-upload routes during Stage 1 and Stage 2", async () => {
+      process.env.P103_CUTOVER_FREEZE_WRITES = "true";
+      delete process.env.P103_CUTOVER_FREEZE_CALLBACKS;
+
+      vi.spyOn(authModule, "requirePlayerSession").mockResolvedValue({
+        authorized: true,
+        player: { id: 1, full_name: "Manager", access_role: "manager", status: "active" },
+      } as never);
+
+      // Unexpected/non-callback body.type on legacy route MUST be blocked with 503
+      const unexpectedLegacy = await postMediaClientUploadRoute(
+        makeRequest("http://localhost:3000/api/media/client-upload", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ type: "blob.generate-client-token", payload: {} }),
+        })
+      );
+      await expectFrozen503(unexpectedLegacy);
+
+      // Token-gen on callback route MUST be rejected with 403
+      const tokenOnCallback = await postMediaClientUploadCallbackRoute(
+        makeRequest("http://localhost:3000/api/media/client-upload/callback", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ type: "blob.generate-client-token", payload: {} }),
+        })
+      );
+      expect(tokenOnCallback.status).toBe(403);
+
+      // Stage 2 closes both routes with 503 regardless of body
+      process.env.P103_CUTOVER_FREEZE_CALLBACKS = "true";
+      const s2Legacy = await postMediaClientUploadRoute(
+        makeRequest("http://localhost:3000/api/media/client-upload", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ type: "blob.upload-completed", payload: {} }),
+        })
+      );
+      await expectFrozen503(s2Legacy);
+
+      const s2Callback = await postMediaClientUploadCallbackRoute(
+        makeRequest("http://localhost:3000/api/media/client-upload/callback", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ type: "blob.upload-completed", payload: {} }),
+        })
+      );
+      await expectFrozen503(s2Callback);
+    });
+  });
+
+  describe("F-21-FR-04 — Lazy-initialization tables & read-only preflight during Write Freeze", () => {
+    function createIsolatedSqliteAsyncDb(opts?: {
+      omitTables?: string[];
+      omitColumns?: Record<string, string[]>;
+    }) {
+      const db = new DatabaseSync(":memory:");
+      const omitTables = new Set(opts?.omitTables ?? []);
+      const omitCols = opts?.omitColumns ?? {};
+
+      const ddls: Array<[string, string]> = [
+        [
+          "team_settings",
+          "CREATE TABLE team_settings (id INTEGER PRIMARY KEY, team_name TEXT, short_name TEXT, default_match_fee INTEGER, bank_bin TEXT, bank_name TEXT, bank_account_no TEXT, bank_account_name TEXT, tournament_fund_reserve INTEGER, tournament_fund_note TEXT, fanpage_url TEXT);",
+        ],
+        [
+          "players",
+          "CREATE TABLE players (id INTEGER PRIMARY KEY, code_order INTEGER DEFAULT 1, full_name TEXT, short_name TEXT DEFAULT 'Mgr', jersey_number INTEGER DEFAULT 10, position TEXT DEFAULT 'MF', phone TEXT DEFAULT '', birth_year TEXT DEFAULT '', avatar_url TEXT DEFAULT '', profile_image_url TEXT DEFAULT '', bio TEXT DEFAULT '', role TEXT DEFAULT 'Thành viên', access_role TEXT, username TEXT DEFAULT '', pin_code TEXT, must_change_pin INTEGER DEFAULT 0, status TEXT DEFAULT 'active', notes TEXT DEFAULT '', hometown TEXT DEFAULT '', nickname TEXT DEFAULT '', playing_style TEXT DEFAULT '', gallery_urls_json TEXT DEFAULT '[]');",
+        ],
+        [
+          "matches",
+          "CREATE TABLE matches (id INTEGER PRIMARY KEY, match_number INTEGER, label TEXT DEFAULT 'Trận 1', match_date TEXT, kickoff_time TEXT DEFAULT '19:00', venue TEXT DEFAULT 'Sân Vĩnh Lộc', opponent TEXT DEFAULT '', fee_per_player INTEGER DEFAULT 100000, pitch_cost INTEGER DEFAULT 0, payer_name TEXT DEFAULT 'Tiếng', team_score INTEGER, opponent_score INTEGER, status TEXT DEFAULT 'Đã kết thúc', notes TEXT DEFAULT '');",
+        ],
+        [
+          "match_attendances",
+          "CREATE TABLE match_attendances (id INTEGER PRIMARY KEY, match_id INTEGER, player_id INTEGER, rsvp_status TEXT DEFAULT 'none', walk_in INTEGER DEFAULT 0, attended INTEGER DEFAULT 1, paid INTEGER DEFAULT 1, amount INTEGER DEFAULT 0, collected_by TEXT DEFAULT '', note TEXT DEFAULT '', UNIQUE(match_id, player_id));",
+        ],
+        [
+          "other_incomes",
+          "CREATE TABLE other_incomes (id INTEGER PRIMARY KEY, income_date TEXT, contributor TEXT DEFAULT '', amount INTEGER, fund_type TEXT DEFAULT 'Quỹ sinh hoạt', note TEXT DEFAULT '');",
+        ],
+        [
+          "expenses",
+          "CREATE TABLE expenses (id INTEGER PRIMARY KEY, expense_date TEXT, category TEXT DEFAULT 'San', description TEXT DEFAULT '', amount INTEGER, payer TEXT DEFAULT '', match_id INTEGER);",
+        ],
+        [
+          "schema_migrations",
+          "CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL);",
+        ],
+        [
+          "club_posts",
+          "CREATE TABLE club_posts (id TEXT PRIMARY KEY, category TEXT, category_label TEXT, category_badge_class TEXT, title TEXT, slug TEXT, summary TEXT, published_date TEXT, author TEXT, featured_image TEXT, gallery_images_json TEXT, reading_time TEXT, paragraphs_json TEXT, quote TEXT, highlights_json TEXT, event_year TEXT, tagged_players_json TEXT);",
+        ],
+        [
+          "sponsors",
+          "CREATE TABLE sponsors (id INTEGER PRIMARY KEY, name TEXT, tier TEXT, logo_url TEXT, banner_url TEXT, website_url TEXT, description TEXT, start_date TEXT, end_date TEXT, display_positions_json TEXT, is_active INTEGER, sort_order INTEGER, note TEXT, created_at TEXT);",
+        ],
+        [
+          "audit_logs",
+          "CREATE TABLE audit_logs (id INTEGER PRIMARY KEY, actor_id INTEGER, actor_name TEXT, actor_role TEXT, action TEXT, summary TEXT, created_at TEXT);",
+        ],
+        [
+          "media_upload_records",
+          "CREATE TABLE media_upload_records (blob_url TEXT PRIMARY KEY, pathname TEXT NOT NULL, entity TEXT NOT NULL, player_id INTEGER, uploaded_by_player_id INTEGER, content_type TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'completed', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);",
+        ],
+      ];
+
+      for (const [name, ddl] of ddls) {
+        if (omitTables.has(name)) continue;
+        let finalDdl = ddl;
+        for (const col of omitCols[name] ?? []) {
+          finalDdl = finalDdl.replace(new RegExp(`,\\s*${col}\\s+[^,)]+`, "i"), "");
+        }
+        db.exec(finalDdl);
+      }
+
+      if (!omitTables.has("team_settings") && !(omitCols.team_settings?.length)) {
+        db.exec(
+          "INSERT INTO team_settings (id, team_name, short_name, default_match_fee, bank_bin, bank_name, bank_account_no, bank_account_name, tournament_fund_reserve, tournament_fund_note, fanpage_url) VALUES (1, 'FC Go Noi', 'GNFC', 100000, '970422', 'MB', '0000', 'GN', 0, '', '');"
+        );
+      }
+      if (!omitTables.has("players") && !(omitCols.players?.length)) {
+        db.exec(
+          "INSERT INTO players (id, full_name, access_role, pin_code, status) VALUES (1, 'Mgr', 'manager', 'hash', 'active');"
+        );
+      }
+      if (!omitTables.has("audit_logs") && !(omitCols.audit_logs?.length)) {
+        db.exec(
+          "INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, summary) VALUES (1, 1, 'Mgr', 'manager', 'test', 'ok');"
+        );
+      }
+
+      const executedSql: string[] = [];
+      const asyncDb: dbModule.AsyncDb & { executedSql: string[]; close: () => void } = {
+        executedSql,
+        async query<T>(sql: string, params: unknown[] = []): Promise<T[]> {
+          executedSql.push(sql);
+          return db.prepare(sql).all(...(params as never[])) as T[];
+        },
+        async queryOne<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T | null> {
+          executedSql.push(sql);
+          return (db.prepare(sql).get(...(params as never[])) as T | undefined) ?? null;
+        },
+        async run(sql: string, params: unknown[] = []) {
+          executedSql.push(sql);
+          const info = db.prepare(sql).run(...(params as never[]));
+          return {
+            lastInsertRowid: Number(info.lastInsertRowid),
+            changes: Number(info.changes),
+          };
+        },
+        async exec(sql: string) {
+          executedSql.push(sql);
+          db.exec(sql);
+        },
+        async batch(statements: Array<{ sql: string; params?: unknown[] }>): Promise<void> {
+          for (const stmt of statements) {
+            executedSql.push(stmt.sql);
+            db.prepare(stmt.sql).run(...((stmt.params ?? []) as never[]));
+          }
+        },
+        async transaction<T>(fn: (tx: dbModule.AsyncDbTx) => Promise<T>): Promise<T> {
+          return fn(asyncDb);
+        },
+        close() {
+          db.close();
+        },
+      };
+      return asyncDb;
+    }
+
+    function hasWriteSql(sqlList: string[]): boolean {
+      return sqlList.some((s) => /\b(CREATE|ALTER|INSERT|UPDATE|DELETE|DROP|REPLACE)\b/i.test(s));
+    }
+
+    it("Freeze=true with all 3 lazy tables present passes preflight (GO) and all 5 GET routes with 0 DDL/DML", async () => {
+      process.env.P103_CUTOVER_FREEZE_WRITES = "true";
+      const asyncDb = createIsolatedSqliteAsyncDb();
+      dbModule.setAsyncDbOverrideForTest(asyncDb);
+      vi.spyOn(authModule, "requireManagerSession").mockResolvedValue({
+        authorized: true,
+        player: { id: 1, full_name: "Mgr", access_role: "manager", status: "active" },
+      } as never);
+      vi.spyOn(authModule, "getAuthSession").mockReturnValue(null);
+
+      try {
+        const preflight = await runCutoverSourceSchemaPreflight(asyncDb);
+        expect(preflight.ok).toBe(true);
+        expect(preflight.decision).toBe("GO");
+        expect(hasWriteSql(asyncDb.executedSql)).toBe(false);
+
+        const [teamRes, exportRes, auditRes, activitiesRes, financeRes] = await Promise.all([
+          getTeamRoute(makeRequest("http://localhost:3000/api/team")),
+          getExportRoute(makeRequest("http://localhost:3000/api/export")),
+          getAuditLogsRoute(makeRequest("http://localhost:3000/api/audit-logs")),
+          getPublicActivitiesRoute(makeRequest("http://localhost:3000/api/public/activities")),
+          getPublicFinancialReportRoute(
+            makeRequest("http://localhost:3000/api/public/financial-report")
+          ),
+        ]);
+
+        expect(teamRes.status).toBe(200);
+        expect(exportRes.status).toBe(200);
+        expect(auditRes.status).toBe(200);
+        expect(activitiesRes.status).toBe(200);
+        expect(financeRes.status).toBe(200);
+        expect(asyncDb.executedSql.length).toBeGreaterThan(5);
+        expect(hasWriteSql(asyncDb.executedSql)).toBe(false);
+      } finally {
+        dbModule.setAsyncDbOverrideForTest(null);
+        asyncDb.close();
+      }
+    });
+
+    it("Freeze=true with missing club_posts, sponsors, audit_logs, or missing column fails preflight (NO-GO) and returns controlled 503 on GET /api/audit-logs with 0 DB writes", async () => {
+      process.env.P103_CUTOVER_FREEZE_WRITES = "true";
+      vi.spyOn(authModule, "requireManagerSession").mockResolvedValue({
+        authorized: true,
+        player: { id: 1, full_name: "Mgr", access_role: "manager", status: "active" },
+      } as never);
+
+      // Missing club_posts
+      const dbNoPosts = createIsolatedSqliteAsyncDb({ omitTables: ["club_posts"] });
+      try {
+        const pf = await runCutoverSourceSchemaPreflight(dbNoPosts);
+        expect(pf.ok).toBe(false);
+        expect(pf.decision).toBe("NO-GO");
+        expect(pf.missingTables).toContain("club_posts");
+        expect(hasWriteSql(dbNoPosts.executedSql)).toBe(false);
+      } finally {
+        dbNoPosts.close();
+      }
+
+      // Missing sponsors
+      const dbNoSponsors = createIsolatedSqliteAsyncDb({ omitTables: ["sponsors"] });
+      try {
+        const pf = await runCutoverSourceSchemaPreflight(dbNoSponsors);
+        expect(pf.ok).toBe(false);
+        expect(pf.decision).toBe("NO-GO");
+        expect(pf.missingTables).toContain("sponsors");
+        expect(hasWriteSql(dbNoSponsors.executedSql)).toBe(false);
+      } finally {
+        dbNoSponsors.close();
+      }
+
+      // Missing audit_logs -> preflight NO-GO + GET /api/audit-logs returns controlled 503 (never fake empty 200)
+      const dbNoAudit = createIsolatedSqliteAsyncDb({ omitTables: ["audit_logs"] });
+      dbModule.setAsyncDbOverrideForTest(dbNoAudit);
+      try {
+        const pf = await runCutoverSourceSchemaPreflight(dbNoAudit);
+        expect(pf.ok).toBe(false);
+        expect(pf.decision).toBe("NO-GO");
+        expect(pf.missingTables).toContain("audit_logs");
+
+        const auditRes = await getAuditLogsRoute(makeRequest("http://localhost:3000/api/audit-logs"));
+        expect(auditRes.status).toBe(503);
+        const body = (await auditRes.json()) as { code?: string };
+        expect(body.code).toBe("AUDIT_LOGS_SCHEMA_REQUIRED");
+        expect(hasWriteSql(dbNoAudit.executedSql)).toBe(false);
+      } finally {
+        dbModule.setAsyncDbOverrideForTest(null);
+        dbNoAudit.close();
+      }
+
+      // Missing required column -> preflight NO-GO, never auto-ALTER
+      const dbMissingCol = createIsolatedSqliteAsyncDb({
+        omitColumns: { club_posts: ["event_year"] },
+      });
+      try {
+        const pf = await runCutoverSourceSchemaPreflight(dbMissingCol);
+        expect(pf.ok).toBe(false);
+        expect(pf.decision).toBe("NO-GO");
+        expect(pf.missingColumns.club_posts).toContain("event_year");
+        expect(hasWriteSql(dbMissingCol.executedSql)).toBe(false);
+      } finally {
+        dbMissingCol.close();
+      }
+    });
+
+    it("F-21-FR-04 (a/b/d): rejects missing media_upload_records, missing required columns on every table, and fails closed on all 5 GET routes without fake data", async () => {
+      process.env.P103_CUTOVER_FREEZE_WRITES = "true";
+      process.env.P103_CUTOVER_FREEZE_CALLBACKS = "false";
+      process.env.MEDIA_STORAGE_ENABLED = "true";
+      process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_test_token_123456";
+      vi.spyOn(authModule, "requireManagerSession").mockResolvedValue({
+        authorized: true,
+        player: { id: 1, full_name: "Mgr", access_role: "manager", status: "active" },
+      } as never);
+      vi.spyOn(authModule, "getAuthSession").mockReturnValue(null);
+
+      // (a) Missing media_upload_records -> preflight NO-GO + Stage 1 callback fails closed 503 with 0 DDL/DML
+      const dbNoMedia = createIsolatedSqliteAsyncDb({ omitTables: ["media_upload_records"] });
+      dbModule.setAsyncDbOverrideForTest(dbNoMedia);
+      try {
+        const pf = await runCutoverSourceSchemaPreflight(dbNoMedia);
+        expect(pf.ok).toBe(false);
+        expect(pf.decision).toBe("NO-GO");
+        expect(pf.missingTables).toContain("media_upload_records");
+        expect(hasWriteSql(dbNoMedia.executedSql)).toBe(false);
+
+        const cbBodyStr = JSON.stringify({
+          type: "blob.upload-completed",
+          payload: {
+            blob: {
+              url: "https://example.public.blob.vercel-storage.com/test.webp",
+              pathname: "test.webp",
+              contentType: "image/webp",
+              contentDisposition: 'inline; filename="test.webp"',
+            },
+            tokenPayload: JSON.stringify({ entity: "player", playerId: 1 }),
+          },
+        });
+        const cbSig = crypto
+          .createHmac("sha256", process.env.BLOB_READ_WRITE_TOKEN!)
+          .update(cbBodyStr)
+          .digest("hex");
+        const cbRes = await postMediaClientUploadCallbackRoute(
+          makeRequest("http://localhost:3000/api/media/client-upload/callback", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-vercel-signature": cbSig,
+            },
+            body: cbBodyStr,
+          })
+        );
+        expect(cbRes.status).toBe(503);
+        const cbJson = (await cbRes.json()) as { code?: string };
+        expect(cbJson.code).toBe("MEDIA_UPLOAD_RECORDS_SCHEMA_REQUIRED");
+        expect(hasWriteSql(dbNoMedia.executedSql)).toBe(false);
+      } finally {
+        dbModule.setAsyncDbOverrideForTest(null);
+        dbNoMedia.close();
+      }
+
+      // (b) Missing required column on each affected table -> preflight NO-GO with 0 DB writes
+      const sampleColByTable: Array<[string, string]> = [
+        ["team_settings", "fanpage_url"],
+        ["players", "gallery_urls_json"],
+        ["matches", "pitch_cost"],
+        ["match_attendances", "collected_by"],
+        ["other_incomes", "fund_type"],
+        ["expenses", "match_id"],
+        ["club_posts", "tagged_players_json"],
+        ["sponsors", "display_positions_json"],
+        ["audit_logs", "summary"],
+        ["media_upload_records", "updated_at"],
+        ["schema_migrations", "applied_at"],
+      ];
+      expect(sampleColByTable.map(([t]) => t).sort()).toEqual(
+        Object.keys(CUTOVER_REQUIRED_SOURCE_SCHEMA).sort()
+      );
+      for (const [tableName, colName] of sampleColByTable) {
+        const dbMissing = createIsolatedSqliteAsyncDb({
+          omitColumns: { [tableName]: [colName] },
+        });
+        try {
+          const pf = await runCutoverSourceSchemaPreflight(dbMissing);
+          expect(pf.ok).toBe(false);
+          expect(pf.decision).toBe("NO-GO");
+          expect(pf.missingColumns[tableName]).toContain(colName);
+          expect(hasWriteSql(dbMissing.executedSql)).toBe(false);
+        } finally {
+          dbMissing.close();
+        }
+      }
+
+      // (d) Affected GET routes under missing club_posts during freeze fail closed with 503 SOURCE_SCHEMA_REQUIRED (no fake/static fallback)
+      const dbMissingPosts = createIsolatedSqliteAsyncDb({ omitTables: ["club_posts"] });
+      dbModule.setAsyncDbOverrideForTest(dbMissingPosts);
+      try {
+        const [teamRes, exportRes, activitiesRes, financeRes] = await Promise.all([
+          getTeamRoute(makeRequest("http://localhost:3000/api/team")),
+          getExportRoute(makeRequest("http://localhost:3000/api/export")),
+          getPublicActivitiesRoute(makeRequest("http://localhost:3000/api/public/activities")),
+          getPublicFinancialReportRoute(
+            makeRequest("http://localhost:3000/api/public/financial-report")
+          ),
+        ]);
+        for (const res of [teamRes, exportRes, activitiesRes, financeRes]) {
+          expect(res.status).toBe(503);
+          const json = (await res.json()) as { code?: string };
+          expect(json.code).toBe("SOURCE_SCHEMA_REQUIRED");
+        }
+        expect(hasWriteSql(dbMissingPosts.executedSql)).toBe(false);
+      } finally {
+        dbModule.setAsyncDbOverrideForTest(null);
+        dbMissingPosts.close();
+      }
+    });
+
+    it("F-21-FR-04 (e/f/g): enforces Source DB identity in preflight CLI, forbids CREATE/ALTER during Stage 1 callback, and persists valid callbacks when schema exists", async () => {
+      // (e) Preflight CLI identity validation: rejects silent fallback, bad protocol, embedded creds, and host/db mismatch
+      const { validateSourceIdentity, runSourcePreflightCli } = (await import(
+        "../../scripts/p103-source-preflight.mjs"
+      )) as unknown as {
+        validateSourceIdentity: (opts: Record<string, string>) => {
+          mode: string;
+          safeIdentity: { host?: string; dbName: string };
+        };
+        runSourcePreflightCli: (
+          argv?: string[],
+          env?: Record<string, string | undefined>
+        ) => Promise<{ exitCode: number; output: { ok: boolean; decision: string } }>;
+      };
+
+      expect(() =>
+        validateSourceIdentity({
+          url: "",
+          token: "",
+          expectedSourceHost: "source-db.turso.io",
+          expectedSourceDb: "source-db",
+          sqlitePath: "",
+        })
+      ).toThrow(/required/i);
+
+      expect(() =>
+        validateSourceIdentity({
+          url: "libsql://wrong-db-org.aws.turso.io",
+          token: "secret-token-should-not-leak",
+          expectedSourceHost: "source-db-org.aws.turso.io",
+          expectedSourceHostLabel: "source-db-org",
+          sqlitePath: "",
+        })
+      ).toThrow(/host mismatch/i);
+
+      expect(() =>
+        validateSourceIdentity({
+          url: "libsql://source-db-org.aws.turso.io?extra=1",
+          token: "secret-token-should-not-leak",
+          expectedSourceHost: "source-db-org.aws.turso.io",
+          expectedSourceHostLabel: "source-db-org",
+          sqlitePath: "",
+        })
+      ).toThrow(/query params/i);
+
+      expect(() =>
+        validateSourceIdentity({
+          url: "libsql://source-db-org.aws.turso.io",
+          token: "secret-token-should-not-leak",
+          expectedSourceHost: "source-db-org.aws.turso.io",
+          expectedSourceHostLabel: "other-label",
+          sqlitePath: "",
+        })
+      ).toThrow(/first-label mismatch/i);
+
+      const validTurso = validateSourceIdentity({
+        url: "libsql://source-db-org.aws.turso.io",
+        token: "secret-token-should-not-leak",
+        expectedSourceHost: "source-db-org.aws.turso.io",
+        expectedSourceHostLabel: "source-db-org",
+        sqlitePath: "",
+      });
+      expect(validTurso.mode).toBe("turso");
+      expect(JSON.stringify(validTurso.safeIdentity)).not.toContain("secret-token-should-not-leak");
+
+      // CLI --sqlite mode with full schema + PK/UNIQUE constraints -> GO (exit 0)
+      const os = await import("node:os");
+      const path = await import("node:path");
+      const fs = await import("node:fs");
+      const tmpSqlite = path.join(os.tmpdir(), `p103-preflight-test-${Date.now()}.sqlite`);
+      const sqliteDb = new DatabaseSync(tmpSqlite);
+      try {
+        const pkMap: Record<string, string> = {
+          media_upload_records: "blob_url",
+          schema_migrations: "version",
+          team_settings: "id",
+          club_posts: "id",
+        };
+        for (const [tbl, cols] of Object.entries(CUTOVER_REQUIRED_SOURCE_SCHEMA)) {
+          const colDefs = cols.map((c) =>
+            pkMap[tbl] === c ? `"${c}" TEXT PRIMARY KEY` : `"${c}" TEXT`
+          );
+          if (tbl === "match_attendances") {
+            colDefs.push('UNIQUE("match_id", "player_id")');
+          }
+          sqliteDb.exec(`CREATE TABLE "${tbl}" (${colDefs.join(", ")});`);
+        }
+        sqliteDb.close();
+        const cliRes = await runSourcePreflightCli(
+          [
+            "--sqlite",
+            tmpSqlite,
+            "--expected-sqlite-name",
+            path.basename(tmpSqlite, ".sqlite"),
+          ],
+          {}
+        );
+        expect(cliRes.exitCode).toBe(0);
+        expect(cliRes.output.ok).toBe(true);
+        expect(cliRes.output.decision).toBe("GO");
+      } finally {
+        fs.rmSync(tmpSqlite, { force: true });
+      }
+
+      // (f) & (g) Stage 1 callback executes ZERO CREATE/ALTER, persists valid signed callback, and stays idempotent on duplicates
+      process.env.P103_CUTOVER_FREEZE_WRITES = "true";
+      process.env.P103_CUTOVER_FREEZE_CALLBACKS = "false";
+      process.env.MEDIA_STORAGE_ENABLED = "true";
+      process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_test_token_123456";
+      process.env.VERCEL_BLOB_CALLBACK_URL = "http://localhost:3000";
+
+      const dbComplete = createIsolatedSqliteAsyncDb();
+      dbModule.setAsyncDbOverrideForTest(dbComplete);
+      try {
+        const blobUrl = "https://example.public.blob.vercel-storage.com/stage1-complete.webp";
+        const bodyStr = JSON.stringify({
+          type: "blob.upload-completed",
+          payload: {
+            blob: {
+              url: blobUrl,
+              pathname: "stage1-complete.webp",
+              contentType: "image/webp",
+              contentDisposition: 'inline; filename="stage1-complete.webp"',
+            },
+            tokenPayload: JSON.stringify({
+              entity: "player",
+              playerId: 1,
+              uploadedByPlayerId: 1,
+            }),
+          },
+        });
+        const sig = crypto
+          .createHmac("sha256", process.env.BLOB_READ_WRITE_TOKEN)
+          .update(bodyStr)
+          .digest("hex");
+
+        const res1 = await postMediaClientUploadCallbackRoute(
+          makeRequest("http://localhost:3000/api/media/client-upload/callback", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-vercel-signature": sig,
+            },
+            body: bodyStr,
+          })
+        );
+        expect(res1.status).toBe(200);
+
+        // Duplicate valid callback remains idempotent
+        const res2 = await postMediaClientUploadCallbackRoute(
+          makeRequest("http://localhost:3000/api/media/client-upload/callback", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-vercel-signature": sig,
+            },
+            body: bodyStr,
+          })
+        );
+        expect(res2.status).toBe(200);
+
+        const ddlCalls = dbComplete.executedSql.filter((s) =>
+          /\b(CREATE|ALTER|DROP)\b/i.test(s)
+        );
+        expect(ddlCalls).toEqual([]);
+        const rows = await dbComplete.query<{ blob_url: string }>(
+          "SELECT blob_url FROM media_upload_records WHERE blob_url = ?",
+          [blobUrl]
+        );
+        expect(rows).toHaveLength(1);
+      } finally {
+        dbModule.setAsyncDbOverrideForTest(null);
+        dbComplete.close();
+      }
+    });
+
+    it("Round 2.3 (Findings B/C/D): missing audit_logs column -> 503, missing media_upload_records column -> 503, missing PK/UNIQUE -> preflight NO-GO", async () => {
+      vi.spyOn(authModule, "requireManagerSession").mockResolvedValue({
+        authorized: true,
+        player: { id: 1, full_name: "Mgr", access_role: "manager", status: "active" },
+      } as never);
+
+      // Finding B: missing audit_logs column -> 503 AUDIT_LOGS_SCHEMA_REQUIRED when frozen, 500 when unfrozen
+      const dbAuditNoCol = createIsolatedSqliteAsyncDb({
+        omitColumns: { audit_logs: ["summary"] },
+      });
+      dbModule.setAsyncDbOverrideForTest(dbAuditNoCol);
+      try {
+        process.env.P103_CUTOVER_FREEZE_WRITES = "true";
+        const frozenRes = await getAuditLogsRoute(
+          makeRequest("http://localhost:3000/api/audit-logs")
+        );
+        expect(frozenRes.status).toBe(503);
+        expect(frozenRes.headers.get("cache-control")).toContain("no-store");
+        const frozenJson = (await frozenRes.json()) as { code?: string };
+        expect(frozenJson.code).toBe("AUDIT_LOGS_SCHEMA_REQUIRED");
+        expect(hasWriteSql(dbAuditNoCol.executedSql)).toBe(false);
+
+        process.env.P103_CUTOVER_FREEZE_WRITES = "false";
+        const unfrozenRes = await getAuditLogsRoute(
+          makeRequest("http://localhost:3000/api/audit-logs")
+        );
+        expect(unfrozenRes.status).toBe(500);
+      } finally {
+        dbModule.setAsyncDbOverrideForTest(null);
+        dbAuditNoCol.close();
+      }
+
+      // Finding C: missing media_upload_records column -> Stage 1 callback returns controlled 503 with 0 DDL/DML
+      process.env.P103_CUTOVER_FREEZE_WRITES = "true";
+      process.env.P103_CUTOVER_FREEZE_CALLBACKS = "false";
+      process.env.MEDIA_STORAGE_ENABLED = "true";
+      process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_test_token_123456";
+      const dbMediaNoCol = createIsolatedSqliteAsyncDb({
+        omitColumns: { media_upload_records: ["updated_at"] },
+      });
+      dbModule.setAsyncDbOverrideForTest(dbMediaNoCol);
+      try {
+        const bodyStr = JSON.stringify({
+          type: "blob.upload-completed",
+          payload: {
+            blob: {
+              url: "https://example.public.blob.vercel-storage.com/missing-col.webp",
+              pathname: "missing-col.webp",
+              contentType: "image/webp",
+              contentDisposition: 'inline; filename="missing-col.webp"',
+            },
+            tokenPayload: JSON.stringify({ entity: "player", playerId: 1 }),
+          },
+        });
+        const sig = crypto
+          .createHmac("sha256", process.env.BLOB_READ_WRITE_TOKEN)
+          .update(bodyStr)
+          .digest("hex");
+        const cbRes = await postMediaClientUploadCallbackRoute(
+          makeRequest("http://localhost:3000/api/media/client-upload/callback", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-vercel-signature": sig,
+            },
+            body: bodyStr,
+          })
+        );
+        expect(cbRes.status).toBe(503);
+        expect(cbRes.headers.get("cache-control")).toContain("no-store");
+        const cbJson = (await cbRes.json()) as { code?: string };
+        expect(cbJson.code).toBe("MEDIA_UPLOAD_RECORDS_SCHEMA_REQUIRED");
+        expect(hasWriteSql(dbMediaNoCol.executedSql)).toBe(false);
+      } finally {
+        dbModule.setAsyncDbOverrideForTest(null);
+        dbMediaNoCol.close();
+      }
+
+      // Finding D: missing PK/UNIQUE constraints on media_upload_records.blob_url or schema_migrations.version -> preflight NO-GO
+      const sqliteNoPk = new DatabaseSync(":memory:");
+      try {
+        for (const [tbl, cols] of Object.entries(CUTOVER_REQUIRED_SOURCE_SCHEMA)) {
+          // Intentionally omit PK/UNIQUE on media_upload_records and schema_migrations
+          const withPk = tbl !== "media_upload_records" && tbl !== "schema_migrations";
+          const colDefs = cols.map((c) => {
+            if (withPk && ((tbl === "team_settings" && c === "id") || (tbl === "club_posts" && c === "id"))) {
+              return `"${c}" TEXT PRIMARY KEY`;
+            }
+            return `"${c}" TEXT`;
+          });
+          if (tbl === "match_attendances") {
+            colDefs.push('UNIQUE("match_id", "player_id")');
+          }
+          sqliteNoPk.exec(`CREATE TABLE "${tbl}" (${colDefs.join(", ")});`);
+        }
+        const pf = await runCutoverSourceSchemaPreflight({
+          async query<T>(sql: string): Promise<T[]> {
+            return sqliteNoPk.prepare(sql).all() as T[];
+          },
+        });
+        expect(pf.ok).toBe(false);
+        expect(pf.decision).toBe("NO-GO");
+        expect(pf.missingConstraints.media_upload_records).toEqual([["blob_url"]]);
+        expect(pf.missingConstraints.schema_migrations).toEqual([["version"]]);
+      } finally {
+        sqliteNoPk.close();
+      }
+    });
+
+    it.each([
+      { table: "media_upload_records", expectedTuple: ["blob_url"] },
+      { table: "schema_migrations", expectedTuple: ["version"] },
+      { table: "match_attendances", expectedTuple: ["match_id", "player_id"] },
+      { table: "team_settings", expectedTuple: ["id"] },
+      { table: "club_posts", expectedTuple: ["id"] },
+    ])(
+      "Round 2.4: enforces PK/UNIQUE constraint for $table($expectedTuple) in isolated DB",
+      async ({ table, expectedTuple }) => {
+        function buildIsolatedConstraintDb(omitConstraintForTable: string | null) {
+          const s = new DatabaseSync(":memory:");
+          const pkMap: Record<string, string> = {
+            media_upload_records: "blob_url",
+            schema_migrations: "version",
+            team_settings: "id",
+            club_posts: "id",
+          };
+          for (const [tbl, cols] of Object.entries(CUTOVER_REQUIRED_SOURCE_SCHEMA)) {
+            const colDefs = cols.map((c) =>
+              tbl !== omitConstraintForTable && pkMap[tbl] === c
+                ? `"${c}" TEXT PRIMARY KEY`
+                : `"${c}" TEXT`
+            );
+            if (tbl === "match_attendances" && omitConstraintForTable !== "match_attendances") {
+              colDefs.push('UNIQUE("match_id", "player_id")');
+            }
+            s.exec(`CREATE TABLE "${tbl}" (${colDefs.join(", ")});`);
+          }
+          return s;
+        }
+
+        // 1. Complete isolated DB -> GO and no missingConstraints for target table
+        const dbValid = buildIsolatedConstraintDb(null);
+        try {
+          const pfOk = await runCutoverSourceSchemaPreflight({
+            async query<T>(sql: string): Promise<T[]> {
+              return dbValid.prepare(sql).all() as T[];
+            },
+          });
+          expect(pfOk.ok).toBe(true);
+          expect(pfOk.decision).toBe("GO");
+          expect(pfOk.missingConstraints[table]).toBeUndefined();
+        } finally {
+          dbValid.close();
+        }
+
+        // 2. Removing ONLY this table's constraint -> NO-GO
+        const dbMissing = buildIsolatedConstraintDb(table);
+        try {
+          const pfFail = await runCutoverSourceSchemaPreflight({
+            async query<T>(sql: string): Promise<T[]> {
+              return dbMissing.prepare(sql).all() as T[];
+            },
+          });
+          expect(pfFail.ok).toBe(false);
+          expect(pfFail.decision).toBe("NO-GO");
+          expect(pfFail.missingConstraints[table]).toEqual([expectedTuple]);
+        } finally {
+          dbMissing.close();
+        }
+      }
+    );
+
+    it("Round 2.4: rejects partial UNIQUE index, expression UNIQUE index, and missing index metadata (fail closed)", async () => {
+      function createSchemaWithoutMediaPk() {
+        const s = new DatabaseSync(":memory:");
+        const pkMap: Record<string, string> = {
+          schema_migrations: "version",
+          team_settings: "id",
+          club_posts: "id",
+        };
+        for (const [tbl, cols] of Object.entries(CUTOVER_REQUIRED_SOURCE_SCHEMA)) {
+          const colDefs = cols.map((c) =>
+            pkMap[tbl] === c ? `"${c}" TEXT PRIMARY KEY` : `"${c}" TEXT`
+          );
+          if (tbl === "match_attendances") {
+            colDefs.push('UNIQUE("match_id", "player_id")');
+          }
+          s.exec(`CREATE TABLE "${tbl}" (${colDefs.join(", ")});`);
+        }
+        return s;
+      }
+
+      // 1. Partial UNIQUE index must NOT satisfy media_upload_records(blob_url)
+      const dbPartial = createSchemaWithoutMediaPk();
+      try {
+        dbPartial.exec(
+          `CREATE UNIQUE INDEX idx_media_partial ON media_upload_records(blob_url) WHERE status = 'completed';`
+        );
+        const pf = await runCutoverSourceSchemaPreflight({
+          async query<T>(sql: string): Promise<T[]> {
+            return dbPartial.prepare(sql).all() as T[];
+          },
+        });
+        expect(pf.ok).toBe(false);
+        expect(pf.decision).toBe("NO-GO");
+        expect(pf.missingConstraints.media_upload_records).toEqual([["blob_url"]]);
+      } finally {
+        dbPartial.close();
+      }
+
+      // 2. Expression UNIQUE index must NOT satisfy media_upload_records(blob_url)
+      const dbExpr = createSchemaWithoutMediaPk();
+      try {
+        dbExpr.exec(
+          `CREATE UNIQUE INDEX idx_media_expr ON media_upload_records(lower(blob_url));`
+        );
+        const pf = await runCutoverSourceSchemaPreflight({
+          async query<T>(sql: string): Promise<T[]> {
+            return dbExpr.prepare(sql).all() as T[];
+          },
+        });
+        expect(pf.ok).toBe(false);
+        expect(pf.decision).toBe("NO-GO");
+        expect(pf.missingConstraints.media_upload_records).toEqual([["blob_url"]]);
+      } finally {
+        dbExpr.close();
+      }
+
+      // 3. Missing index metadata (no `partial` field or `name: null` in index_info) must fail closed -> NO-GO
+      const dbMockMeta = createSchemaWithoutMediaPk();
+      try {
+        const pf = await runCutoverSourceSchemaPreflight({
+          async query<T>(sql: string): Promise<T[]> {
+            if (sql === 'PRAGMA index_list("media_upload_records")') {
+              return [
+                { seq: 0, name: "idx_missing_partial", unique: 1 },
+                { seq: 1, name: "idx_null_col", unique: 1, partial: 0 },
+              ] as T[];
+            }
+            if (sql === 'PRAGMA index_info("idx_null_col")') {
+              return [{ seqno: 0, cid: -2, name: null }] as T[];
+            }
+            return dbMockMeta.prepare(sql).all() as T[];
+          },
+        });
+        expect(pf.ok).toBe(false);
+        expect(pf.decision).toBe("NO-GO");
+        expect(pf.missingConstraints.media_upload_records).toEqual([["blob_url"]]);
+      } finally {
+        dbMockMeta.close();
+      }
+    });
+
+    it.each([
+      { label: "cid undefined", row: { seqno: 0, cid: undefined, name: "blob_url" } },
+      { label: "cid null", row: { seqno: 0, cid: null, name: "blob_url" } },
+      { label: "cid NaN", row: { seqno: 0, cid: Number.NaN, name: "blob_url" } },
+      { label: "cid decimal", row: { seqno: 0, cid: 0.5, name: "blob_url" } },
+      { label: "seqno undefined", row: { seqno: undefined, cid: 0, name: "blob_url" } },
+      { label: "seqno null", row: { seqno: null, cid: 0, name: "blob_url" } },
+      { label: "seqno NaN", row: { seqno: Number.NaN, cid: 0, name: "blob_url" } },
+    ])("Round 2.4.1: rejects index_info with $label -> NO-GO", async ({ row }) => {
+      const s = new DatabaseSync(":memory:");
+      try {
+        const pkMap: Record<string, string> = {
+          schema_migrations: "version",
+          team_settings: "id",
+          club_posts: "id",
+        };
+        for (const [tbl, cols] of Object.entries(CUTOVER_REQUIRED_SOURCE_SCHEMA)) {
+          const colDefs = cols.map((c) =>
+            pkMap[tbl] === c ? `"${c}" TEXT PRIMARY KEY` : `"${c}" TEXT`
+          );
+          if (tbl === "match_attendances") {
+            colDefs.push('UNIQUE("match_id", "player_id")');
+          }
+          s.exec(`CREATE TABLE "${tbl}" (${colDefs.join(", ")});`);
+        }
+
+        const pf = await runCutoverSourceSchemaPreflight({
+          async query<T>(sql: string): Promise<T[]> {
+            if (sql === 'PRAGMA index_list("media_upload_records")') {
+              return [{ seq: 0, name: "idx_bad_meta", unique: 1, partial: 0 }] as T[];
+            }
+            if (sql === 'PRAGMA index_info("idx_bad_meta")') {
+              return [row] as T[];
+            }
+            return s.prepare(sql).all() as T[];
+          },
+        });
+        expect(pf.ok).toBe(false);
+        expect(pf.decision).toBe("NO-GO");
+        expect(pf.missingConstraints.media_upload_records).toEqual([["blob_url"]]);
+      } finally {
+        s.close();
+      }
+    });
+
+    it.each([
+      {
+        label: "duplicate seqno [0, 0]",
+        rows: [
+          { seqno: 0, cid: 1, name: "match_id" },
+          { seqno: 0, cid: 2, name: "player_id" },
+        ],
+      },
+      {
+        label: "non-contiguous seqno [0, 2]",
+        rows: [
+          { seqno: 0, cid: 1, name: "match_id" },
+          { seqno: 2, cid: 2, name: "player_id" },
+        ],
+      },
+      {
+        label: "duplicate column UNIQUE(match_id, match_id)",
+        rows: [
+          { seqno: 0, cid: 1, name: "match_id" },
+          { seqno: 1, cid: 1, name: "match_id" },
+        ],
+      },
+      {
+        label: "duplicate column UNIQUE(player_id, player_id)",
+        rows: [
+          { seqno: 0, cid: 2, name: "player_id" },
+          { seqno: 1, cid: 2, name: "player_id" },
+        ],
+      },
+    ])(
+      "Round 2.4.1: rejects match_attendances index_info with $label -> NO-GO",
+      async ({ rows }) => {
+        const s = new DatabaseSync(":memory:");
+        try {
+          const pkMap: Record<string, string> = {
+            media_upload_records: "blob_url",
+            schema_migrations: "version",
+            team_settings: "id",
+            club_posts: "id",
+          };
+          for (const [tbl, cols] of Object.entries(CUTOVER_REQUIRED_SOURCE_SCHEMA)) {
+            const colDefs = cols.map((c) =>
+              pkMap[tbl] === c ? `"${c}" TEXT PRIMARY KEY` : `"${c}" TEXT`
+            );
+            s.exec(`CREATE TABLE "${tbl}" (${colDefs.join(", ")});`);
+          }
+
+          const pf = await runCutoverSourceSchemaPreflight({
+            async query<T>(sql: string): Promise<T[]> {
+              if (sql === 'PRAGMA index_list("match_attendances")') {
+                return [{ seq: 0, name: "idx_bad_composite", unique: 1, partial: 0 }] as T[];
+              }
+              if (sql === 'PRAGMA index_info("idx_bad_composite")') {
+                return rows as T[];
+              }
+              return s.prepare(sql).all() as T[];
+            },
+          });
+          expect(pf.ok).toBe(false);
+          expect(pf.decision).toBe("NO-GO");
+          expect(pf.missingConstraints.match_attendances).toEqual([["match_id", "player_id"]]);
+        } finally {
+          s.close();
+        }
+      }
+    );
   });
 });

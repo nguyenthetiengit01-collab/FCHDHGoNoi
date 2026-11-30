@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAsyncDb } from "@/lib/db";
 import { CLUB_ACTIVITIES_POSTS, type ClubActivityPost } from "@/data/clubActivities";
 import { toPublicGalleryArray, toPublicMediaSrc } from "@/lib/publicHome";
+import { isCutoverWriteFrozen } from "@/lib/cutoverFreeze";
+import { createCutoverSchemaErrorResponse } from "@/lib/cutoverPreflight";
 
 export const dynamic = "force-dynamic";
 
@@ -71,7 +73,10 @@ export async function GET(req: NextRequest) {
            LIMIT 1`,
           [idParam, idParam]
         )
-        .catch(() => null);
+        .catch((err) => {
+          if (isCutoverWriteFrozen()) throw err;
+          return null;
+        });
 
       const post: ClubActivityPost | undefined = row
         ? {
@@ -136,7 +141,10 @@ export async function GET(req: NextRequest) {
          LIMIT ?`,
         [limit]
       )
-      .catch(() => null);
+      .catch((err) => {
+        if (isCutoverWriteFrozen()) throw err;
+        return null;
+      });
 
     const posts: ClubActivityPost[] =
       rows && rows.length > 0
@@ -173,7 +181,9 @@ export async function GET(req: NextRequest) {
       { posts },
       { status: 200, headers: { "Cache-Control": "public, max-age=60, stale-while-revalidate=300" } }
     );
-  } catch {
+  } catch (error) {
+    const schemaRes = createCutoverSchemaErrorResponse(error);
+    if (schemaRes) return schemaRes;
     return NextResponse.json({ error: "Không thể tải danh sách hoạt động" }, { status: 500 });
   }
 }

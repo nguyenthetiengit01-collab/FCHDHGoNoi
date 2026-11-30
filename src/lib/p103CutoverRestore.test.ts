@@ -985,7 +985,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
           client.close();
         }
       }
-    });
+    }, 15_000);
 
     it("rejects malformed, mismatched, unsafe, and multi-statement DDL for tables, indexes, views, and triggers before any DB write", async () => {
       const valid = buildValidP103BackupV3();
@@ -1429,7 +1429,7 @@ describe("P103 Production Cutover Restore Tooling", () => {
           client.close();
         }
       }
-    });
+    }, 15_000);
   });
 
   describe("5. Post-Restore Verification Failures", () => {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
-import { guardCutoverCallbackWrite } from "@/lib/cutoverFreeze";
+import { guardCutoverCallbackWrite, isCutoverWriteFrozen } from "@/lib/cutoverFreeze";
+import { CUTOVER_REQUIRED_SOURCE_SCHEMA } from "@/lib/cutoverPreflight";
 import { getAsyncDb } from "@/lib/db";
 import { isMediaStorageEnabled } from "@/lib/media/validation";
 
@@ -17,6 +18,10 @@ interface SignedTokenPayload {
 }
 
 async function ensureMediaUploadRecordsTable() {
+  if (isCutoverWriteFrozen()) {
+    // Stage 1 Write Freeze forbids DDL (CREATE/ALTER); table existence is verified read-only.
+    return;
+  }
   const db = getAsyncDb();
   await db.exec(`
     CREATE TABLE IF NOT EXISTS media_upload_records (
@@ -31,6 +36,30 @@ async function ensureMediaUploadRecordsTable() {
       updated_at TEXT NOT NULL
     )
   `);
+}
+
+class MissingMediaUploadRecordsSchemaError extends Error {}
+
+async function verifyMediaUploadRecordsSchemaReadOnly(): Promise<void> {
+  const db = getAsyncDb();
+  const row = await db.queryOne<{ name: string }>(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'media_upload_records'"
+  );
+  if (!row?.name) {
+    throw new MissingMediaUploadRecordsSchemaError(
+      "Bảng media_upload_records chưa tồn tại trong chế độ khóa ghi; từ chối tạo bảng tự động."
+    );
+  }
+  const colRows = await db.query<{ name: string }>('PRAGMA table_info("media_upload_records")');
+  const existingCols = new Set(colRows.map((c) => String(c.name)));
+  const missingCols = CUTOVER_REQUIRED_SOURCE_SCHEMA.media_upload_records.filter(
+    (col) => !existingCols.has(col)
+  );
+  if (missingCols.length > 0) {
+    throw new MissingMediaUploadRecordsSchemaError(
+      `Bảng media_upload_records thiếu cột bắt buộc trong chế độ khóa ghi (${missingCols.join(", ")}); từ chối ALTER TABLE.`
+    );
+  }
 }
 
 /**
@@ -92,7 +121,11 @@ export async function handleClientUploadCompletedCallback(
 
         // Note: validUntil governs client upload token lifetime; onUploadCompleted
         // is Vercel's HMAC-signed completion webhook and may arrive after expiresAt.
-        await ensureMediaUploadRecordsTable();
+        if (isCutoverWriteFrozen()) {
+          await verifyMediaUploadRecordsSchemaReadOnly();
+        } else {
+          await ensureMediaUploadRecordsTable();
+        }
         const db = getAsyncDb();
         const nowIso = new Date().toISOString();
         const entity =
@@ -129,6 +162,15 @@ export async function handleClientUploadCompletedCallback(
       headers: NO_STORE_HEADERS,
     });
   } catch (err) {
+    if (err instanceof MissingMediaUploadRecordsSchemaError) {
+      return NextResponse.json(
+        {
+          error: err.message,
+          code: "MEDIA_UPLOAD_RECORDS_SCHEMA_REQUIRED",
+        },
+        { status: 503, headers: NO_STORE_HEADERS }
+      );
+    }
     const message =
       err instanceof Error ? err.message : "Callback xử lý upload thất bại.";
     const lower = message.toLowerCase();

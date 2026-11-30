@@ -139,13 +139,115 @@ export function resolveTursoConfig(
   };
 }
 
+function isTestRuntimeEnv(env: NodeJS.ProcessEnv): boolean {
+  return env.NODE_ENV === "test" || env.VITEST === "true";
+}
+
+function isSubPathOf(parentPath: string, targetPath: string): boolean {
+  const rel = path.relative(
+    normalizePathForCompare(parentPath),
+    normalizePathForCompare(targetPath)
+  );
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
+function resolveRealPathAllowingMissing(targetPath: string): string {
+  const abs = path.resolve(targetPath);
+  const missingSegments: string[] = [];
+  let cursor = abs;
+
+  while (!fs.existsSync(cursor)) {
+    const parent = path.dirname(cursor);
+    if (parent === cursor) break;
+    missingSegments.unshift(path.basename(cursor));
+    cursor = parent;
+  }
+
+  let realBase = cursor;
+  try {
+    realBase = fs.realpathSync(cursor);
+  } catch {
+    realBase = cursor;
+  }
+  return path.resolve(realBase, ...missingSegments);
+}
+
+function assertSafeTestDbPath(
+  candidatePath: string,
+  env: NodeJS.ProcessEnv = process.env,
+  repoRoot: string = process.cwd()
+): string {
+  if (!candidatePath || !path.isAbsolute(candidatePath)) {
+    throw new Error(
+      "Test isolation error: database path must be an absolute path inside VITEST_DB_ROOT."
+    );
+  }
+
+  const rawVitestRoot = env.VITEST_DB_ROOT?.trim() || "";
+  if (!rawVitestRoot || !path.isAbsolute(rawVitestRoot)) {
+    throw new Error(
+      "Test isolation error: VITEST_DB_ROOT must be configured as an absolute directory outside the repository."
+    );
+  }
+
+  const realRepoRoot = resolveRealPathAllowingMissing(repoRoot);
+  const realDefaultDb = resolveRealPathAllowingMissing(
+    path.resolve(repoRoot, "data", "gonoifc.sqlite")
+  );
+  const realVitestRoot = resolveRealPathAllowingMissing(rawVitestRoot);
+
+  if (isSubPathOf(realRepoRoot, realVitestRoot)) {
+    throw new Error(
+      "Test isolation error: VITEST_DB_ROOT must be located outside the repository directory."
+    );
+  }
+
+  const absCandidate = path.resolve(candidatePath);
+  if (fs.existsSync(absCandidate)) {
+    const stat = fs.lstatSync(absCandidate);
+    if (stat.isSymbolicLink()) {
+      throw new Error(
+        `Test isolation error: refusing to open symlink/junction database path (${absCandidate}).`
+      );
+    }
+  }
+
+  const realCandidate = resolveRealPathAllowingMissing(absCandidate);
+  if (
+    normalizePathForCompare(realCandidate) === normalizePathForCompare(realDefaultDb) ||
+    isSubPathOf(realRepoRoot, realCandidate)
+  ) {
+    throw new Error(
+      `Test isolation error: refusing to open repository database path (${absCandidate}) in test environment.`
+    );
+  }
+
+  if (!isSubPathOf(realVitestRoot, realCandidate)) {
+    throw new Error(
+      `Test isolation error: database path (${absCandidate}) must be inside VITEST_DB_ROOT (${realVitestRoot}).`
+    );
+  }
+
+  return absCandidate;
+}
+
 export function resolveDatabaseMode(
   env: NodeJS.ProcessEnv = process.env,
   repoRoot: string = process.cwd()
 ): DatabaseMode {
   const qaPath = resolveLocalSqliteQaPath(env, repoRoot);
   if (qaPath !== null) {
+    if (isTestRuntimeEnv(env)) {
+      const safePath = assertSafeTestDbPath(qaPath, env, repoRoot);
+      return { adapter: "local-sqlite-qa", dbPath: safePath };
+    }
     return { adapter: "local-sqlite-qa", dbPath: qaPath };
+  }
+
+  if (isTestRuntimeEnv(env)) {
+    throw new Error(
+      "Test isolation error: USE_LOCAL_SQLITE=true and SQLITE_DB_PATH (inside VITEST_DB_ROOT, outside repository) are required when NODE_ENV=test or VITEST=true; fallback to data/gonoifc.sqlite is forbidden."
+    );
   }
 
   const tursoConfig = resolveTursoConfig(env);
@@ -422,9 +524,20 @@ export class LocalSqliteAdapter implements AsyncDb {
 }
 
 let asyncDbInstance: AsyncDb | null = null;
+let asyncDbTestOverride: AsyncDb | null = null;
 let tursoClientInstance: Client | null = null;
 
+export function setAsyncDbOverrideForTest(db: AsyncDb | null): void {
+  if (process.env.NODE_ENV !== "test" && process.env.VITEST !== "true") {
+    throw new Error("setAsyncDbOverrideForTest is only allowed in test environments.");
+  }
+  asyncDbTestOverride = db;
+}
+
 export function getAsyncDb(): AsyncDb {
+  if ((process.env.NODE_ENV === "test" || process.env.VITEST === "true") && asyncDbTestOverride) {
+    return asyncDbTestOverride;
+  }
   if (asyncDbInstance) return asyncDbInstance;
 
   const mode = resolveDatabaseMode(process.env);
@@ -458,21 +571,30 @@ const DATA_DIR = IS_VERCEL ? os.tmpdir() : BUNDLED_DATA_DIR;
 const DB_PATH = path.join(DATA_DIR, "gonoifc.sqlite");
 
 let dbInstance: DatabaseSyncType | null = null;
+let activeDbPath: string | null = null;
 let dbShutdownHooksRegistered = false;
 
 export function closeDb(): void {
-  if (!dbInstance) return;
+  const currentDb = dbInstance;
   try {
-    dbInstance.exec("PRAGMA wal_checkpoint(TRUNCATE);");
-  } catch {
-    // best-effort checkpoint
-  }
-  try {
-    dbInstance.close();
-  } catch {
-    // ignore close errors during shutdown
+    if (currentDb) {
+      try {
+        currentDb.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+      } catch {
+        // best-effort checkpoint
+      }
+      try {
+        currentDb.close();
+      } catch {
+        // ignore close errors during shutdown
+      }
+    }
   } finally {
     dbInstance = null;
+    activeDbPath = null;
+    if (asyncDbInstance instanceof LocalSqliteAdapter) {
+      asyncDbInstance = null;
+    }
   }
 }
 
@@ -495,10 +617,28 @@ export {
 };
 
 export function getDb(customDbPath?: string): DatabaseSyncType {
-  if (dbInstance) return dbInstance;
-
   const qaPath = customDbPath ? null : resolveLocalSqliteQaPath(process.env);
-  const resolvedPath = customDbPath ?? qaPath ?? DB_PATH;
+  if (!customDbPath && !qaPath && isTestRuntimeEnv(process.env)) {
+    throw new Error(
+      "Test isolation error: getDb() cannot fall back to data/gonoifc.sqlite when NODE_ENV=test or VITEST=true without USE_LOCAL_SQLITE=true and SQLITE_DB_PATH."
+    );
+  }
+  const rawResolvedPath = path.resolve(customDbPath ?? qaPath ?? DB_PATH);
+  const resolvedPath = isTestRuntimeEnv(process.env)
+    ? assertSafeTestDbPath(rawResolvedPath, process.env, process.cwd())
+    : rawResolvedPath;
+
+  if (dbInstance) {
+    if (
+      activeDbPath !== null &&
+      normalizePathForCompare(activeDbPath) !== normalizePathForCompare(resolvedPath)
+    ) {
+      throw new Error(
+        `Database isolation error: cannot open database "${resolvedPath}" while singleton is active for "${activeDbPath}". Call closeDb() first.`
+      );
+    }
+    return dbInstance;
+  }
   const targetDir = path.dirname(resolvedPath);
 
   if (!fs.existsSync(targetDir)) {
@@ -533,6 +673,7 @@ export function getDb(customDbPath?: string): DatabaseSyncType {
   seedInitialDataIfNeeded(db);
 
   dbInstance = db;
+  activeDbPath = resolvedPath;
   registerDbShutdownHooks();
   return db;
 }
@@ -1774,10 +1915,14 @@ export async function getFullAppData(): Promise<FullAppData> {
     db.query<ExpenseRecord>("SELECT * FROM expenses ORDER BY expense_date ASC, id ASC"),
     db
       .query<RawClubPostRow>("SELECT * FROM club_posts ORDER BY published_date DESC, rowid DESC")
-      .catch(() => null),
+      .catch((err) => {
+        if (isCutoverWriteFrozen()) throw err;
+        return null;
+      }),
     db
       .query<RawSponsorRow>("SELECT * FROM sponsors ORDER BY sort_order ASC, id ASC")
       .catch((err) => {
+        if (isCutoverWriteFrozen()) throw err;
         console.error("Failed to query sponsors:", err);
         return null;
       }),

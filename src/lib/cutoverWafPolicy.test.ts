@@ -182,6 +182,19 @@ describe("In-test Edge WAF policy simulation (HTTP 403 Deny vs app-level 503; li
   it("Stage 1 Drain: WAF denies mutating POST /api/* & cron GET (403), allows BOTH callback paths through, while app blocks token-gen (503 legacy / 403 new) and persists signed callbacks", async () => {
     const { DatabaseSync } = await import("node:sqlite");
     const sqlite = new DatabaseSync(":memory:");
+    sqlite.exec(`
+      CREATE TABLE media_upload_records (
+        blob_url TEXT PRIMARY KEY,
+        pathname TEXT NOT NULL,
+        entity TEXT NOT NULL,
+        player_id INTEGER,
+        uploaded_by_player_id INTEGER,
+        content_type TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'completed',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+    `);
     const adapter = createInMemoryMediaDb(sqlite);
     const getAsyncDbSpy = vi.spyOn(dbModule, "getAsyncDb").mockReturnValue(adapter);
     const verifyCredsSpy = vi.spyOn(authModule, "verifyCredentials");

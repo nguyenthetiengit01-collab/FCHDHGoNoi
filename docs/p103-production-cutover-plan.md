@@ -59,14 +59,46 @@ PR Integration (PR #21 → PR #19 → main) / Bootstrap Deployment → Stage 1 �
    - **Bước B**: Chạy lại và xác nhận toàn bộ CI trên **PR #19** (`hotfix/p1-03-default-pin-containment` → `main`) đã bao gồm đủ code `cutoverFreeze.ts`, `clientUploadCallback.ts`, hai callback routes và route guards.
    - **Bước C**: Owner phê duyệt và merge **PR #19 vào `main`** để deploy **Bootstrap Deployment** (giữ `TURSO_AUTH_TOKEN` quyền ghi + `MEDIA_STORAGE_ENABLED=true`). Chỉ tiến hành Stage 1 sau khi xác minh Deployment SHA trên Production thực sự chứa cả containment lẫn cutover-freeze/callback.
    - **Rollback Bootstrap**: Nếu phát sinh lỗi ở Bootstrap Deployment (trước khi migrate DB), thực hiện **Vercel Instant Rollback** về bản Production ổn định trước đó (mục tiêu `RTO <= 5 phút`, `RPO = 0` — mục tiêu thiết kế, chưa phải SLA đã đo).
-2. **Stage 1 — Stop Issuing New Upload Tokens & Ghi nhận `T_drain-start`**:
-   - **Tầng Edge (Vercel Firewall / WAF `Deny` → HTTP `403`)**: Bật rule chặn `POST /api/*` **ngoại trừ cả hai callback path `/api/media/client-upload/callback` và `/api/media/client-upload`** (vì Edge WAF không inspect `body.type` trên endpoint cũ; `/api/media/client-upload` vẫn tự chặn cấp token mới ở tầng app với `503`), và chặn `GET /api/cron/analytics-cleanup`.
-   - **Tầng ứng dụng**: Đặt `P103_CUTOVER_FREEZE_WRITES=true` (giữ `P103_CUTOVER_FREEZE_CALLBACKS` tắt, giữ `TURSO_AUTH_TOKEN` quyền ghi và `MEDIA_STORAGE_ENABLED=true`). Endpoint `/api/media/client-upload/callback` từ chối cấp token với `403 CALLBACK_TOKEN_GENERATION_FORBIDDEN`.
-   - **Định nghĩa chuẩn `T_drain-start`**: là thời điểm muộn nhất đã được xác minh rằng **mọi Production ingress và mọi Production deployment có khả năng nhận traffic đều không thể cấp Legacy Blob Token nữa** (không bắt đầu đếm giờ chỉ vì mới sửa env var hoặc bật WAF khi deployment cũ vẫn còn nhận traffic). Ghi lại timestamp ISO-8601 kèm múi giờ, deployed SHA / Deployment ID và bằng chứng chặn token-gen.
+2. **Stage 1 Freeze Deployment, Thứ tự WAF & Ghi nhận `T_drain-start` (`F-21-FR-01` & `F-21-FR-04`)**:
+   - **Bước 2.0 — Source Schema Preflight (Read-Only, bắt buộc trước Stage 1)**: trước khi bật freeze, chạy CLI read-only bằng **dedicated Source `--read-only` token** (tuyệt đối **không** dùng Production RW token, không in token ra log, không fallback sang SQLite local hoặc Target DB):
+     ```bash
+     TURSO_DATABASE_URL="<old-prod-turso-url>" \
+     TURSO_AUTH_TOKEN="<dedicated-source-readonly-token>" \
+       node scripts/p103-source-preflight.mjs \
+         --expected-source-host "<trusted-source-turso-hostname>" \
+         --expected-source-host-label "<expected-first-hostname-label>"
+     ```
+     CLI pin chính xác hostname từ inventory Source DB tin cậy của Owner (`--expected-source-host`, trong đó `--expected-source-host-label` chỉ kiểm tra nhãn đầu tiên của hostname chứ không phải tra cứu database ID độc lập từ server), kiểm tra đủ `club_posts`, `sponsors`, `audit_logs`, `media_upload_records`, các bảng nghiệp vụ (`team_settings`, `players`, `matches`, `match_attendances`, `other_incomes`, `expenses`), toàn bộ cột truy vấn thực tế, ràng buộc `PK`/`UNIQUE` bắt buộc (`media_upload_records.blob_url`, `schema_migrations.version`, `match_attendances(match_id, player_id)`, `team_settings.id`, `club_posts.id`) và `schema_migrations`. Nếu thiếu bảng/cột/ràng buộc hoặc sai host → **NO-GO** (`exit 1`).
+   - **Bước 2.1 — Stage 1 Freeze Deployment (Tạo Deployment mới & Xác minh nhận traffic)**:
+     - Owner đặt `P103_CUTOVER_FREEZE_WRITES=true`, `P103_CUTOVER_FREEZE_CALLBACKS=false`, giữ nguyên `TURSO_AUTH_TOKEN` (quyền RW) và `MEDIA_STORAGE_ENABLED=true` trên Vercel Production.
+     - Tạo một **Production Deployment mới** trên Vercel để nhận Environment Variables vừa thay đổi và đợi đạt **`Ready`**.
+     - **Xác minh độc lập 3 điều kiện** (không đánh đồng `Ready` với đã nhận traffic):
+       1. Deployment mới đạt `Ready`.
+       2. Production domain/alias (`https://fchdhgonoi.vercel.app/`) thực sự đang trỏ đúng Deployment ID và Git SHA mới.
+       3. Request Production thực tế đi vào Deployment mới: kiểm tra `POST /api/media/client-upload` (`blob.generate-client-token`) trả **`HTTP 503 CUTOVER_WRITE_FROZEN`**, `POST /api/media/client-upload/callback` từ chối cấp token (**`HTTP 403 CALLBACK_TOKEN_GENERATION_FORBIDDEN`**), và không còn Production ingress/deployment nào có thể cấp Legacy Blob Token.
+   - **Bước 2.2 — Thứ tự bật WAF Stage 1 (Fail-Closed)**:
+     - **Tuyệt đối không** bật ngoại lệ WAF Stage 1 cho `/api/media/client-upload` và `/api/media/client-upload/callback` trước khi đã xác minh Application Freeze đang thực sự nhận Production traffic ở Bước 2.1 (nếu bật ngoại lệ sớm hơn khi deployment cũ còn phục vụ, deployment cũ vẫn có thể cấp Legacy Blob Token).
+     - Trong lúc chuyển Deployment (nếu Edge WAF đang tạm chặn toàn bộ `POST /api/*`), mọi callback bị chặn tạm thời phải được theo dõi/đối chiếu lại qua `media_upload_records` và danh sách Blob trong giai đoạn Drain/Reconciliation (không tự suy đoán hành vi retry của Vercel Blob).
+     - **Chỉ sau khi Application Freeze đã hoạt động**, mới cấu hình WAF Stage 1: `Deny` (`HTTP 403`) toàn bộ `POST /api/*` ghi dữ liệu và `GET /api/cron/analytics-cleanup`, đồng thời **cho phép** `/api/media/client-upload` (app trả `503` cho token-gen, xử lý `blob.upload-completed` hợp lệ qua shared handler) và `/api/media/client-upload/callback` (app trả `403` cho token-gen, xử lý callback có chữ ký Vercel hợp lệ). Hai path này cùng tuân theo `P103_CUTOVER_FREEZE_CALLBACKS` ở Stage 2.
+   - **Bước 2.3 — Định nghĩa chuẩn `T_drain-start` (8 điều kiện đồng thời)**: chỉ ghi nhận `T_drain-start` sau khi đã xác minh đồng thời:
+     1. Production Deployment mới ở trạng thái `Ready`.
+     2. Production alias/domain phục vụ đúng Deployment ID và Git SHA.
+     3. `P103_CUTOVER_FREEZE_WRITES=true` thực sự có hiệu lực.
+     4. Legacy token generation bị chặn (`503` / `403`).
+     5. Không còn ingress/deployment Production nào có thể cấp Legacy Token.
+     6. WAF Stage 1 áp dụng đúng chính sách.
+     7. Cả hai callback paths được phép đi qua và callback hợp lệ vẫn được xử lý.
+     8. Các đường ghi còn lại bị chặn.
+     - **Bằng chứng bắt buộc lưu lại**: ISO-8601 timestamp + timezone, Deployment ID, Git SHA, Production URL/alias đã xác minh, kết quả kiểm tra legacy token generation, kết quả kiểm tra callback, và WAF rule/version evidence.
 3. **Legacy Token Expiry & Callback Drain (`>= 3.900 giây` = 65 phút từ `T_drain-start`)**:
    - Bản deploy cũ trước Bootstrap (`b9bad43:src/app/api/media/client-upload/route.ts`) không đặt `validUntil`, nên `@vercel/blob` `handleUpload()` mặc định cấp token có thời hạn **1 giờ (`3.600 giây`)** và `tokenPayload` cũ `{ entity, uploadedByPlayerId }`.
    - Công thức Drain tối thiểu: **`3.600 giây` (legacy max TTL) + `300 giây` (safety margin) = `3.900 giây` (65 phút)** tính từ **`T_drain-start`** (không dùng TTL `60 giây` của bản mới).
-   - Stage 2 không được phép bắt đầu trước khi đủ `3.900 giây` từ `T_drain-start` và đã đối chiếu xong upload in-flight, callback chờ, callback retry trong `media_upload_records` (không còn Blob mồ côi).
+   - Stage 2 không được phép bắt đầu trước khi đủ `3.900 giây` từ `T_drain-start` và hoàn tất **Quy trình đối chiếu Callback & Blob (Callback Reconciliation)**:
+     1. **Callback Inventory (Source DB)**: Truy vấn `SELECT blob_url, pathname, entity, player_id, status, created_at FROM media_upload_records WHERE created_at >= '<T_drain-start_UTC>' ORDER BY created_at ASC` để lập danh sách toàn bộ callback đã ghi nhận.
+     2. **Blob Inventory (Vercel Blob Store)**: Liệt kê toàn bộ object tạo từ `T_drain-start - 60s` trên Vercel Blob Dashboard / CLI (`@vercel/blob` `list()`) kèm `url`, `pathname`, `uploadedAt`.
+     3. **Phát hiện Upload hoàn tất nhưng thiếu metadata (`Completed Upload Missing Metadata`)**: So khớp `Blob Inventory` với `media_upload_records` và các cột URL trong DB (`players.avatar_url`, `players.profile_image_url`, `players.gallery_urls_json`, `club_posts.featured_image`, `club_posts.gallery_images_json`, `sponsors.logo_url`, `sponsors.banner_url`). **Không tự giả định Vercel Blob tự động retry callback**; nếu có Blob hoàn tất nhưng thiếu bản ghi `media_upload_records` (ví dụ do nghẽn tạm khi đổi deployment), người vận hành phải kiểm tra log Vercel (`npx vercel logs`) để xác định upload hợp lệ hay bị ngắt giữa chừng.
+     4. **Xử lý Upload chưa hoàn tất / Blob mồ côi (`Incomplete Uploads & Orphan Handling`)**: Nếu Blob có mặt trên Storage nhưng không gắn với bất kỳ hồ sơ/bài viết/nhà tài trợ hợp lệ nào (hoặc upload dở dang trước freeze), đánh dấu **orphan**, cách ly/xóa Blob mồ côi sau khi Owner xác nhận (không tự ý ghi đè DB trong lúc đang khóa ghi trừ khi được Owner phê duyệt quy trình bù trước Stage 2).
+     5. **Bằng chứng & Người chịu trách nhiệm**: Ghi nhận tên **Operator thực hiện**, **UTC timestamp đối chiếu**, số lượng `media_upload_records` vs `Blob objects`, danh sách chênh lệch (nếu có) và xác nhận `0` orphan chưa xử lý trước khi chuyển sang Stage 2.
 4. **Stage 2 → Read-only Turso**:
    - Bật `P103_CUTOVER_FREEZE_CALLBACKS=true` (app trả `503 CUTOVER_WRITE_FROZEN` cho cả `/api/media/client-upload` và `/api/media/client-upload/callback`) và cập nhật Edge WAF `Deny` chặn toàn bộ `POST /api/*` gồm cả hai callback path (`403` trước khi vào app).
    - **Sau khi Stage 2 có hiệu lực — Quy trình cô lập RW / RO Token (`F-21-REV-02`)**:
@@ -242,12 +274,15 @@ Kiểm tra trực tiếp trên Turso Production DB mới (có thể dùng `turso
 
 ## 8. Chiến Lược Rollback (Trước vs Sau Khi Có Giao Dịch Mới)
 
-### 8.1. Rollback TRƯỚC khi mở khóa ghi (`P103_CUTOVER_FREEZE_WRITES=true`)
-Tại thời điểm này, **chưa có bất kỳ giao dịch ghi mới nào** phát sinh trên DB Production mới; DB Production cũ vẫn nguyên vẹn 100%:
-1. Trên Vercel Dashboard (Production), trỏ lại `TURSO_DATABASE_URL` và `TURSO_AUTH_TOKEN` về **DB Production cũ** (nếu đã đổi sang token RO trên DB cũ thì khôi phục lại token RW cũ).
-2. Nếu lỗi đến từ code PR #19, thực hiện **Rollback Deployment** trên Vercel Dashboard về bản Production ổn định ngay trước PR #19.
-3. Kiểm tra `GET /api/health` và trang `/bao-cao-tai-chinh`.
-4. Tắt `P103_CUTOVER_FREEZE_WRITES` (sau khi đã xác nhận trỏ đúng DB cũ + code ổn định).
+### 8.1. Rollback TRƯỚC khi mở khóa ghi trên Target DB (`P103_CUTOVER_FREEZE_WRITES=true`)
+Tại thời điểm này, **chưa có bất kỳ giao dịch ghi mới nào** phát sinh trên DB Production mới; DB Production cũ (Source DB) vẫn nguyên vẹn 100%. Nếu Source DB đã bị thu hồi RW token cũ ở Stage 2:
+1. **Tuyệt đối không dùng lại RW token cũ đã bị thu hồi**. Owner hoặc operator được ủy quyền phải cấp **một RW token mới** trên Turso Control Plane cho **Source DB** (xác minh chính xác Source DB host và database identity; không nhầm credential Source DB và Target DB).
+2. **Giữ nguyên Write Freeze** (`P103_CUTOVER_FREEZE_WRITES=true`) trong suốt quá trình thay đổi credential/database.
+3. Trên Vercel Dashboard (Production), cập nhật `TURSO_DATABASE_URL` về **Source DB**, cập nhật `TURSO_AUTH_TOKEN` bằng **RW token mới**, và khôi phục `MEDIA_STORAGE_ENABLED=true` nếu cần cho rollback theo cấu hình được Owner duyệt.
+4. Nếu lỗi đến từ code mới, thực hiện rollback code; đồng thời **bắt buộc Redeploy Production** để Environment Variables mới có hiệu lực (vì **`Vercel Instant Rollback` chỉ hoàn tác code Deployment, không tự khôi phục Environment Variables đã thay đổi**).
+5. Xác minh Deployment đạt **`Ready`** và Production alias đang phục vụ đúng Deployment.
+6. Chạy smoke tests `GET /api/health`, `/bao-cao-tai-chinh` và các kiểm tra read-only.
+7. Chỉ tắt `P103_CUTOVER_FREEZE_WRITES` / `P103_CUTOVER_FREEZE_CALLBACKS` (Unfreeze + redeploy) sau khi toàn bộ kiểm chứng đạt.
 
 ### 8.2. Rollback SAU khi đã mở khóa ghi và có giao dịch/thay đổi mới
 > [!CAUTION]

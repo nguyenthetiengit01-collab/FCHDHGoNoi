@@ -1,17 +1,17 @@
 # P1-03 Independent Review Remediation Report
 
 ## 1. Base SHA & Branch
-- **Worktree**: `D:\Test1\QuanLyDoiBong-worktrees\p103-final-review-remediation`
-- **Branch**: `fix/p103-final-review-remediation`
-- **Base / Current HEAD**: `007d0a77c2727274dc5131bd4a176413f3dbefd8` (parent `4995dd7999e0e93910201171227e89c99782f81e`; `F-21-REV-01..04` fixes are uncommitted/unstaged on top of `007d0a7`)
+- **Worktree**: `D:\Test1\QuanLyDoiBong-worktrees\p103-final-review-remediation-round2`
+- **Branch**: `fix/p103-final-review-remediation-round2`
+- **Base / Current HEAD**: `c11b2469e434d0eb6fbdd5ead61bccff567aaa50` (CI Run #85 `46245410082`, `success`; **Round 2 `F-21-FR-01..04` fixes are uncommitted/unstaged on top of `c11b246`**)
 
 ---
 
-## 2. Files Changed (Final Review Remediation — Unstaged / Uncommitted on `007d0a7`)
-1. `scripts/lib/backup-format.mjs` — Added `scanAndStripSql()`, `validateCreateIndexDdl()`, `validateCreateViewDdl()`, `validateCreateTriggerDdl()`, and strict trailing-clause validation in `parseCreateTableColumns()` (`F-21-REV-01`).
-2. `src/lib/p103CutoverRestore.test.ts` — Added 12 negative DDL injection/mismatch tests, stored malicious trigger tests (delete `players`, change PIN/role, mutate `sqlite_sequence`, unauthorized table, untrusted trigger), lexical whitespace/comment/literal/identifier normalization & immutable registry tests, existing-DB-data preservation test, and legitimate SQLite DDL compatibility tests (`28/28` passed).
-3. `docs/p103-production-cutover-plan.md`, `docs/p103-production-cutover-checklist.md`, `docs/operations-runbook.md` — Synchronized **F-21-REV-02** (Turso `--read-only` token scope & RW credential isolation/rollback) and **F-21-REV-03** (45-minute Post-Drain Execution RTO vs. `> 65-minute` Total Write-Freeze Maintenance Window).
-4. `docs/p103-cutover-security-qa-report.md` & `docs/p103-independent-review-remediation-report.md` — Updated **F-21-REV-04** with accurate commit `007d0a7` / parent `4995dd7` and local Quality Gate evidence.
+## 2. Files Changed (Round 2 Remediation — Unstaged / Uncommitted on `c11b246`)
+1. `src/lib/cutoverPreflight.ts` & `src/app/api/audit-logs/route.ts` — Added read-only Source DB schema preflight (`runCutoverSourceSchemaPreflight`, `GO`/`NO-GO` using only `SELECT`/`PRAGMA`) and controlled `503 AUDIT_LOGS_SCHEMA_REQUIRED` when `audit_logs` is missing during Write Freeze (`F-21-FR-04`).
+2. `src/lib/db.ts`, `src/lib/media/clientUploadCallback.ts`, `scripts/p103-source-preflight.mjs`, & `src/lib/cutoverFreeze.test.ts` — Added test-only `setAsyncDbOverrideForTest` (guarded by `NODE_ENV === "test" || VITEST === "true"`), read-only Source DB preflight CLI with identity verification (`scripts/p103-source-preflight.mjs`), Stage 1 callback DDL guard (`503 MEDIA_UPLOAD_RECORDS_SCHEMA_REQUIRED`), `body.type` bypass tests (`F-21-FR-01`), and isolated SQLite tests for all 5 GET routes + missing `media_upload_records`/lazy-init tables/columns with 0 DDL/DML writes (`15/15` passed locally in Round 2.2, `F-21-FR-04`).
+3. `docs/p103-production-cutover-plan.md`, `docs/p103-production-cutover-checklist.md`, `docs/operations-runbook.md` — Synchronized **F-21-FR-01** (Bootstrap vs Stage 1 Freeze Deployment, fail-closed WAF ordering, 8-condition `T_drain-start`, Source Schema Preflight gate) and **F-21-FR-02** (new RW token on Turso Control Plane during rollback, never reuse revoked RW token, redeploy + `Ready` + smoke test before unfreezing).
+4. `docs/p103-cutover-security-qa-report.md`, `docs/p103-independent-review-remediation-report.md`, `docs/p103-final-review-round2-pr-description-draft.md`, `docs/p103-final-review-round2-remediation-report.md` — Synchronized **F-21-FR-03** with accurate baseline `c11b2469e434d0eb6fbdd5ead61bccff567aaa50` + CI Run #85 (`46245410082`) and Round 2 local Quality Gate evidence.
 
 ---
 
@@ -28,7 +28,7 @@
 ---
 
 ## 4. New Regression Tests
-- **`src/lib/cutoverFreeze.test.ts` (10/10 passed)**:
+- **`src/lib/cutoverFreeze.test.ts` (Historical Round 1 baseline `c11b246`: 10/10 passed; Round 2.2 local: 15/15 passed)**:
   - Callback before `expiresAt` (`200`), late valid signed callback **after** `expiresAt` persisting to `media_upload_records` (`200`, `COUNT(*) === 1`), invalid signature (`401`), duplicate callback idempotency (`COUNT(*) === 1`), legacy payload without `expiresAt` (`200`), Stage 2 block (`503`).
   - 7 DB-first auth cases on `POST /api/media/client-upload`: active manager (`200`), player `post`/`sponsor` (`403`), player other profile (`403`) vs self (`200`), demoted manager stale cookie (`403`), inactive account (`401`), invalid/revoked session (`401`), `must_change_pin=1` (`403 PIN_CHANGE_REQUIRED`).
 - **`src/lib/p103CutoverRestore.test.ts` (28/28 passed)**:
@@ -42,8 +42,9 @@
 
 ---
 
-## 5. Local Quality Gate Results (Distinct from GitHub CI)
-- `npm test -- --maxWorkers=1`: **EXIT 0** (`45/45` test files, `400/400` tests passed)
+## 5. Local Quality Gate Results (Distinct from GitHub CI Run #85 on `c11b246`)
+- *(Historical Round 1 baseline `007d0a7`/`c11b246` before Round 2 additions: `45/45` files, `400/400` tests passed; see `docs/p103-final-review-round2.2-remediation-report.md` for latest Round 2.2 `405/405` local results.)*
+- `npm test -- --maxWorkers=1`: **EXIT 0** (`45/45` test files, `405/405` tests passed in Round 2.2 local validation)
 - `npx tsc --noEmit`: **EXIT 0**
 - `npm run lint`: **EXIT 0** (`0` errors, `2` pre-existing warnings in `src/app/api/auth/route.ts:4` and `src/components/TeamManagerApp.tsx:259`)
 - `npm run build`: **EXIT 0** (`16/16` static pages)
@@ -57,11 +58,11 @@
 - **In-test WAF simulation**: `src/lib/cutoverWafPolicy.test.ts` models Edge WAF `403` locally; live Vercel Firewall rule configuration remains an **Owner gate** before Production cutover.
 - **Turso remote rehearsal & Production cutover**: `p103CutoverRestore.test.ts` exercises the SQLite `migrate()` adapter locally; live Turso target rehearsal and Production cutover remain **Owner-controlled gates**.
 - **RTO vs. Planned Maintenance / Drain Window**: The `<= 45 minutes` Post-Drain Execution RTO design target (starts at `Stage 2 close`; ends at `Unfreeze` + post-unfreeze smoke test pass on cutover success, or at rollback completion: env vars restored + new RW token if needed + Vercel deployment `Ready` + rollback smoke test pass) **excludes** the mandatory `>= 3,900s (65-minute)` Stage 1 Legacy Token Expiry + Callback Drain window. Total planned write-freeze maintenance (`T_drain-start` to `Unfreeze`) is strictly **`> 65 minutes`**. All RPO/RTO figures are design targets, not Owner-approved SLAs.
-- **CI for Remediation**: Prior baseline `007d0a77c2727274dc5131bd4a176413f3dbefd8` (following `4995dd7999e0e93910201171227e89c99782f81e`) is pushed and verified by **CI #84** (Run ID `46228150530`: `Quality Gates`, `Playwright Linux`, and `Playwright Windows` all `success`). The new `F-21-REV-01..04` fixes on `fix/p103-final-review-remediation` are uncommitted/unstaged and have **not** run in GitHub Actions CI yet; separate Owner authorization is required before stage, commit, and push.
+- **CI for Remediation**: Prior baseline `c11b2469e434d0eb6fbdd5ead61bccff567aaa50` (including `F-21-REV-01..04`) is pushed and verified by **CI #85** (Run ID `46245410082`: `Quality Gates (Node 22.23.5)`, `Playwright Visual & Accessibility QA (Linux)`, and `Playwright Visual & Accessibility QA (Windows)` all `completed / success`). Earlier baseline `007d0a77c2727274dc5131bd4a176413f3dbefd8` was verified by **CI #84** (`46228150530`). The new **Round 2 (`F-21-FR-01..04`)** fixes on `fix/p103-final-review-remediation-round2` are uncommitted/unstaged and have **not** run in GitHub Actions CI yet; separate Owner authorization is required before stage, commit, and push.
 
 ---
 
 ## 7. Commit / Push Status
 - **Staged**: None (`0` files staged)
-- **Committed**: None (`HEAD` remains `007d0a77c2727274dc5131bd4a176413f3dbefd8`, parent `4995dd7999e0e93910201171227e89c99782f81e`)
+- **Committed**: None (`HEAD` remains `c11b2469e434d0eb6fbdd5ead61bccff567aaa50`)
 - **Pushed / PR / Deploy**: None (PR #21 and PR #19 remain untouched; zero Production/Turso/Vercel/WAF changes).

@@ -33,6 +33,7 @@ import {
 } from "@/lib/analytics/lifecycle";
 import type { FullAppData } from "@/types/app";
 import { guardCutoverWrite } from "@/lib/cutoverFreeze";
+import { createCutoverSchemaErrorResponse } from "@/lib/cutoverPreflight";
 
 type ValidationResult<T> =
   | { ok: true; value: T }
@@ -277,6 +278,8 @@ export async function GET(req: NextRequest) {
     );
   } catch (error) {
     console.error("GET /api/team error:", error);
+    const schemaRes = createCutoverSchemaErrorResponse(error);
+    if (schemaRes) return schemaRes;
     return NextResponse.json(
       { error: "Không thể tải dữ liệu đội bóng" },
       { status: 500, headers: { "Cache-Control": "no-store" } }

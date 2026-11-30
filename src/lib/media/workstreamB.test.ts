@@ -31,7 +31,7 @@ async function makeTinyWebpBuffer(): Promise<Buffer> {
 }
 
 function createTempAppDb() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fc-wb-"));
+  const dir = fs.mkdtempSync(path.join(process.env.VITEST_DB_ROOT || os.tmpdir(), "fc-wb-"));
   tempDirs.push(dir);
   const sqlitePath = path.join(dir, "wb.sqlite");
   const raw = new DatabaseSync(sqlitePath);
@@ -131,7 +131,9 @@ function createTempAppDb() {
   return { sqlitePath, raw, db };
 }
 
-afterEach(() => {
+afterEach(async () => {
+  const { closeDb } = await import("@/lib/db");
+  closeDb();
   delete process.env.MEDIA_STORAGE_ENABLED;
   delete process.env.BLOB_READ_WRITE_TOKEN;
   delete process.env.USE_LOCAL_SQLITE;

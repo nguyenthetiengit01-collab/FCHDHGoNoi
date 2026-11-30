@@ -27,14 +27,18 @@ Sử dụng checklist này song song với [p103-production-cutover-plan.md](p10
   - [ ] Owner phê duyệt & merge **PR #21** (`feat/p103-production-cutover-readiness` → `hotfix/p1-03-default-pin-containment`).
   - [ ] Chạy lại & xác nhận toàn bộ CI trên **PR #19** (`hotfix/p1-03-default-pin-containment` → `main`) pass sau khi đã chứa code freeze/callback từ PR #21.
   - [ ] Owner phê duyệt & merge **PR #19 vào `main`** để deploy Bootstrap Deployment (giữ `TURSO_AUTH_TOKEN` quyền ghi và `MEDIA_STORAGE_ENABLED=true`), xác nhận Deployment SHA trên Production chứa đủ containment + freeze/callback. *(Rollback nếu lỗi: Vercel Instant Rollback về deployment trước đó).*
-- [ ] **Stage 1 (Stop issuing new upload tokens & Ghi nhận `T_drain-start`)**:
-  - [ ] *(Tầng Edge)* Bật rule **Vercel Firewall / WAF (`Deny` → HTTP `403`)** chặn `POST /api/*` **ngoại trừ cả hai path `/api/media/client-upload/callback` và `/api/media/client-upload`** (endpoint cũ vẫn tự chặn cấp token mới với `503`; endpoint mới chặn cấp token với `403`) và chặn `GET /api/cron/analytics-cleanup`.
-  - [ ] **Giữ nguyên `TURSO_AUTH_TOKEN` (quyền ghi) và `MEDIA_STORAGE_ENABLED=true`**; đặt `P103_CUTOVER_FREEZE_WRITES=true` (giữ `P103_CUTOVER_FREEZE_CALLBACKS` tắt).
-  - [ ] Xác minh **mọi Production ingress và mọi Production deployment** đều không thể cấp Legacy Token nữa, rồi ghi nhận mốc **`T_drain-start`** (ISO-8601 kèm múi giờ, Deployment ID/SHA và bằng chứng chặn token-gen).
+- [ ] **Source Schema Preflight (Read-Only, bắt buộc trước Stage 1)**:
+  - [ ] Chạy `TURSO_DATABASE_URL="<old-prod-turso-url>" TURSO_AUTH_TOKEN="<dedicated-source-readonly-token>" node scripts/p103-source-preflight.mjs --expected-source-host <trusted-source-host> --expected-source-host-label <first-host-label>` (chỉ dùng **dedicated Source `--read-only` token**, tuyệt đối không dùng Production RW token; `SELECT`/`PRAGMA` only, **0 DDL/DML**, không in token, không fallback sang SQLite local hoặc Target DB) pin chính xác hostname Source DB tin cậy (nhãn đầu hostname không thay thế tra cứu DB ID độc lập từ server) và kiểm tra đủ `club_posts`, `sponsors`, `audit_logs`, `media_upload_records`, các bảng nghiệp vụ, toàn bộ cột thực tế, ràng buộc `PK`/`UNIQUE` bắt buộc và `schema_migrations`. Nếu thiếu hoặc sai host → **NO-GO**.
+- [ ] **Stage 1 Freeze Deployment (Tạo Deployment mới trước khi mở ngoại lệ WAF)**:
+  - [ ] Đặt `P103_CUTOVER_FREEZE_WRITES=true`, `P103_CUTOVER_FREEZE_CALLBACKS=false`, giữ nguyên `TURSO_AUTH_TOKEN` (quyền RW) và `MEDIA_STORAGE_ENABLED=true` trên Vercel Production.
+  - [ ] Tạo **Production Deployment mới**, đợi đạt **`Ready`**, xác minh Production alias/domain đang trỏ đúng Deployment ID & Git SHA mới, và xác minh request Production thực tế đi vào Deployment mới (`POST /api/media/client-upload` `blob.generate-client-token` trả `503`; `/api/media/client-upload/callback` trả `403` cho token-gen; không còn ingress/deployment nào cấp được Legacy Token).
+- [ ] **WAF Stage 1 & Ghi nhận `T_drain-start` (chỉ sau khi Application Freeze đã hoạt động)**:
+  - [ ] *(Tầng Edge)* Bật rule **Vercel Firewall / WAF (`Deny` → HTTP `403`)** chặn `POST /api/*` ghi dữ liệu và `GET /api/cron/analytics-cleanup`, đồng thời cho phép `/api/media/client-upload` và `/api/media/client-upload/callback`.
+  - [ ] Xác minh đủ **8 điều kiện đồng thời của `T_drain-start`**: (1) Production Deployment mới ở trạng thái `Ready`; (2) Production alias/domain phục vụ đúng Deployment ID và Git SHA; (3) `P103_CUTOVER_FREEZE_WRITES=true` thực sự có hiệu lực; (4) Legacy token generation bị chặn (`503` / `403`); (5) Không còn ingress/deployment Production nào có thể cấp Legacy Token; (6) WAF Stage 1 áp dụng đúng chính sách; (7) Cả hai callback paths được phép đi qua và callback hợp lệ vẫn được xử lý; (8) Các đường ghi còn lại bị chặn. Lưu bằng chứng (ISO-8601 + timezone, Deployment ID, Git SHA, URL/alias, kết quả token-gen/callback, WAF rule/version).
   - [ ] *(Tùy chọn cho smoke test 6)* Lưu 1 cookie `fc_session` Manager hợp lệ trước khi đóng băng ghi.
-- [ ] **Legacy Token Expiry & Callback Drain**:
+- [ ] **Legacy Token Expiry & Callback Reconciliation (Không giả định Vercel tự retry callback)**:
   - [ ] Chờ đủ **`3.900 giây` (65 phút)** tính từ **`T_drain-start`** (`3.600 giây` legacy max TTL + `300 giây` safety margin).
-  - [ ] Xác nhận không còn upload/multipart upload in-flight, callback & retry đã hoàn tất và `media_upload_records` / DB metadata nhất quán (không còn Blob mồ côi).
+  - [ ] Lập **Callback Inventory** (`media_upload_records` từ `T_drain-start`) và **Blob Inventory** (Vercel Blob list từ `T_drain-start - 60s`), đối chiếu upload hoàn tất thiếu metadata vs upload chưa hoàn tất/orphan (không mặc định Vercel sẽ retry callback), xử lý orphan theo phê duyệt Owner, và ghi nhận **Operator thực hiện + UTC timestamp + bằng chứng đối chiếu**.
 - [ ] **Stage 2 → Read-only Turso**:
   - [ ] Bật `P103_CUTOVER_FREEZE_CALLBACKS=true` (app trả `503 CUTOVER_WRITE_FROZEN`) và bật WAF `Deny` chặn toàn bộ `POST /api/*` gồm cả callback (`403`).
   - [ ] **Sau khi Stage 2 có hiệu lực — Cô lập RW / RO Token (Control Plane + Owner approval)**:
@@ -150,10 +154,11 @@ Sử dụng checklist này song song với [p103-production-cutover-plan.md](p10
 ---
 
 ## 8. Quy Tắc Rollback Nhanh (Nếu Có Sự Cố)
-- **Nếu CHƯA mở khóa ghi** (`P103_CUTOVER_FREEZE_WRITES=true`):
-  - [ ] Trỏ lại `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` trên Vercel Production về DB cũ (dùng lại RW token cũ).
-  - [ ] Rollback Vercel Deployment về bản Production ổn định trước PR #19 (nếu lỗi code).
-  - [ ] Kiểm tra `GET /api/health` + `/bao-cao-tai-chinh`, sau đó mới tắt `P103_CUTOVER_FREEZE_WRITES`.
+- **Nếu CHƯA mở khóa ghi trên Target DB** (`P103_CUTOVER_FREEZE_WRITES=true`):
+  - [ ] **Không dùng lại RW token cũ đã bị thu hồi**. Owner/operator được ủy quyền cấp **RW token mới** trên Turso Control Plane cho **Source DB** (xác minh đúng Source DB host/identity, không nhầm Target DB).
+  - [ ] Giữ nguyên Write Freeze; trên Vercel Production, cập nhật `TURSO_DATABASE_URL` về Source DB, gán `TURSO_AUTH_TOKEN` = **RW token mới**, khôi phục `MEDIA_STORAGE_ENABLED=true` (nếu được Owner duyệt), và **Redeploy Production** (lưu ý `Vercel Instant Rollback` chỉ hoàn tác code, không hoàn tác env vars).
+  - [ ] Xác minh Deployment **`Ready`** và Production alias trỏ đúng Deployment; chạy `GET /api/health`, `/bao-cao-tai-chinh` và read-only smoke tests.
+  - [ ] Chỉ tắt `P103_CUTOVER_FREEZE_WRITES` / `P103_CUTOVER_FREEZE_CALLBACKS` sau khi toàn bộ kiểm chứng đạt.
 - **Nếu ĐÃ mở khóa ghi và có giao dịch mới phát sinh**:
   - [ ] Bật lại `P103_CUTOVER_FREEZE_WRITES=true` và redeploy ngay lập tức.
   - [ ] Chụp backup khẩn cấp DB mới (`scripts/db-backup.mjs`).

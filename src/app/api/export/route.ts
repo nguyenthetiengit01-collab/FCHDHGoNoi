@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import { getFullAppData } from "@/lib/db";
 import { requireManagerSession } from "@/lib/auth";
+import { createCutoverSchemaErrorResponse } from "@/lib/cutoverPreflight";
 
 export async function GET(req: NextRequest) {
   try {
@@ -300,6 +301,8 @@ export async function GET(req: NextRequest) {
     });
   } catch (error) {
     console.error("GET /api/export error:", error);
+    const schemaRes = createCutoverSchemaErrorResponse(error);
+    if (schemaRes) return schemaRes;
     return NextResponse.json(
       { error: "Không thể xuất file Excel" },
       { status: 500 }
