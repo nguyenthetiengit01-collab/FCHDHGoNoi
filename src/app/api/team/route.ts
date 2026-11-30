@@ -32,6 +32,8 @@ import {
   validateSponsorIdForIncome,
 } from "@/lib/analytics/lifecycle";
 import type { FullAppData } from "@/types/app";
+import { guardCutoverWrite } from "@/lib/cutoverFreeze";
+import { createCutoverSchemaErrorResponse } from "@/lib/cutoverPreflight";
 
 type ValidationResult<T> =
   | { ok: true; value: T }
@@ -276,6 +278,8 @@ export async function GET(req: NextRequest) {
     );
   } catch (error) {
     console.error("GET /api/team error:", error);
+    const schemaRes = createCutoverSchemaErrorResponse(error);
+    if (schemaRes) return schemaRes;
     return NextResponse.json(
       { error: "Không thể tải dữ liệu đội bóng" },
       { status: 500, headers: { "Cache-Control": "no-store" } }
@@ -284,6 +288,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const freezeRes = guardCutoverWrite("POST /api/team");
+  if (freezeRes) return freezeRes;
+
   try {
     // 1. Chống CSRF trên toàn bộ mutating actions
     if (!verifyCsrfOrigin(req)) {

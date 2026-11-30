@@ -47,7 +47,7 @@ const VALID_EVENT_BODY = {
 const tempDirs: string[] = [];
 
 function createTempSqliteAsyncDb() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fc-wa-"));
+  const dir = fs.mkdtempSync(path.join(process.env.VITEST_DB_ROOT || os.tmpdir(), "fc-wa-"));
   tempDirs.push(dir);
   const sqlitePath = path.join(dir, "test.sqlite");
   const raw = new DatabaseSync(sqlitePath);
@@ -103,7 +103,7 @@ function createTempSqliteAsyncDb() {
   return { sqlitePath, raw, db };
 }
 
-afterEach(() => {
+afterEach(async () => {
   delete process.env.ANALYTICS_ENABLED;
   delete process.env.ANALYTICS_ACTOR_SECRET;
   delete process.env.AUTH_SECRET;
@@ -119,6 +119,8 @@ afterEach(() => {
   __resetRateLimitStateForTest();
   __resetCleanupLockForTest();
   vi.restoreAllMocks();
+  const { closeDb } = await import("@/lib/db");
+  closeDb();
   for (const dir of tempDirs.splice(0)) {
     try {
       fs.rmSync(dir, { recursive: true, force: true });

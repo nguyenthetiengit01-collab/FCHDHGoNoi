@@ -8,6 +8,9 @@ export default defineConfig({
     },
   },
   test: {
+    isolate: true,
+    maxWorkers: 2,
+    setupFiles: ["./tests/vitest.setup.ts"],
     include: ["src/**/*.test.ts"],
     exclude: ["tests/e2e/**", "node_modules/**", ".next/**"],
   },

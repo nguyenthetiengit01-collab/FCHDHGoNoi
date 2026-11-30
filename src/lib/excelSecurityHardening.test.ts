@@ -13,12 +13,14 @@ import type { Player } from "@/types/app";
 let tmpDir = "";
 
 beforeAll(() => {
-  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "fc-excel-sec-"));
+  tmpDir = fs.mkdtempSync(path.join(process.env.VITEST_DB_ROOT || os.tmpdir(), "fc-excel-sec-"));
   process.env.USE_LOCAL_SQLITE = "true";
   process.env.SQLITE_DB_PATH = path.join(tmpDir, "excel-sec.sqlite");
 });
 
-afterAll(() => {
+afterAll(async () => {
+  const { closeDb } = await import("@/lib/db");
+  closeDb();
   delete process.env.USE_LOCAL_SQLITE;
   delete process.env.SQLITE_DB_PATH;
   if (tmpDir && fs.existsSync(tmpDir)) {

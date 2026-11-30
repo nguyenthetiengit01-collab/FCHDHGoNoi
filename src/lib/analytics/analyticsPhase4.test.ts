@@ -40,7 +40,7 @@ import type { AsyncDb } from "@/lib/db";
 const tempDirs: string[] = [];
 
 function createTempSqliteAsyncDb(): { sqlitePath: string; db: AsyncDb; raw: DatabaseSync } {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gonoi-p4-"));
+  const dir = fs.mkdtempSync(path.join(process.env.VITEST_DB_ROOT || os.tmpdir(), "gonoi-p4-"));
   tempDirs.push(dir);
   const sqlitePath = path.join(dir, "test.sqlite");
   const raw = new DatabaseSync(sqlitePath);
@@ -107,7 +107,9 @@ beforeEach(() => {
   __setRateLimiterForTest({ limit: async () => ({ success: true }) });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  const { closeDb } = await import("@/lib/db");
+  closeDb();
   delete process.env.ANALYTICS_ENABLED;
   delete process.env.ANALYTICS_ACTOR_SECRET;
   delete process.env.USE_LOCAL_SQLITE;

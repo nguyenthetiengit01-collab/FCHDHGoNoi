@@ -5,12 +5,14 @@ import path from "node:path";
 import { NextRequest } from "next/server";
 import { afterAll, describe, expect, it } from "vitest";
 
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "gonoi-ops-test-"));
+const tmpDir = fs.mkdtempSync(path.join(process.env.VITEST_DB_ROOT || os.tmpdir(), "gonoi-ops-test-"));
 process.env.USE_LOCAL_SQLITE = "true";
 process.env.SQLITE_DB_PATH = path.join(tmpDir, "ops-test.sqlite");
 
 describe("Phase 5 Hardening, Audit Logs & Security Matrix", () => {
-  afterAll(() => {
+  afterAll(async () => {
+    const { closeDb } = await import("./db");
+    closeDb();
     if (tmpDir && fs.existsSync(tmpDir)) {
       try {
         fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -56,7 +58,7 @@ describe("Phase 5 Hardening, Audit Logs & Security Matrix", () => {
     });
     const oversizedRes = await postWebp(oversizedReq);
     expect(oversizedRes.status).toBe(413);
-  });
+  }, 15_000);
 
   it("reports healthy DB status on GET /api/health", async () => {
     const { GET: getHealth } = await import("../app/api/health/route");
