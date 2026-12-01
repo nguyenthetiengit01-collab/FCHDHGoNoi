@@ -95,7 +95,10 @@ export function AvatarCropperModal({
     }
   }
 
-  // Pointer dragging state
+  // Pointer dragging state & CSSOM refs (zero inline style attributes for strict CSP)
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const panLayerRef = useRef<HTMLDivElement | null>(null);
+  const cropImgRef = useRef<HTMLImageElement | null>(null);
   const isDraggingRef = useRef(false);
   const dragStartRef = useRef<{ x: number; y: number; panX: number; panY: number }>({
     x: 0,
@@ -334,6 +337,39 @@ export function AvatarCropperModal({
   const displayW = naturalW * baseScale * zoom;
   const displayH = naturalH * baseScale * zoom;
 
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (vp) {
+      vp.style.width = `${viewportW}px`;
+      vp.style.height = `${viewportH}px`;
+    }
+    const pan = panLayerRef.current;
+    if (pan) {
+      pan.style.transform = `translate3d(${panX}px, ${panY}px, 0)`;
+    }
+    const img = cropImgRef.current;
+    if (img) {
+      img.style.width = `${displayW}px`;
+      img.style.height = `${displayH}px`;
+      img.style.transform = `rotate(${rotation}deg) scaleX(${flipH ? -1 : 1})`;
+      img.style.filter = `brightness(${100 + brightnessVal}%) contrast(${100 + contrastVal}%)`;
+    }
+  }, [
+    viewportW,
+    viewportH,
+    panX,
+    panY,
+    displayW,
+    displayH,
+    rotation,
+    flipH,
+    brightnessVal,
+    contrastVal,
+    loadedImg,
+    loadingImg,
+    imgError,
+  ]);
+
   const isProfileMode = cropMode === "profile";
 
   return (
@@ -477,8 +513,8 @@ export function AvatarCropperModal({
             {/* Khu vực Cắt Ảnh (Dynamic Viewport) */}
             <div className="flex flex-col items-center justify-center">
               <div
+                ref={viewportRef}
                 className="relative overflow-hidden rounded-xl border-2 border-gold-400 shadow-[0_10px_35px_rgba(0,0,0,0.6)] cursor-grab active:cursor-grabbing select-none touch-none bg-slate-900"
-                style={{ width: `${viewportW}px`, height: `${viewportH}px` }}
                 onPointerDown={handlePointerDown}
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
@@ -488,24 +524,16 @@ export function AvatarCropperModal({
                 {/* Ảnh đang được transform */}
                 {loadedImg && (
                   <div
+                    ref={panLayerRef}
                     className="absolute inset-0 flex items-center justify-center pointer-events-none"
-                    style={{
-                      transform: `translate3d(${panX}px, ${panY}px, 0)`,
-                    }}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
+                      ref={cropImgRef}
                       src={loadedImg.src}
                       alt="Crop Preview"
                       draggable={false}
-                      style={{
-                        width: `${displayW}px`,
-                        height: `${displayH}px`,
-                        maxWidth: "none",
-                        transform: `rotate(${rotation}deg) scaleX(${flipH ? -1 : 1})`,
-                        filter: `brightness(${100 + brightnessVal}%) contrast(${100 + contrastVal}%)`,
-                      }}
-                      className="select-none transition-filter duration-150 pointer-events-none"
+                      className="max-w-none select-none transition-filter duration-150 pointer-events-none"
                     />
                   </div>
                 )}

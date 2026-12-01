@@ -805,10 +805,21 @@ export function PlayersTab({
                       </div>
                     </div>
                     <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-navy-600 transition-all"
-                        style={{ width: `${Math.min(100, Math.max(0, p.rate ?? 0))}%` }}
-                      />
+                      <svg
+                        className="block h-full w-full"
+                        viewBox="0 0 100 10"
+                        preserveAspectRatio="none"
+                        aria-hidden="true"
+                      >
+                        <rect
+                          x="0"
+                          y="0"
+                          width={Math.min(100, Math.max(0, p.rate ?? 0))}
+                          height="10"
+                          rx="5"
+                          className="fill-navy-600 transition-all"
+                        />
+                      </svg>
                     </div>
                     {canSeePrivate && p.unpaid > 0 && (
                       <p className="text-[11px] font-bold text-rose-600 tabular-nums">

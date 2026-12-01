@@ -42,13 +42,19 @@ export default defineConfig({
     video: "retain-on-failure",
   },
   webServer: {
-    command: `npx next dev -p ${port} -H 127.0.0.1`,
+    command:
+      process.env.PLAYWRIGHT_USE_NEXT_START === "true"
+        ? `npx next start -p ${port} -H 127.0.0.1`
+        : `npx next dev -p ${port} -H 127.0.0.1`,
     url: `http://127.0.0.1:${port}/cau-chuyen-go-noi`,
     reuseExistingServer: false,
     timeout: 120_000,
     env: {
       ...process.env,
-      NODE_ENV: "development",
+      NODE_ENV:
+        process.env.PLAYWRIGHT_USE_NEXT_START === "true"
+          ? "test"
+          : "development",
       USE_LOCAL_SQLITE: "true",
       SQLITE_DB_PATH: QA_DB_PATH,
       AUTH_SECRET: "phase65-synthetic-qa-secret-32-chars",

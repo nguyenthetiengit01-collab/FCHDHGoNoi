@@ -332,16 +332,25 @@ export function FinanceTab({ data, onMutate, isSaving }: FinanceTabProps) {
                     </span>
                   </div>
                   <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all ${
-                        item.category === "Tiền sân"
-                          ? "bg-navy-600"
-                          : "bg-rose-500"
-                      }`}
-                      style={{
-                        width: `${Math.min(100, Math.max(2, item.percentage))}%`,
-                      }}
-                    />
+                    <svg
+                      className="block h-full w-full"
+                      viewBox="0 0 100 10"
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                    >
+                      <rect
+                        x="0"
+                        y="0"
+                        width={Math.min(100, Math.max(2, item.percentage))}
+                        height="10"
+                        rx="5"
+                        className={`transition-all ${
+                          item.category === "Tiền sân"
+                            ? "fill-navy-600"
+                            : "fill-rose-500"
+                        }`}
+                      />
+                    </svg>
                   </div>
                 </button>
               ))}
@@ -376,10 +385,21 @@ export function FinanceTab({ data, onMutate, isSaving }: FinanceTabProps) {
                 </span>
               </div>
               <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-emerald-600"
-                  style={{ width: `${matchIncomePct}%` }}
-                />
+                <svg
+                  className="block h-full w-full"
+                  viewBox="0 0 100 10"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="0"
+                    y="0"
+                    width={Math.min(100, Math.max(0, matchIncomePct))}
+                    height="10"
+                    rx="5"
+                    className="fill-emerald-600"
+                  />
+                </svg>
               </div>
             </div>
 
@@ -396,10 +416,21 @@ export function FinanceTab({ data, onMutate, isSaving }: FinanceTabProps) {
                 </span>
               </div>
               <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-sky-600"
-                  style={{ width: `${otherIncomePct}%` }}
-                />
+                <svg
+                  className="block h-full w-full"
+                  viewBox="0 0 100 10"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="0"
+                    y="0"
+                    width={Math.min(100, Math.max(0, otherIncomePct))}
+                    height="10"
+                    rx="5"
+                    className="fill-sky-600"
+                  />
+                </svg>
               </div>
             </div>
 

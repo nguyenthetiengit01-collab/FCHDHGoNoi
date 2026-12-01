@@ -102,6 +102,7 @@ export function Reveal({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    el.style.transitionDelay = delay > 0 ? `${delay}ms` : "";
     if (typeof IntersectionObserver === "undefined") {
       setShown(true);
       return;
@@ -117,12 +118,11 @@ export function Reveal({
     );
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [delay]);
 
   return (
     <div
       ref={ref}
-      style={{ transitionDelay: `${delay}ms` }}
       className={`transition-all duration-1000 ease-out motion-reduce:transition-none ${shown
         ? "opacity-100 translate-y-0"
         : "opacity-0 translate-y-10 motion-reduce:opacity-100 motion-reduce:translate-y-0"
