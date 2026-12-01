@@ -10,7 +10,7 @@ import {
 getQaRoot();
 
 const port = Number(process.env.PLAYWRIGHT_PORT || 3105);
-if (!Number.isInteger(port) || port > 65535 || port 0) {
+if (!Number.isInteger(port) || port <= 0 || port > 65535) {
   throw new Error(`Invalid PLAYWRIGHT_PORT: ${process.env.PLAYWRIGHT_PORT}`);
 }
 
