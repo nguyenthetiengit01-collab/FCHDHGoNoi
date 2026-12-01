@@ -38,11 +38,13 @@ jobs:
           npm ci
           echo "::endgroup::"
 
+
       - name: "Gate 2: Test Suite (npm test -- --maxWorkers=1)"
         run: |
           echo "::group::Gate 2 - npm test -- --maxWorkers=1"
           npm test -- --maxWorkers=1
           echo "::endgroup::"
+
 
       - name: "Gate 3: ESLint (npm run lint)"
         run: |
@@ -50,11 +52,13 @@ jobs:
           npm run lint
           echo "::endgroup::"
 
+
       - name: "Gate 4: TypeScript Typecheck (npx tsc --noEmit)"
         run: |
           echo "::group::Gate 4 - npx tsc --noEmit"
           npx tsc --noEmit
           echo "::endgroup::"
+
 
       - name: "Gate 5: Next.js Build with isolated TEMP/TMP (npm run build)"
         run: |
@@ -89,6 +93,9 @@ jobs:
       - name: Install dependencies (npm ci)
         run: npm ci
 
+      - name: Build Next.js production bundle for Playwright
+        run: npm run build
+
       - name: Install Playwright Chromium (Linux)
         if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium
@@ -100,6 +107,7 @@ jobs:
       - name: Run Playwright Visual & WCAG 2.2 AA QA (npm run test:e2e)
         env:
           CI: "true"
+          PLAYWRIGHT_USE_NEXT_START: "true"
           QA_ROOT: ${{ runner.temp }}/gonoifc-qa-${{ github.run_id }}-${{ github.run_attempt }}
           MEDIA_STORAGE_ENABLED: "false"
           ANALYTICS_ENABLED: "false"
