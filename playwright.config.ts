@@ -14,10 +14,11 @@ if (!Number.isInteger(port) || port <= 0 || port > 65535) {
   throw new Error(`Invalid PLAYWRIGHT_PORT: ${process.env.PLAYWRIGHT_PORT}`);
 }
 
-const useProductionServer = process.env.PLAYWRIGHT_USE_NEXT_START === "true";
-
 const explicitChannel =
   process.env.PLAYWRIGHT_CHANNEL?.trim() === "chrome" ? "chrome" : undefined;
+
+const useProductionServer =
+  process.env.PLAYWRIGHT_USE_NEXT_START === "true";
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -52,7 +53,7 @@ export default defineConfig({
     timeout: 120_000,
     env: {
       ...process.env,
-      NODE_ENV: useProductionServer ? "production" : "development",
+      NODE_ENV: useProductionServer ? "test" : "development",
       USE_LOCAL_SQLITE: "true",
       SQLITE_DB_PATH: QA_DB_PATH,
       AUTH_SECRET: "phase65-synthetic-qa-secret-32-chars",

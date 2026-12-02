@@ -7,6 +7,27 @@ const NEXT_15_5_29_STYLE_ATTR_HASHES = [
   "'sha256-zlqnbDt84zf1iSefLU/ImC54isoprH/MRiVZGskwexk='", // next/image sized
 ] as const;
 
+const NEXT_15_5_29_IMAGE_FILL_STYLE =
+  "position:absolute;height:100%;width:100%;left:0;top:0;right:0;bottom:0;color:transparent";
+const NEXT_15_5_29_IMAGE_FILL_DOM_STYLE =
+  "position:absolute;height:100%;width:100%;inset:0px;color:transparent";
+const NEXT_15_5_29_IMAGE_SIZED_STYLE = "color:transparent";
+const NEXT_15_5_29_ANNOUNCER_CONTAINER_STYLE = "position:absolute";
+const NEXT_15_5_29_ANNOUNCER_INNER_STYLE =
+  "position:absolute;border:0;height:1px;margin:-1px;padding:0;width:1px;clip:rect(0000);overflow:hidden;white-space:nowrap;word-wrap:normal";
+
+const NEXT_15_5_29_ALLOWED_STYLE_SIGNATURES = new Set([
+  NEXT_15_5_29_IMAGE_FILL_STYLE,
+  NEXT_15_5_29_IMAGE_FILL_DOM_STYLE,
+  NEXT_15_5_29_IMAGE_SIZED_STYLE,
+  NEXT_15_5_29_ANNOUNCER_CONTAINER_STYLE,
+  NEXT_15_5_29_ANNOUNCER_INNER_STYLE,
+]);
+
+function normalizeCss(value: string): string {
+  return value.toLowerCase().replace(/\s+/g, "").replace(/;+$/, "");
+}
+
 type ViolationEvent = {
   route: string;
   disposition: string;
@@ -102,32 +123,46 @@ test.describe("PAR-01C.1 / PAR-01C.1.1 — Browser style-src-attr CSP Verificati
       );
     }
 
-    // Zero Reveal transition-delay or /hoat-dong hero radial-gradient inline style attributes remain
-    const unexpectedStyleAttrs = remainingStyleAttrs.filter(
-      (item) =>
-        !(item.tag === "img" && item.style.includes("color:transparent")) &&
-        !(
-          item.route === "/bao-cao-tai-chinh" &&
-          item.tag === "div" &&
-          /^height:\s*\d+(?:\.\d+)?px$/i.test(item.style)
-        ) &&
-        item.tag !== "next-route-announcer" &&
+    // Explicitly allow only verified Next.js 15.5.29 framework signatures
+    const unexpectedStyleAttrs = remainingStyleAttrs.filter((item) => {
+      const style = normalizeCss(item.style);
+      const isVerifiedNextImageStyle =
+        item.tag === "img" &&
+        (style === NEXT_15_5_29_IMAGE_FILL_STYLE ||
+          style === NEXT_15_5_29_IMAGE_FILL_DOM_STYLE ||
+          style === NEXT_15_5_29_IMAGE_SIZED_STYLE);
+      const isVerifiedAnnouncerStyle =
+        item.tag === "next-route-announcer" &&
+        style === NEXT_15_5_29_ANNOUNCER_CONTAINER_STYLE;
+      const isFinancialReportHeight =
+        item.route === "/bao-cao-tai-chinh" &&
+        item.tag === "div" &&
+        /^height:\d+(?:\.\d+)?px$/i.test(style);
+      return (
+        !isVerifiedNextImageStyle &&
+        !isVerifiedAnnouncerStyle &&
+        !isFinancialReportHeight &&
         item.tag !== "script" &&
         item.tag !== "nextjs-portal"
-    );
+      );
+    });
     expect(unexpectedStyleAttrs).toEqual([]);
 
     // Ensure /hoat-dong hero and Reveal do not trigger style-src-attr violations
-    // (Under 'none' 'report-sample', Chromium populates v.sample with the exact style attribute/cssText;
-    //  all remaining violations on / and /hoat-dong must only be next/image or next-route-announcer)
-    const nonFrameworkViolations = enforcedViolations.filter(
-      (v) =>
+    // (W3C CSP3 truncates SecurityPolicyViolationEvent.sample to 40 chars)
+    const allowedList = Array.from(NEXT_15_5_29_ALLOWED_STYLE_SIGNATURES);
+    const nonFrameworkViolations = enforcedViolations.filter((v) => {
+      const sample = normalizeCss(v.sample);
+      const isVerifiedFrameworkSample =
+        NEXT_15_5_29_ALLOWED_STYLE_SIGNATURES.has(sample) ||
+        (sample.length === 40 &&
+          allowedList.some((sig) => sig.startsWith(sample)));
+      return (
         v.directive.startsWith("style-src-attr") &&
         v.route !== "/bao-cao-tai-chinh" &&
-        !v.sample.includes("color:transparent") &&
-        !v.sample.includes("position:absolute") &&
-        !(v.sourceFile.includes("next/dist") || v.sourceFile.includes("_next/static"))
-    );
+        !isVerifiedFrameworkSample
+      );
+    });
     expect(nonFrameworkViolations).toEqual([]);
 
     const iframeBorder = await page
