@@ -482,4 +482,10 @@ dialog.lightbox-dialog::backdrop {
   filter: drop-shadow(0 0 15px rgba(212, 175, 55, 0.4));
 }
 
+.hoat-dong-hero-grid {
+  background-image:
+    radial-gradient(circle at 50% 25%, #38bdf8 0, transparent 40%),
+    linear-gradient(90deg, transparent 49%, rgba(212, 175, 55, 0.3) 50%, transparent 51%);
+}
+
 

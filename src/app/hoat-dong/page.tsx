@@ -207,11 +207,7 @@ export default function HoatDongPage() {
       <section className="relative py-16 sm:py-20 px-4 sm:px-8 overflow-hidden bg-gradient-to-b from-navy-800 via-navy-600 to-navy-950 border-b border-gold-500/20">
         <div
           aria-hidden="true"
-          className="absolute inset-0 opacity-10 pointer-events-none"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 50% 25%, #38bdf8 0, transparent 40%), linear-gradient(90deg, transparent 49%, rgba(212,175,55,0.3) 50%, transparent 51%)",
-          }}
+          className="absolute inset-0 opacity-10 pointer-events-none hoat-dong-hero-grid"
         />
 
         <div className="max-w-5xl mx-auto text-center relative z-10 space-y-4">

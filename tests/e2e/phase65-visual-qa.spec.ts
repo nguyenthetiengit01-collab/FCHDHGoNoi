@@ -149,32 +149,56 @@ test.describe("Phase 6.5 – Live Browser Visual, Contrast & Layout QA", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
 
     await page.addInitScript(() => {
-      (window as unknown as { __qaVitals?: { lcp: number; cls: number } }).__qaVitals = {
-        lcp: 0,
-        cls: 0,
+      const w = window as unknown as {
+        __qaVitals?: { lcp: number; cls: number };
+        __qaFlushLcp?: () => number;
       };
-      new PerformanceObserver((list) => {
+      w.__qaVitals = { lcp: 0, cls: 0 };
+      const lcpObserver = new PerformanceObserver((list) => {
         const entries = list.getEntries();
         const last = entries[entries.length - 1];
-        if (last) {
-          (window as unknown as { __qaVitals: { lcp: number; cls: number } }).__qaVitals.lcp =
-            last.startTime;
+        if (last && w.__qaVitals) {
+          w.__qaVitals.lcp = last.startTime;
         }
-      }).observe({ type: "largest-contentful-paint", buffered: true });
+      });
+      lcpObserver.observe({ type: "largest-contentful-paint", buffered: true });
+      w.__qaFlushLcp = () => {
+        const records = lcpObserver.takeRecords();
+        const last = records[records.length - 1];
+        if (last && w.__qaVitals) {
+          w.__qaVitals.lcp = last.startTime;
+        }
+        return w.__qaVitals?.lcp ?? 0;
+      };
       new PerformanceObserver((list) => {
         for (const entry of list.getEntries() as Array<PerformanceEntry & { hadRecentInput?: boolean; value?: number }>) {
-          if (!entry.hadRecentInput && entry.value) {
-            (window as unknown as { __qaVitals: { lcp: number; cls: number } }).__qaVitals.cls +=
-              entry.value;
+          if (!entry.hadRecentInput && entry.value && w.__qaVitals) {
+            w.__qaVitals.cls += entry.value;
           }
         }
       }).observe({ type: "layout-shift", buffered: true });
     });
 
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.bringToFront();
     await page.goto("/", { waitUntil: "load" });
     await page.waitForLoadState("networkidle");
     await expect(page.getByRole("button", { name: /Vào khu thành viên/i })).toBeVisible();
-    await page.waitForTimeout(800);
+
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(() => {
+            const w = window as unknown as {
+              __qaFlushLcp?: () => number;
+              __qaVitals?: { lcp: number; cls: number };
+            };
+            return w.__qaFlushLcp ? w.__qaFlushLcp() : w.__qaVitals?.lcp ?? 0;
+          }),
+        { timeout: 10_000 }
+      )
+      .toBeGreaterThan(0);
+
     const vitals = await page.evaluate(
       () => (window as unknown as { __qaVitals: { lcp: number; cls: number } }).__qaVitals
     );

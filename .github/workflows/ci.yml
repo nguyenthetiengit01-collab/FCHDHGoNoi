@@ -89,6 +89,9 @@ jobs:
       - name: Install dependencies (npm ci)
         run: npm ci
 
+      - name: Build Next.js production bundle for Playwright
+        run: npm run build
+
       - name: Install Playwright Chromium (Linux)
         if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium
@@ -100,6 +103,7 @@ jobs:
       - name: Run Playwright Visual & WCAG 2.2 AA QA (npm run test:e2e)
         env:
           CI: "true"
+          PLAYWRIGHT_USE_NEXT_START: "true"
           QA_ROOT: ${{ runner.temp }}/gonoifc-qa-${{ github.run_id }}-${{ github.run_attempt }}
           MEDIA_STORAGE_ENABLED: "false"
           ANALYTICS_ENABLED: "false"

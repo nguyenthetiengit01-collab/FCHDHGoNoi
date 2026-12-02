@@ -506,10 +506,21 @@ export function AnalyticsCenterTab({ onNavigateTab }: AnalyticsCenterTabProps) {
                             </span>
                           </div>
                           <div className="h-2.5 w-full rounded bg-slate-100 overflow-hidden">
-                            <div
-                              className="h-full bg-emerald-600 rounded"
-                              style={{ width: `${Math.min(100, pct)}%` }}
-                            />
+                            <svg
+                              className="block h-full w-full"
+                              viewBox="0 0 100 10"
+                              preserveAspectRatio="none"
+                              aria-hidden="true"
+                            >
+                              <rect
+                                x="0"
+                                y="0"
+                                width={Math.min(100, Math.max(0, pct))}
+                                height="10"
+                                rx="4"
+                                className="fill-emerald-600"
+                              />
+                            </svg>
                           </div>
                         </div>
                       );
@@ -681,7 +692,21 @@ export function AnalyticsCenterTab({ onNavigateTab }: AnalyticsCenterTabProps) {
                         </span>
                       </div>
                       <div className="h-2 w-full rounded bg-slate-100 overflow-hidden">
-                        <div className="h-full bg-navy-600 rounded" style={{ width: `${Math.min(100, cat.percentage)}%` }} />
+                        <svg
+                          className="block h-full w-full"
+                          viewBox="0 0 100 10"
+                          preserveAspectRatio="none"
+                          aria-hidden="true"
+                        >
+                          <rect
+                            x="0"
+                            y="0"
+                            width={Math.min(100, Math.max(0, cat.percentage))}
+                            height="10"
+                            rx="4"
+                            className="fill-navy-600"
+                          />
+                        </svg>
                       </div>
                     </div>
                   ))}

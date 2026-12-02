@@ -435,7 +435,7 @@ export function ActivitiesMagazine({
                 src={`https://www.facebook.com/plugins/page.php?href=${encodedFanpage}&tabs=timeline&width=360&height=420&small_header=true&adapt_container_width=true&hide_cover=false&show_facepile=true`}
                 width="360"
                 height="420"
-                style={{ border: "none", overflow: "hidden", maxWidth: "100%" }}
+                className="border-0 overflow-hidden max-w-full"
                 scrolling="no"
                 loading="lazy"
                 allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"

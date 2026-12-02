@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
 import {
   TrendingUp,
   TrendingDown,
@@ -91,6 +91,14 @@ export function DashboardTab({
       ),
     [data, chartMode, chartRange]
   );
+
+  const cashflowTrackRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = cashflowTrackRef.current;
+    if (el) {
+      el.style.minWidth = `${Math.max(460, cashflow.points.length * 46)}px`;
+    }
+  }, [cashflow.points.length]);
 
   const collection = useMemo(() => buildCollectionIntelligence(data), [data]);
   const recentTransactions = useMemo(
@@ -424,10 +432,8 @@ export function DashboardTab({
             <>
               <div className="overflow-x-auto pb-2">
                 <div
-                  className="flex items-end gap-2 h-52 pt-4 px-1"
-                  style={{
-                    minWidth: `${Math.max(460, cashflow.points.length * 46)}px`,
-                  }}
+                  ref={cashflowTrackRef}
+                  className="flex items-end gap-2 h-52 min-w-[460px] pt-4 px-1"
                 >
                   {cashflow.points.map((pt) => {
                     const incPct = Math.round(
@@ -437,6 +443,9 @@ export function DashboardTab({
                     const debtPct = Math.round(
                       (pt.unpaidDebt / maxBarValue) * 100
                     );
+                    const incHeight = pt.actualIncome > 0 ? Math.max(5, incPct) : 0;
+                    const expHeight = pt.expense > 0 ? Math.max(5, expPct) : 0;
+                    const debtHeight = Math.max(5, debtPct);
                     const isSelected = activePoint?.key === pt.key;
 
                     return (
@@ -453,23 +462,52 @@ export function DashboardTab({
                           }`}
                       >
                         <div className="w-full flex items-end justify-center gap-0.5 h-36 border-b border-slate-200 px-0.5">
-                          <div
-                            className="w-2.5 bg-navy-600 rounded-t transition-all"
-                            style={{
-                              height: `${pt.actualIncome > 0 ? Math.max(5, incPct) : 0}%`,
-                            }}
-                          />
-                          <div
-                            className="w-2.5 bg-gold-500 rounded-t transition-all"
-                            style={{
-                              height: `${pt.expense > 0 ? Math.max(5, expPct) : 0}%`,
-                            }}
-                          />
-                          {pt.unpaidDebt > 0 && (
-                            <div
-                              className="w-2 bg-rose-400 rounded-t transition-all"
-                              style={{ height: `${Math.max(5, debtPct)}%` }}
+                          <svg
+                            className="w-2.5 h-full block"
+                            viewBox="0 0 10 100"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <rect
+                              x="0"
+                              y={100 - incHeight}
+                              width="10"
+                              height={incHeight}
+                              rx="1.5"
+                              className="fill-navy-600 transition-all"
                             />
+                          </svg>
+                          <svg
+                            className="w-2.5 h-full block"
+                            viewBox="0 0 10 100"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <rect
+                              x="0"
+                              y={100 - expHeight}
+                              width="10"
+                              height={expHeight}
+                              rx="1.5"
+                              className="fill-gold-500 transition-all"
+                            />
+                          </svg>
+                          {pt.unpaidDebt > 0 && (
+                            <svg
+                              className="w-2 h-full block"
+                              viewBox="0 0 10 100"
+                              preserveAspectRatio="none"
+                              aria-hidden="true"
+                            >
+                              <rect
+                                x="0"
+                                y={100 - debtHeight}
+                                width="10"
+                                height={debtHeight}
+                                rx="1.5"
+                                className="fill-rose-400 transition-all"
+                              />
+                            </svg>
                           )}
                         </div>
                         <div className="mt-1.5 text-[11px] font-bold text-ink-primary whitespace-nowrap">
@@ -562,20 +600,29 @@ export function DashboardTab({
                     </div>
                   </div>
                   <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all ${item.category === "Tiền sân"
-                          ? "bg-navy-600"
-                          : item.amount > 0
-                            ? "bg-gold-500"
-                            : "bg-slate-200"
-                        }`}
-                      style={{
-                        width: `${Math.max(
-                          item.amount > 0 ? 4 : 0,
-                          item.percentage
-                        )}%`,
-                      }}
-                    />
+                    <svg
+                      className="block h-full w-full"
+                      viewBox="0 0 100 10"
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                    >
+                      <rect
+                        x="0"
+                        y="0"
+                        width={Math.min(
+                          100,
+                          Math.max(item.amount > 0 ? 4 : 0, item.percentage)
+                        )}
+                        height="10"
+                        rx="5"
+                        className={`transition-all ${item.category === "Tiền sân"
+                            ? "fill-navy-600"
+                            : item.amount > 0
+                              ? "fill-gold-500"
+                              : "fill-slate-200"
+                          }`}
+                      />
+                    </svg>
                   </div>
                 </button>
               ))}
