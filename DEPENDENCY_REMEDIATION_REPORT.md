@@ -4,7 +4,7 @@
 - **Project**: Hệ Thống Quản Lý Đội Bóng FC HĐH Gò Nổi tại TP.HCM
 - **Repository**: `nguyenthetiengit01-collab/FCHDHGoNoI`
 - **Framework**: Next.js `15.5.29` (App Router), React `19.1.0`, TypeScript `5.8.3`
-- **Package Manager**: `npm` (`11.6.2`, Node local `v24.12.0`, project `engines.node: "22.x"`)
+- **Package Manager / Validation Runtime**: `npm 10.9.9` on Node.js `v22.23.5` (portable local runtime; project `engines.node: "22.x"`).
 - **Date**: `2026-12-02`
 
 ## 2. Base Branch & Base SHA
@@ -74,12 +74,19 @@
 ## 15. `git diff --check` Result
 - **PASS**: exited with code `0` (no whitespace/conflict marker issues).
 
-## 16. Remaining Issues
-- Local workstation ran Node `v24.12.0` (`npm 11.6.2`); CI on GitHub Actions will verify the exact target runtime Node `22.23.5` on the Pull Request.
-- Non-blocking `eslint@9.39.5` deprecation warning remains unchanged (out of scope for this security override remediation).
+## 16. Remaining Issues & Environment Notes
+- **Validation Runtime**: Local remediation validation was performed using Node.js `v22.23.5` and npm `10.9.9`.
+- **Lockfile Regeneration**: Restored `package-lock.json` from `origin/main`, then regenerated it using `npm install --package-lock-only --ignore-scripts --no-audit` with npm `10.9.9`.
+- **Clean Install**: `npm ci` succeeded; 396 packages added and 403 packages audited.
+- **Full Dependency Tree**: `npm ls --all` exited with code `0`; no `invalid` dependencies or `ELSPROBLEMS`. Two packages were reported as `extraneous` in the Windows installation: `@emnapi/runtime@1.11.3` and `@img/sharp-wasm32@0.35.5`. They were not manually removed.
+- **Prebuild Notice**: `scripts/process-webp.mjs` reports `No hinhanh directory found.` when the optional input directory is absent. The script exits safely and Next.js production build succeeds.
+- **Non-blocking Warnings**: Existing `eslint@9.39.5` deprecation warning remains out of scope. Vite native config-loader and Node experimental API warnings appeared during tests without causing failures.
+- **CI Status**: A fresh GitHub Actions run against the regenerated lockfile is still required. The previous successful CI run does not replace validation of the new lockfile.
+- **Lockfile Metadata Diff vs Previous PR Commit**: Regeneration with npm `10.9.9` changed only npm-generated `peer: true` metadata entries (22 insertions, 15 deletions); no resolved package versions, package tarball URLs, or integrity hashes changed in this follow-up regeneration.
 
 ## 17. Risk Assessment
 - **Low**: Changes are strictly limited to `package.json` scoped `overrides` and `package-lock.json` plus this report. No application source code, business logic, database schema, authentication/CSRF, environment variables, or framework major versions (`next@15.5.29`, `react@19.1.0`, `@vercel/blob@2.9.0`, `@vercel/oidc@3.8.10`) were modified.
 
 ## 18. Acceptance Conclusion
-- **PASS**: All security audits (`npm audit` and `npm audit --omit=dev` = 0 vulnerabilities), clean install (`npm ci`), unit/integration tests (`41/41` files, `336/336` tests), ESLint, TypeScript typecheck, Next.js production build, and `git diff --check` succeeded. Ready for Pull Request review.
+- **Local Validation: PASS** — both npm security audits reported 0 vulnerabilities; `npm ci`, targeted dependency checks, `npm ls --all`, 41/41 test files (336/336 tests), ESLint, TypeScript typecheck, Next.js production build (16/16 static pages), and `git diff --check` succeeded using Node.js `v22.23.5` and npm `10.9.9`.
+- **PR Acceptance: PENDING** — a fresh GitHub Actions CI run on the regenerated lockfile and independent security review are required before approval or merge. PR remains Draft.
