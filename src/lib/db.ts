@@ -2,7 +2,7 @@ import path from "path";
 import fs from "fs";
 import os from "os";
 import type { DatabaseSync as DatabaseSyncType } from "node:sqlite";
-import { createClient, type Client, type InArgs } from "@libsql/client";
+import { createClient, type Client, type InArgs, type ResultSet } from "@libsql/client";
 import { EXPENSE_CATEGORIES, FANPAGE_URL } from "@/types/app";
 import { CLUB_ACTIVITIES_POSTS, type ClubActivityPost } from "@/data/clubActivities";
 import { calculateFinancialSummary } from "./financialCalculations";
@@ -182,7 +182,273 @@ export interface AsyncDb extends AsyncDbTx {
   batch(
     statements: Array<{ sql: string; params?: unknown[] }>
   ): Promise<void>;
+  batchRead?(
+    statements: Array<{ sql: string; params?: unknown[] }>
+  ): Promise<ResultSet[]>;
   transaction<T>(fn: (tx: AsyncDbTx) => Promise<T>): Promise<T>;
+}
+
+const READ_ONLY_FORBIDDEN_KEYWORDS = new Set([
+  "INSERT",
+  "UPDATE",
+  "DELETE",
+  "REPLACE",
+  "CREATE",
+  "ALTER",
+  "DROP",
+  "TRUNCATE",
+  "ATTACH",
+  "DETACH",
+  "VACUUM",
+  "REINDEX",
+  "PRAGMA",
+  "BEGIN",
+  "COMMIT",
+  "ROLLBACK",
+  "SAVEPOINT",
+  "RELEASE",
+  "EXPLAIN",
+  "ANALYZE",
+]);
+
+function isWordStart(ch: string): boolean {
+  const code = ch.charCodeAt(0);
+  return (
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 95
+  );
+}
+
+function isWordPart(ch: string): boolean {
+  const code = ch.charCodeAt(0);
+  return (
+    isWordStart(ch) ||
+    (code >= 48 && code <= 57) ||
+    code === 36
+  );
+}
+
+/**
+ * Single-pass lexical scanner for read-only batch SQL validation.
+ * Note: This is a lexical guard (not a full SQL grammar parser) designed to
+ * fail-closed on empty/multi-statement queries, unclosed literals/comments,
+ * non-SELECT/WITH entry points, and forbidden DML/DDL/transaction keywords.
+ */
+export function assertReadOnlySql(sql: string): void {
+  if (typeof sql !== "string") {
+    throw new Error("Read batch rejected: empty SQL statement.");
+  }
+
+  const len = sql.length;
+  let i = 0;
+  let seenSemicolon = false;
+  let hasContent = false;
+  let firstTokenIsWord = false;
+  let hasAssignedFirstToken = false;
+  const words: string[] = [];
+
+  const ensureBeforeSemicolon = () => {
+    if (seenSemicolon) {
+      throw new Error("Read batch rejected: multiple statements are not allowed.");
+    }
+  };
+
+  while (i < len) {
+    const ch = sql[i];
+
+    // Whitespace
+    if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "\f" || ch === "\v") {
+      i++;
+      continue;
+    }
+
+    // Line comment: -- ...
+    if (ch === "-" && i + 1 < len && sql[i + 1] === "-") {
+      i += 2;
+      while (i < len && sql[i] !== "\n" && sql[i] !== "\r") {
+        i++;
+      }
+      continue;
+    }
+
+    // Block comment: /* ... */
+    if (ch === "/" && i + 1 < len && sql[i + 1] === "*") {
+      i += 2;
+      let closed = false;
+      while (i < len) {
+        if (sql[i] === "*" && i + 1 < len && sql[i + 1] === "/") {
+          i += 2;
+          closed = true;
+          break;
+        }
+        i++;
+      }
+      if (!closed) {
+        throw new Error("Read batch rejected: unclosed block comment.");
+      }
+      continue;
+    }
+
+    // Semicolon outside literals/comments
+    if (ch === ";") {
+      if (!hasContent || seenSemicolon) {
+        throw new Error(
+          !hasContent
+            ? "Read batch rejected: empty SQL statement."
+            : "Read batch rejected: multiple statements are not allowed."
+        );
+      }
+      seenSemicolon = true;
+      i++;
+      continue;
+    }
+
+    // Any non-trivia token after a trailing semicolon is a second statement
+    ensureBeforeSemicolon();
+
+    // Single-quoted string literal: '...' with '' escape
+    if (ch === "'") {
+      if (!hasAssignedFirstToken) {
+        hasAssignedFirstToken = true;
+        firstTokenIsWord = false;
+      }
+      hasContent = true;
+      i++;
+      let closed = false;
+      while (i < len) {
+        if (sql[i] === "'") {
+          if (i + 1 < len && sql[i + 1] === "'") {
+            i += 2;
+            continue;
+          }
+          i++;
+          closed = true;
+          break;
+        }
+        i++;
+      }
+      if (!closed) {
+        throw new Error("Read batch rejected: unclosed string literal.");
+      }
+      continue;
+    }
+
+    // Double-quoted identifier: "..." with "" escape
+    if (ch === '"') {
+      if (!hasAssignedFirstToken) {
+        hasAssignedFirstToken = true;
+        firstTokenIsWord = false;
+      }
+      hasContent = true;
+      i++;
+      let closed = false;
+      while (i < len) {
+        if (sql[i] === '"') {
+          if (i + 1 < len && sql[i + 1] === '"') {
+            i += 2;
+            continue;
+          }
+          i++;
+          closed = true;
+          break;
+        }
+        i++;
+      }
+      if (!closed) {
+        throw new Error("Read batch rejected: unclosed quoted identifier.");
+      }
+      continue;
+    }
+
+    // Backtick-quoted identifier: `...` with `` escape
+    if (ch === "`") {
+      if (!hasAssignedFirstToken) {
+        hasAssignedFirstToken = true;
+        firstTokenIsWord = false;
+      }
+      hasContent = true;
+      i++;
+      let closed = false;
+      while (i < len) {
+        if (sql[i] === "`") {
+          if (i + 1 < len && sql[i + 1] === "`") {
+            i += 2;
+            continue;
+          }
+          i++;
+          closed = true;
+          break;
+        }
+        i++;
+      }
+      if (!closed) {
+        throw new Error("Read batch rejected: unclosed quoted identifier.");
+      }
+      continue;
+    }
+
+    // Bracket-quoted identifier: [...]
+    if (ch === "[") {
+      if (!hasAssignedFirstToken) {
+        hasAssignedFirstToken = true;
+        firstTokenIsWord = false;
+      }
+      hasContent = true;
+      i++;
+      let closed = false;
+      while (i < len) {
+        if (sql[i] === "]") {
+          i++;
+          closed = true;
+          break;
+        }
+        i++;
+      }
+      if (!closed) {
+        throw new Error("Read batch rejected: unclosed quoted identifier.");
+      }
+      continue;
+    }
+
+    // Unquoted keyword / identifier word
+    if (isWordStart(ch)) {
+      const start = i;
+      i++;
+      while (i < len && isWordPart(sql[i])) {
+        i++;
+      }
+      const upper = sql.slice(start, i).toUpperCase();
+      if (READ_ONLY_FORBIDDEN_KEYWORDS.has(upper)) {
+        throw new Error("Read batch rejected: DDL/DML statements are not allowed.");
+      }
+      if (!hasAssignedFirstToken) {
+        hasAssignedFirstToken = true;
+        firstTokenIsWord = true;
+      }
+      hasContent = true;
+      words.push(upper);
+      continue;
+    }
+
+    // Other punctuation / operators / numeric literals
+    if (!hasAssignedFirstToken) {
+      hasAssignedFirstToken = true;
+      firstTokenIsWord = false;
+    }
+    hasContent = true;
+    i++;
+  }
+
+  if (!hasContent || words.length === 0) {
+    throw new Error("Read batch rejected: empty SQL statement.");
+  }
+  if (!firstTokenIsWord || (words[0] !== "SELECT" && words[0] !== "WITH")) {
+    throw new Error("Read batch rejected: only SELECT/WITH queries are allowed.");
+  }
+  if (words[0] === "WITH" && !words.includes("SELECT")) {
+    throw new Error("Read batch rejected: WITH query must contain SELECT.");
+  }
 }
 
 export class TursoDbAdapter implements AsyncDb {
@@ -229,6 +495,22 @@ export class TursoDbAdapter implements AsyncDb {
         args: (s.params || []) as InArgs,
       })),
       "write"
+    );
+  }
+
+  async batchRead(
+    statements: Array<{ sql: string; params?: unknown[] }>
+  ): Promise<ResultSet[]> {
+    if (statements.length === 0) return [];
+    for (const s of statements) {
+      assertReadOnlySql(s.sql);
+    }
+    return this.client.batch(
+      statements.map((s) => ({
+        sql: s.sql,
+        args: (s.params || []) as InArgs,
+      })),
+      "read"
     );
   }
 
@@ -384,6 +666,52 @@ export class LocalSqliteAdapter implements AsyncDb {
           this.db.exec("ROLLBACK;");
         } catch {
           // rollback fail safe, preserve original error
+        }
+        throw err;
+      }
+    });
+  }
+
+  async batchRead(
+    statements: Array<{ sql: string; params?: unknown[] }>
+  ): Promise<ResultSet[]> {
+    if (statements.length === 0) return [];
+    for (const s of statements) {
+      assertReadOnlySql(s.sql);
+    }
+    return this.withLock(async () => {
+      type QueryFn = (...args: unknown[]) => unknown[];
+      this.db.exec("BEGIN TRANSACTION;");
+      try {
+        const results: ResultSet[] = [];
+        for (const s of statements) {
+          const stmt = this.db.prepare(s.sql);
+          const rawRows = (stmt.all as QueryFn)(...(s.params || []));
+          const rows = rawRows.map((row) => ({
+            ...(row as Record<string, unknown>),
+          })) as unknown as ResultSet["rows"];
+          const columns =
+            rows.length > 0
+              ? Object.keys(rows[0] as unknown as Record<string, unknown>)
+              : [];
+          results.push({
+            columns,
+            columnTypes: [],
+            rows,
+            rowsAffected: 0,
+            lastInsertRowid: undefined,
+            toJSON() {
+              return { columns: this.columns, rows: this.rows };
+            },
+          });
+        }
+        this.db.exec("COMMIT;");
+        return results;
+      } catch (err) {
+        try {
+          this.db.exec("ROLLBACK;");
+        } catch {
+          // rollback fail-safe, preserve original error
         }
         throw err;
       }

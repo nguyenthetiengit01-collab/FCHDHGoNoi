@@ -87,17 +87,25 @@ export function toPublicGalleryArray(
  * - Zero full article paragraphs or full gallery arrays
  * - Zero financial ledger rows or internal sponsor notes
  */
+async function executeReadBatch(
+  db: ReturnType<typeof getAsyncDb>,
+  statements: Array<{ sql: string; params?: unknown[] }>
+): Promise<Array<{ rows: Array<Record<string, unknown>> }>> {
+  if (typeof db.batchRead === "function") {
+    return (await db.batchRead(statements)) as unknown as Array<{
+      rows: Array<Record<string, unknown>>;
+    }>;
+  }
+  const rowsList = await Promise.all(
+    statements.map((s) => db.query<Record<string, unknown>>(s.sql, s.params))
+  );
+  return rowsList.map((rows) => ({ rows }));
+}
+
 export async function getPublicHomePageData(): Promise<FullAppData> {
   const db = getAsyncDb();
 
-  const [
-    settingsRow,
-    rawPlayers,
-    rawMatches,
-    rawAttendances,
-    rawPosts,
-    rawSponsors,
-  ] = await Promise.all([
+  const [settingsRow, coreResults, rawPosts, rawSponsors] = await Promise.all([
     db
       .queryOne<TeamSettings>(
         `SELECT id, team_name, short_name, default_match_fee, bank_bin, bank_name,
@@ -106,46 +114,26 @@ export async function getPublicHomePageData(): Promise<FullAppData> {
          FROM team_settings WHERE id = 1`
       )
       .catch(() => null),
-    db.query<{
-      id: number;
-      code_order: number;
-      full_name: string;
-      short_name: string;
-      jersey_number: number | null;
-      position: string;
-      birth_year: number | string | null;
-      role: string;
-      status: string;
-      hometown: string | null;
-      nickname: string | null;
-      playing_style: string | null;
-      bio: string | null;
-      avatar_url: string | null;
-      profile_image_url: string | null;
-    }>(
-      `SELECT id, code_order, full_name, short_name, jersey_number, position,
-              birth_year, role, status, hometown, nickname, playing_style, bio,
-              avatar_url, profile_image_url
-       FROM players
-       ORDER BY code_order ASC, id ASC`
-    ),
-    db.query<MatchRecord>(
-      `SELECT id, match_number, label, match_date, kickoff_time, venue, opponent,
-              fee_per_player, pitch_cost, payer_name, team_score, opponent_score,
-              status, notes
-       FROM matches
-       ORDER BY match_number ASC, match_date ASC`
-    ),
-    db.query<{
-      id: number;
-      match_id: number;
-      player_id: number;
-      rsvp_status: string;
-      attended: number;
-    }>(
-      `SELECT id, match_id, player_id, rsvp_status, attended
-       FROM match_attendances`
-    ),
+    executeReadBatch(db, [
+      {
+        sql: `SELECT id, code_order, full_name, short_name, jersey_number, position,
+                     birth_year, role, status, hometown, nickname, playing_style, bio,
+                     avatar_url, profile_image_url
+              FROM players
+              ORDER BY code_order ASC, id ASC`,
+      },
+      {
+        sql: `SELECT id, match_number, label, match_date, kickoff_time, venue, opponent,
+                     fee_per_player, pitch_cost, payer_name, team_score, opponent_score,
+                     status, notes
+              FROM matches
+              ORDER BY match_number ASC, match_date ASC`,
+      },
+      {
+        sql: `SELECT id, match_id, player_id, rsvp_status, attended
+              FROM match_attendances`,
+      },
+    ]),
     db
       .query<{
         id: string;
@@ -192,6 +180,32 @@ export async function getPublicHomePageData(): Promise<FullAppData> {
       )
       .catch(() => null),
   ]);
+
+  const rawPlayers = (coreResults[0]?.rows || []) as unknown as Array<{
+    id: number;
+    code_order: number;
+    full_name: string;
+    short_name: string;
+    jersey_number: number | null;
+    position: string;
+    birth_year: number | string | null;
+    role: string;
+    status: string;
+    hometown: string | null;
+    nickname: string | null;
+    playing_style: string | null;
+    bio: string | null;
+    avatar_url: string | null;
+    profile_image_url: string | null;
+  }>;
+  const rawMatches = (coreResults[1]?.rows || []) as unknown as MatchRecord[];
+  const rawAttendances = (coreResults[2]?.rows || []) as unknown as Array<{
+    id: number;
+    match_id: number;
+    player_id: number;
+    rsvp_status: string;
+    attended: number;
+  }>;
 
   const settings: TeamSettings = settingsRow || {
     id: 1,
@@ -343,64 +357,80 @@ export const getPublicPlayerProfileByIdOrJersey = cache(
     matches: MatchRecord[];
     attendances: MatchAttendance[];
   }> => {
-    const db = getAsyncDb();
     const numeric = Number(idOrJersey);
-    const row = Number.isInteger(numeric)
-      ? await db.queryOne<{
-          id: number;
-          code_order: number;
-          full_name: string;
-          short_name: string;
-          jersey_number: number | null;
-          position: string;
-          birth_year: number | string | null;
-          role: string;
-          status: string;
-          hometown: string | null;
-          nickname: string | null;
-          playing_style: string | null;
-          bio: string | null;
-          avatar_url: string | null;
-          profile_image_url: string | null;
-          gallery_urls_json: string | null;
-        }>(
-          `SELECT id, code_order, full_name, short_name, jersey_number, position,
-                  birth_year, role, status, hometown, nickname, playing_style, bio,
-                  avatar_url, profile_image_url, gallery_urls_json
-           FROM players
-           WHERE id = ? OR jersey_number = ?
-           ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END
-           LIMIT 1`,
-          [numeric, numeric, numeric]
-        )
-      : null;
+    if (!Number.isInteger(numeric)) {
+      return { player: null, matches: [], attendances: [] };
+    }
+
+    const db = getAsyncDb();
+    const [playerRs, matchesRs, attendancesRs] = await executeReadBatch(db, [
+      {
+        sql: `SELECT id, code_order, full_name, short_name, jersey_number, position,
+                     birth_year, role, status, hometown, nickname, playing_style, bio,
+                     avatar_url, profile_image_url, gallery_urls_json
+              FROM players
+              WHERE id = ? OR jersey_number = ?
+              ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END
+              LIMIT 1`,
+        params: [numeric, numeric, numeric],
+      },
+      {
+        sql: `SELECT id, match_number, label, match_date, kickoff_time, venue, opponent,
+                     fee_per_player, pitch_cost, payer_name, team_score, opponent_score,
+                     status, notes
+              FROM matches
+              WHERE EXISTS (
+                SELECT 1 FROM players WHERE id = ? OR jersey_number = ?
+              )
+              ORDER BY match_number ASC, match_date ASC`,
+        params: [numeric, numeric],
+      },
+      {
+        sql: `SELECT id, match_id, player_id, rsvp_status, attended
+              FROM match_attendances
+              WHERE player_id = (
+                SELECT id
+                FROM players
+                WHERE id = ? OR jersey_number = ?
+                ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END
+                LIMIT 1
+              )`,
+        params: [numeric, numeric, numeric],
+      },
+    ]);
+
+    const row = (playerRs?.rows[0] as unknown as {
+      id: number;
+      code_order: number;
+      full_name: string;
+      short_name: string;
+      jersey_number: number | null;
+      position: string;
+      birth_year: number | string | null;
+      role: string;
+      status: string;
+      hometown: string | null;
+      nickname: string | null;
+      playing_style: string | null;
+      bio: string | null;
+      avatar_url: string | null;
+      profile_image_url: string | null;
+      gallery_urls_json: string | null;
+    } | undefined) ?? null;
 
     if (!row) {
       return { player: null, matches: [], attendances: [] };
     }
 
     const playerId = Number(row.id);
-    const [matches, attendances] = await Promise.all([
-      db.query<MatchRecord>(
-        `SELECT id, match_number, label, match_date, kickoff_time, venue, opponent,
-                fee_per_player, pitch_cost, payer_name, team_score, opponent_score,
-                status, notes
-         FROM matches
-         ORDER BY match_number ASC, match_date ASC`
-      ),
-      db.query<{
-        id: number;
-        match_id: number;
-        player_id: number;
-        rsvp_status: string;
-        attended: number;
-      }>(
-        `SELECT id, match_id, player_id, rsvp_status, attended
-         FROM match_attendances
-         WHERE player_id = ?`,
-        [playerId]
-      ),
-    ]);
+    const matches = (matchesRs?.rows || []) as unknown as MatchRecord[];
+    const attendances = (attendancesRs?.rows || []) as unknown as Array<{
+      id: number;
+      match_id: number;
+      player_id: number;
+      rsvp_status: string;
+      attended: number;
+    }>;
 
     const player: Player = {
       id: playerId,
