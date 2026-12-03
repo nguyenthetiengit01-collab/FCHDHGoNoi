@@ -12,7 +12,7 @@ export type BadgeVariant =
   | "info"
   | "purple";
 
-interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
+export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   variant?: BadgeVariant;
   size?: "sm" | "md";
   surface?: "light" | "dark";

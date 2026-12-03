@@ -41,6 +41,16 @@
   --color-feedback-warning: #d97706;
   --color-feedback-danger: #dc2626;
   --color-feedback-info: #0284c7;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+
+  /* Dark Broadcast Surface, Text & Border Tokens */
+  --color-surface-dark: #081a33;
+  --color-surface-dark-elevated: #0b2447;
+  --color-ink-on-dark: #f8fafc;
+  --color-ink-on-dark-muted: #94a3b8;
+  --color-line-on-dark: rgba(255, 255, 255, 0.12);
+
   /* Focus Indicators (WCAG 2.2 AA >= 3:1) */
   --color-focus-on-light: #092244;
   --color-focus-on-dark: #ffd700;
@@ -71,6 +81,14 @@
   --text-muted: var(--color-ink-muted);
   --border-default: var(--color-line-default);
   --border-subtle: var(--color-line-subtle);
+
+  /* Surface & Text Hierarchy — Dark Broadcast (Single Source of Truth -> @theme) */
+  --surface-broadcast-bg: var(--color-navy-950);
+  --surface-broadcast-card: var(--color-surface-dark);
+  --surface-broadcast-elevated: var(--color-surface-dark-elevated);
+  --text-on-dark: var(--color-ink-on-dark);
+  --text-on-dark-muted: var(--color-ink-on-dark-muted);
+  --border-on-dark: var(--color-line-on-dark);
 
   /* Brand Identity (70-25-5) */
   --brand-navy-deepest: var(--color-navy-975);
@@ -106,6 +124,7 @@
   --radius-xl: 0.75rem;
   --shadow-card: 0 1px 3px 0 rgba(9, 34, 68, 0.06), 0 1px 2px -1px rgba(9, 34, 68, 0.04);
   --shadow-elevated: 0 10px 25px -5px rgba(9, 34, 68, 0.10), 0 4px 10px -4px rgba(9, 34, 68, 0.05);
+  --shadow-dark-card: 0 12px 32px -8px rgba(3, 9, 18, 0.55);
 }
 
 /* Base Typography & Document Defaults */
@@ -246,6 +265,14 @@ button:disabled,
   }
 }
 
+@layer components {
+  .ds-focus-dark:focus-visible {
+    outline: 2px solid var(--focus-on-dark);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--brand-navy-deep);
+  }
+}
+
 @media (forced-colors: active) {
   a:focus-visible,
   button:focus-visible,
@@ -296,6 +323,35 @@ button:disabled,
     border-color: var(--brand-navy-mid);
     box-shadow: 0 0 0 3px rgba(9, 34, 68, 0.14);
   }
+
+  .form-input-dark,
+  .form-select-dark,
+  .form-textarea-dark {
+    background-color: var(--surface-broadcast-card);
+    border-color: var(--border-on-dark);
+    color: var(--text-on-dark);
+  }
+
+  .form-input-dark::placeholder,
+  .form-textarea-dark::placeholder {
+    color: var(--text-on-dark-muted);
+  }
+
+  .form-input-dark:disabled,
+  .form-select-dark:disabled,
+  .form-textarea-dark:disabled {
+    background-color: var(--brand-navy-deep);
+    color: var(--text-on-dark-muted);
+  }
+
+  .form-input-dark:focus-visible,
+  .form-select-dark:focus-visible,
+  .form-textarea-dark:focus-visible {
+    outline: 2px solid var(--focus-on-dark);
+    outline-offset: 1px;
+    border-color: var(--brand-gold);
+    box-shadow: 0 0 0 3px rgba(255, 215, 0, 0.18);
+  }
 }
 
 .ds-card {
@@ -303,6 +359,14 @@ button:disabled,
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-card);
+}
+
+.ds-card-dark {
+  background-color: var(--surface-broadcast-card);
+  border: 1px solid var(--border-on-dark);
+  border-radius: var(--radius-xl);
+  color: var(--text-on-dark);
+  box-shadow: var(--shadow-dark-card);
 }
 
 .ds-table-wrap {
@@ -388,6 +452,25 @@ dialog:modal {
   width: 100%;
   max-height: calc(100dvh - 1.5rem);
   box-shadow: 0 25px 50px -12px rgb(23 55 140 / 0.3);
+}
+
+dialog.ds-dialog-sm:modal {
+  max-width: min(28rem, calc(100vw - 1.25rem));
+}
+
+dialog.ds-dialog-lg:modal {
+  max-width: min(52rem, calc(100vw - 1.25rem));
+}
+
+dialog.ds-dialog-xl:modal {
+  max-width: min(64rem, calc(100vw - 1.25rem));
+}
+
+dialog.ds-dialog-dark:modal {
+  border-color: var(--border-on-dark);
+  background: var(--surface-broadcast-card);
+  color: var(--text-on-dark);
+  box-shadow: 0 25px 60px rgba(3, 9, 18, 0.8);
 }
 
 dialog.cropper-dialog:modal {
