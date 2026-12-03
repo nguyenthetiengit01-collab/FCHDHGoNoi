@@ -25,10 +25,11 @@
 ## 6. Vulnerabilities Remediated
 | Root Package | Severity | Advisory | Affected Range | Resolved Version |
 |---|---|---|---|---|
-| `cross-spawn` | Critical | `GHSA-ghv9-86vm-4v8m` | `7.0.0 - 7.0.6` | `7.1.2` |
-| `ws` | High | `GHSA-37g9-w4hg-h9qr` | `8.0.0 - 8.22.2` | `8.23.1` |
+| `cross-spawn` | Critical | `GHSA-ghv9-86vm-4v8m` | `>=7.0.0, <7.1.0` | `7.1.2` |
+| `ws` | High | `GHSA-37g9-w4hg-h9qr` | `>=8.0.0, <8.23.0` | `8.23.1` |
 | `zod` | High | `GHSA-mrhx-c7xc-m3w5` | `<4.6.6` | `4.6.7` |
-| `minimatch` (via `@typescript-eslint/*`) | Moderate | `GHSA-g3hv-75wg-m249`, `GHSA-c859-jr93-m5j4` | `7.0.0 - 11.0.7` | Patched via `@typescript-eslint/*@8.74.0` |
+| `minimatch` | Moderate | `GHSA-g3hv-75wg-m249` | `>=7.0.0, <11.0.1` (pre-remediation lockfile: `10.2.6`) | `11.0.10` |
+| `minimatch` | Moderate | `GHSA-c859-jr93-m5j4` | `>=7.4.0, <=11.0.7` | `11.0.10` |
 
 ## 7. Dependency Paths (Before → After)
 - **Production — `ws`**:
