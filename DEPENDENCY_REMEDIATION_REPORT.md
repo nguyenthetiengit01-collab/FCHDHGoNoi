@@ -5,7 +5,7 @@
 - **Repository**: `nguyenthetiengit01-collab/FCHDHGoNoI`
 - **Framework**: Next.js `15.5.29` (App Router), React `19.1.0`, TypeScript `5.8.3`
 - **Package Manager / Validation Runtime**: `npm 10.9.9` on Node.js `v22.23.5` (portable local runtime; project `engines.node: "22.x"`).
-- **Date**: `2026-12-02`
+- **Date**: `2026-12-03`
 
 ## 2. Base Branch & Base SHA
 - **Base Branch**: `origin/main`
@@ -81,12 +81,20 @@
 - **Full Dependency Tree**: `npm ls --all` exited with code `0`; no `invalid` dependencies or `ELSPROBLEMS`. Two packages were reported as `extraneous` in the Windows installation: `@emnapi/runtime@1.11.3` and `@img/sharp-wasm32@0.35.5`. They were not manually removed.
 - **Prebuild Notice**: `scripts/process-webp.mjs` reports `No hinhanh directory found.` when the optional input directory is absent. The script exits safely and Next.js production build succeeds.
 - **Non-blocking Warnings**: Existing `eslint@9.39.5` deprecation warning remains out of scope. Vite native config-loader and Node experimental API warnings appeared during tests without causing failures.
-- **CI Status**: A fresh GitHub Actions run against the regenerated lockfile is still required. The previous successful CI run does not replace validation of the new lockfile.
+- **GitHub Actions CI — PASS**: Run #97 completed successfully on `2026-12-03`, against commit `5475901931a677a575f07332df696a99aa9d1b8b`. Runtime: Node.js `v22.23.5`.
+  - Quality Gates: `npm ci` passed; 412 packages audited, 0 vulnerabilities; 41/41 test files and 336/336 tests passed; ESLint, TypeScript typecheck, and Next.js production build passed; 16/16 static pages generated.
+  - Playwright Linux: 10/10 E2E tests passed; Visual, overflow, and axe-core WCAG 2.2 AA checks passed.
+  - Playwright Windows: 10/10 E2E tests passed; Visual, overflow, and axe-core WCAG 2.2 AA checks passed.
+  - Both Playwright QA artifact uploads completed successfully.
+- **CI Workflow**: https://github.com/nguyenthetiengit01-collab/FCHDHGoNoI/actions/runs/47012746077
 - **Lockfile Metadata Diff vs Previous PR Commit**: Regeneration with npm `10.9.9` changed only npm-generated `peer: true` metadata entries (22 insertions, 15 deletions); no resolved package versions, package tarball URLs, or integrity hashes changed in this follow-up regeneration.
 
 ## 17. Risk Assessment
 - **Low**: Changes are strictly limited to `package.json` scoped `overrides` and `package-lock.json` plus this report. No application source code, business logic, database schema, authentication/CSRF, environment variables, or framework major versions (`next@15.5.29`, `react@19.1.0`, `@vercel/blob@2.9.0`, `@vercel/oidc@3.8.10`) were modified.
 
 ## 18. Acceptance Conclusion
+
 - **Local Validation: PASS** — both npm security audits reported 0 vulnerabilities; `npm ci`, targeted dependency checks, `npm ls --all`, 41/41 test files (336/336 tests), ESLint, TypeScript typecheck, Next.js production build (16/16 static pages), and `git diff --check` succeeded using Node.js `v22.23.5` and npm `10.9.9`.
-- **PR Acceptance: PENDING** — a fresh GitHub Actions CI run on the regenerated lockfile and independent security review are required before approval or merge. PR remains Draft.
+- **GitHub Actions CI: PASS** — Run #97 on commit `5475901931a677a575f07332df696a99aa9d1b8b`; all three jobs passed, including Quality Gates and Playwright Visual & Accessibility QA on Linux and Windows.
+- **Independent Security Review: PENDING** — final independent review and reviewer sign-off are required before approval and merge.
+- **PR Status: DRAFT** — no merge or Production deployment has been performed.
