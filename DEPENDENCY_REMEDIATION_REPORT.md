@@ -23,7 +23,7 @@
 - **`npm audit --omit=dev` (Production tree)**: **0 vulnerabilities** (`0 critical`, `0 high`, `0 moderate`, `0 low`)
 
 ## 6. Vulnerabilities Remediated
-| Root Package | Severity | Advisory | Affected Range | Resolved Version |
+| Root Package | Severity | Advisory | Advisory Affected Range | Resolved Version |
 |---|---|---|---|---|
 | `cross-spawn` | Critical | `GHSA-ghv9-86vm-4v8m` | `>=7.0.0, <7.1.0` | `7.1.2` |
 | `ws` | High | `GHSA-37g9-w4hg-h9qr` | `>=8.0.0, <8.23.0` | `8.23.1` |
@@ -82,12 +82,12 @@
 - **Full Dependency Tree**: `npm ls --all` exited with code `0`; no `invalid` dependencies or `ELSPROBLEMS`. Two packages were reported as `extraneous` in the Windows installation: `@emnapi/runtime@1.11.3` and `@img/sharp-wasm32@0.35.5`. They were not manually removed.
 - **Prebuild Notice**: `scripts/process-webp.mjs` reports `No hinhanh directory found.` when the optional input directory is absent. The script exits safely and Next.js production build succeeds.
 - **Non-blocking Warnings**: Existing `eslint@9.39.5` deprecation warning remains out of scope. Vite native config-loader and Node experimental API warnings appeared during tests without causing failures.
-- **GitHub Actions CI — PASS**: Run #97 completed successfully on `2026-12-03`, against commit `5475901931a677a575f07332df696a99aa9d1b8b`. Runtime: Node.js `v22.23.5`.
+- **GitHub Actions CI — PASS**: Run #99 completed successfully on `2026-12-03`, against commit `479cf1ade4433be76338a68af60d2550cf8a8c3b`. Runtime: Node.js `v22.23.5`.
   - Quality Gates: `npm ci` passed; 412 packages audited, 0 vulnerabilities; 41/41 test files and 336/336 tests passed; ESLint, TypeScript typecheck, and Next.js production build passed; 16/16 static pages generated.
-  - Playwright Linux: 10/10 E2E tests passed; Visual, overflow, and axe-core WCAG 2.2 AA checks passed.
-  - Playwright Windows: 10/10 E2E tests passed; Visual, overflow, and axe-core WCAG 2.2 AA checks passed.
+  - Playwright Linux: 10/10 E2E tests passed.
+  - Playwright Windows: 10/10 E2E tests passed.
   - Both Playwright QA artifact uploads completed successfully.
-- **CI Workflow**: https://github.com/nguyenthetiengit01-collab/FCHDHGoNoI/actions/runs/47012746077
+- **CI Workflow**: https://github.com/nguyenthetiengit01-collab/FCHDHGoNoI/actions/runs/47040679378
 - **Lockfile Metadata Diff vs Previous PR Commit**: Regeneration with npm `10.9.9` changed only npm-generated `peer: true` metadata entries (22 insertions, 15 deletions); no resolved package versions, package tarball URLs, or integrity hashes changed in this follow-up regeneration.
 
 ## 17. Risk Assessment
@@ -96,6 +96,6 @@
 ## 18. Acceptance Conclusion
 
 - **Local Validation: PASS** — both npm security audits reported 0 vulnerabilities; `npm ci`, targeted dependency checks, `npm ls --all`, 41/41 test files (336/336 tests), ESLint, TypeScript typecheck, Next.js production build (16/16 static pages), and `git diff --check` succeeded using Node.js `v22.23.5` and npm `10.9.9`.
-- **GitHub Actions CI: PASS** — Run #97 on commit `5475901931a677a575f07332df696a99aa9d1b8b`; all three jobs passed, including Quality Gates and Playwright Visual & Accessibility QA on Linux and Windows.
+- **GitHub Actions CI: PASS** — Run #99 on commit `479cf1ade4433be76338a68af60d2550cf8a8c3b`; all three jobs passed, including Quality Gates and Playwright Visual & Accessibility QA on Linux and Windows.
 - **Independent Security Review: PENDING** — final independent review and reviewer sign-off are required before approval and merge.
 - **PR Status: DRAFT** — no merge or Production deployment has been performed.
