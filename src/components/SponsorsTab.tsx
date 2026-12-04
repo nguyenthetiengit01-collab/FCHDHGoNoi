@@ -25,10 +25,12 @@ import { resolvePublicMediaUpload } from "@/lib/media/clientUpload";
 import { ModalDialog } from "./ModalDialog";
 import {
   Button,
+  Card,
   ConfirmDialog,
   EmptyState,
   FormField,
   Input,
+  SectionHeader,
   Select,
   Textarea,
 } from "./ui";
@@ -194,31 +196,22 @@ export function SponsorsTab({ data, onMutate, isSaving }: SponsorsTabProps) {
   return (
     <div className="space-y-6">
       {/* Header khu vực quản lý tài trợ */}
-      <div className="rounded-xl bg-white p-5 border border-slate-200">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-0.5 text-xs font-bold text-amber-900">
-              <Award className="h-3.5 w-3.5 text-amber-700" />
-              <span>Quản Lý Quyền Lợi & Nhà Tài Trợ Đội Bóng</span>
-            </div>
-            <h2 className="mt-1.5 text-xl font-extrabold text-slate-900">
-              Đối Tác, Nhà Tài Trợ & Đơn Vị Đồng Hành
-            </h2>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Treo banner trang chủ theo thời hạn đã thỏa thuận để trả quyền lợi. Sau khi hết hạn banner, logo vẫn tự động được lưu giữ tại khu vực Đồng Hành.
-            </p>
-          </div>
-
-          <Button
-            variant="primary"
-            onClick={handleOpenAdd}
-            leftIcon={<Plus className="h-4 w-4" />}
-            className="self-start sm:self-auto"
-          >
-            Thêm Đơn Vị Mới
-          </Button>
-        </div>
-      </div>
+      <Card>
+        <SectionHeader
+          eyebrow="Quản Lý Quyền Lợi & Nhà Tài Trợ Đội Bóng"
+          title="Đối Tác, Nhà Tài Trợ & Đơn Vị Đồng Hành"
+          description="Treo banner trang chủ theo thời hạn đã thỏa thuận để trả quyền lợi. Sau khi hết hạn banner, logo vẫn tự động được lưu giữ tại khu vực Đồng Hành."
+          actions={
+            <Button
+              variant="primary"
+              onClick={handleOpenAdd}
+              leftIcon={<Plus className="h-4 w-4" />}
+            >
+              Thêm Đơn Vị Mới
+            </Button>
+          }
+        />
+      </Card>
 
       {/* Danh sách nhà tài trợ */}
       {sponsors.length === 0 ? (
@@ -244,9 +237,10 @@ export function SponsorsTab({ data, onMutate, isSaving }: SponsorsTabProps) {
             const statusMeta = getSponsorStatus(sp);
 
             return (
-              <div
+              <Card
                 key={sp.id}
-                className="rounded-xl bg-white border border-slate-200 shadow-2xs overflow-hidden flex flex-col justify-between"
+                padded={false}
+                className="overflow-hidden flex flex-col justify-between"
               >
                 <div>
                   {/* Banner preview nếu có */}
@@ -401,7 +395,7 @@ export function SponsorsTab({ data, onMutate, isSaving }: SponsorsTabProps) {
                     </Button>
                   </div>
                 </div>
-              </div>
+              </Card>
             );
           })}
         </div>

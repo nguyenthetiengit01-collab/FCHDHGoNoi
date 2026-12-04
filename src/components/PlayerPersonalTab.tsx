@@ -294,42 +294,48 @@ export function PlayerPersonalTab({
         layout="split"
         actions={
           <>
-            <button
-              type="button"
+            <Button
+              variant="gold"
+              size="sm"
+              surface="dark"
               onClick={openEditMyProfile}
-              className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-gold-500 to-gold-450 hover:from-gold-450 hover:to-gold-300 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-950 transition cursor-pointer shadow-lg hover:shadow-xl"
+              leftIcon={<Edit3 className="h-4 w-4" />}
+              className="uppercase tracking-wider"
             >
-              <Edit3 className="h-4 w-4" />
-              <span>Sửa Thông Tin &amp; Ảnh Hồ Sơ</span>
-            </button>
-            <button
-              type="button"
+              Sửa Thông Tin &amp; Ảnh Hồ Sơ
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              surface="dark"
               onClick={() => {
                 setCropperMode("avatar");
                 setCropperSource(me.avatar_url || "/uploads/avatars/member-1.jpg");
                 setCropperOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 px-3.5 py-2.5 text-xs font-bold text-sky-200 hover:text-white transition cursor-pointer"
+              leftIcon={<Crop className="h-4 w-4 text-gold-400" />}
               title="Mở Studio để canh chỉnh hoặc đổi ảnh Avatar chân dung 3:4"
             >
-              <Crop className="h-4 w-4 text-gold-400" />
-              <span>✂️ Canh Avatar 3:4</span>
-            </button>
-            <button
-              type="button"
+              Canh Avatar 3:4
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              surface="dark"
               onClick={() => {
                 setCropperMode("profile");
                 setCropperSource(me.profile_image_url || me.avatar_url || "/images/cover-team.jpg");
                 setCropperOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 px-3.5 py-2.5 text-xs font-bold text-sky-100 hover:text-white transition cursor-pointer"
+              leftIcon={<ImageIcon className="h-4 w-4 text-sky-300" />}
               title="Mở Studio để canh chỉnh hoặc đổi ảnh giới thiệu Profile khung rộng 16:9 / 4:3"
             >
-              <ImageIcon className="h-4 w-4 text-sky-300" />
-              <span>🖼️ Canh Ảnh Profile Rộng</span>
-            </button>
-            <button
-              type="button"
+              Canh Ảnh Profile Rộng
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              surface="dark"
               onClick={() => {
                 setPwdError("");
                 setNewUsername(me.username || "");
@@ -338,11 +344,10 @@ export function PlayerPersonalTab({
                 setConfirmPin("");
                 setPwdModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 px-3.5 py-2.5 text-xs font-bold text-white transition cursor-pointer"
+              leftIcon={<KeyRound className="h-4 w-4 text-gold-400" />}
             >
-              <KeyRound className="h-4 w-4 text-gold-500" />
-              <span>Đổi Mật Khẩu</span>
-            </button>
+              Đổi Mật Khẩu
+            </Button>
           </>
         }
         onOpenLightbox={(imgs, idx) => {
@@ -690,21 +695,16 @@ export function PlayerPersonalTab({
 
           <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label
-                  htmlFor="new-pin"
-                  className="block text-xs font-bold text-slate-700 mb-1"
-                >
-                  Mật khẩu mới (tối thiểu 6 ký tự)
-                </label>
+              <FormField label="Mật khẩu mới (tối thiểu 6 ký tự)" htmlFor="new-pin">
                 <div className="relative">
-                  <input
+                  <Input
                     id="new-pin"
                     type={showNewPin ? "text" : "password"}
                     placeholder="Tối thiểu 6 ký tự"
                     value={newPin}
+                    hasError={Boolean(pwdError)}
                     onChange={(e) => setNewPin(e.target.value)}
-                    className="form-input !pr-12"
+                    className="!pr-12"
                   />
                   <button
                     type="button"
@@ -719,22 +719,17 @@ export function PlayerPersonalTab({
                     )}
                   </button>
                 </div>
-              </div>
-              <div>
-                <label
-                  htmlFor="confirm-pin"
-                  className="block text-xs font-bold text-slate-700 mb-1"
-                >
-                  Xác nhận mật khẩu mới
-                </label>
+              </FormField>
+              <FormField label="Xác nhận mật khẩu mới" htmlFor="confirm-pin">
                 <div className="relative">
-                  <input
+                  <Input
                     id="confirm-pin"
                     type={showConfirmPin ? "text" : "password"}
                     placeholder="Nhập lại mật khẩu mới"
                     value={confirmPin}
+                    hasError={Boolean(pwdError)}
                     onChange={(e) => setConfirmPin(e.target.value)}
-                    className="form-input !pr-12"
+                    className="!pr-12"
                   />
                   <button
                     type="button"
@@ -749,7 +744,7 @@ export function PlayerPersonalTab({
                     )}
                   </button>
                 </div>
-              </div>
+              </FormField>
             </div>
 
             {newPin && (
@@ -788,35 +783,36 @@ export function PlayerPersonalTab({
           </div>
 
           <div className="pt-2 border-t border-slate-200">
-            <label
+            <FormField
+              label="Mật khẩu hiện tại (bắt buộc để xác thực)"
               htmlFor="old-pin"
-              className="block text-xs font-bold text-slate-800 mb-1"
+              required
             >
-              Mật khẩu hiện tại (bắt buộc để xác thực)
-            </label>
-            <div className="relative">
-              <input
-                id="old-pin"
-                type={showOldPin ? "text" : "password"}
-                required
-                placeholder="Nhập mật khẩu hiện tại"
-                value={oldPin}
-                onChange={(e) => setOldPin(e.target.value)}
-                className="form-input !pr-12 font-bold"
-              />
-              <button
-                type="button"
-                onClick={() => setShowOldPin(!showOldPin)}
-                aria-label={showOldPin ? "Ẩn mật khẩu hiện tại" : "Hiện mật khẩu hiện tại"}
-                className="absolute right-0.5 md:right-1 top-1/2 -translate-y-1/2 inline-flex min-h-11 min-w-11 md:min-h-9 md:min-w-9 items-center justify-center rounded-lg text-slate-500 hover:text-slate-700 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-on-light"
-              >
-                {showOldPin ? (
-                  <EyeOff className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Eye className="h-4 w-4" aria-hidden="true" />
-                )}
-              </button>
-            </div>
+              <div className="relative">
+                <Input
+                  id="old-pin"
+                  type={showOldPin ? "text" : "password"}
+                  required
+                  placeholder="Nhập mật khẩu hiện tại"
+                  value={oldPin}
+                  hasError={Boolean(pwdError)}
+                  onChange={(e) => setOldPin(e.target.value)}
+                  className="!pr-12 font-bold"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowOldPin(!showOldPin)}
+                  aria-label={showOldPin ? "Ẩn mật khẩu hiện tại" : "Hiện mật khẩu hiện tại"}
+                  className="absolute right-0.5 md:right-1 top-1/2 -translate-y-1/2 inline-flex min-h-11 min-w-11 md:min-h-9 md:min-w-9 items-center justify-center rounded-lg text-slate-500 hover:text-slate-700 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-on-light"
+                >
+                  {showOldPin ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            </FormField>
           </div>
 
           {pwdError && (
