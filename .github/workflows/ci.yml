@@ -4,9 +4,11 @@ on:
   pull_request:
     branches:
       - main
+      - integration/phase-3-premium-uiux
   push:
     branches:
       - main
+      - integration/phase-3-premium-uiux
 
 permissions:
   contents: read
