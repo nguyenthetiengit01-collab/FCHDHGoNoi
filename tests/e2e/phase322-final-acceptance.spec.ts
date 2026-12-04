@@ -92,7 +92,49 @@ test.describe("Phase 3.2.2 – Final public-page acceptance", () => {
         }
 
         await page.evaluate(() => document.fonts.ready.then(() => true));
+const failedLocalImages = await page.locator("img").evaluateAll(
+  async (elements) => {
+    const images = elements as HTMLImageElement[];
 
+    const localImages = images.filter((img) => {
+      return new URL(img.currentSrc || img.src, location.href).origin ===
+        location.origin;
+    });
+
+    // Buộc ảnh lazy-load được tải trước khi chụp toàn trang.
+    for (const img of localImages) {
+      img.loading = "eager";
+    }
+
+    await Promise.all(
+      localImages.map(async (img) => {
+        if (!img.complete) {
+          await new Promise<void>((resolve) => {
+            const finish = () => resolve();
+
+            img.addEventListener("load", finish, { once: true });
+            img.addEventListener("error", finish, { once: true });
+
+            if (img.complete) finish();
+          });
+        }
+
+        if (img.complete && img.naturalWidth > 0) {
+          await img.decode().catch(() => undefined);
+        }
+      })
+    );
+
+    return localImages
+      .filter((img) => !img.complete || img.naturalWidth === 0)
+      .map((img) => img.currentSrc || img.src);
+  }
+);
+
+expect(
+  failedLocalImages,
+  `${route.path} should not contain broken local images`
+).toEqual([]);
         const layout = await page.evaluate(() => ({
           innerWidth: window.innerWidth,
           documentScrollWidth: document.documentElement.scrollWidth,
