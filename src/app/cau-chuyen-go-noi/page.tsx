@@ -13,6 +13,7 @@ import {
   Waves,
 } from "lucide-react";
 import { buildPageMetadata } from "@/lib/seo";
+import { Badge, PageContainer } from "@/components/ui";
 import {
   GO_NOI_GALLERY,
   GO_NOI_IDENTITY,
@@ -72,23 +73,24 @@ export default function CauChuyenGoNoiPage() {
         </div>
       </header>
 
-      <main id="main-content" className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6 sm:py-12">
+      <main id="main-content">
+        <PageContainer variant="workspace" className="space-y-10 py-8 sm:py-12">
         {/* Hero Section */}
-        <section className="overflow-hidden rounded-xl border border-gold-500/30 bg-gradient-to-br from-navy-900 via-navy-700 to-navy-950 shadow-lg">
+        <section className="overflow-hidden rounded-xl border border-gold-500/30 bg-gradient-to-br from-navy-900 via-navy-850 to-navy-950 shadow-lg">
           <div className="grid grid-cols-1 gap-6 p-6 sm:p-8 lg:grid-cols-12 lg:items-center">
             <div className="space-y-4 lg:col-span-7">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-gold-500/40 bg-gold-500/15 px-2.5 py-1 text-xs font-bold text-gold-300">
-                  <MapPin className="h-3.5 w-3.5" />
-                  {GO_NOI_IDENTITY.currentLocation}
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-300">
-                  <Compass className="h-3.5 w-3.5 text-emerald-400" />
-                  Lịch sử: {GO_NOI_IDENTITY.historicalContext}
-                </span>
+                <Badge variant="gold" surface="dark" size="md">
+                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{GO_NOI_IDENTITY.currentLocation}</span>
+                </Badge>
+                <Badge variant="neutral" surface="dark" size="md">
+                  <Compass className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                  <span>Lịch sử: {GO_NOI_IDENTITY.historicalContext}</span>
+                </Badge>
               </div>
 
-              <h1 className="text-2xl font-extrabold tracking-tight text-white sm:text-4xl">
+              <h1 className="font-display text-3xl font-extrabold uppercase tracking-tight text-white sm:text-5xl">
                 Câu Chuyện Gò Nổi —{" "}
                 <span className="text-gold-300">
                   Từ Bãi Bồi Thu Bồn Đến Mái Nhà Đồng Hương TP.HCM
@@ -322,6 +324,7 @@ export default function CauChuyenGoNoiPage() {
             </div>
           </div>
         </section>
+        </PageContainer>
       </main>
     </div>
   );

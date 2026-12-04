@@ -5,12 +5,20 @@ import Image from "next/image";
 import { ArrowRight, Search } from "lucide-react";
 import type { FullAppData, Player } from "@/types/app";
 import {
+  Badge,
+  EmptyState,
+  FilterBar,
+  Input,
+  PageContainer,
+  SectionHeader,
+} from "@/components/ui";
+import {
   BroadcastAthleteCard,
   getPlayerHamlet,
   getPlayerPositionBadge,
 } from "../BroadcastAthleteCard";
 import type { LightboxImage } from "../ImageLightboxModal";
-import { FALLBACK_ACTION_PHOTOS, Reveal, WRAP, type ExpandedPlayerDetailProps } from "./shared";
+import { FALLBACK_ACTION_PHOTOS, Reveal, type ExpandedPlayerDetailProps } from "./shared";
 
 function ExpandedPlayerDetail({
   player,
@@ -154,39 +162,23 @@ export function RosterShowcase({
   return (
       <section
         id="squad-section"
-        className="relative bg-gradient-to-b from-navy-600 via-navy-500 to-navy-700 py-20 sm:py-28 overflow-hidden border-y border-gold-400/30"
+        className="relative bg-navy-900 py-16 sm:py-24 overflow-hidden border-y border-white/10"
       >
-        <div className={WRAP}>
+        <PageContainer variant="broadcast">
           <Reveal>
-            <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 pb-8 border-b border-white/15">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-black uppercase tracking-[0.25em] text-gold-400 bg-gold-400/15 px-2.5 py-1 rounded border border-gold-400/40">
-                    03 // ĐỘI HÌNH &amp; HỒ SƠ {totalPlayerCount}+ CẦU THỦ
-                  </span>
-                  <span className="text-xs uppercase font-extrabold tracking-widest text-sky-200">
-                    ROSTER 2026
-                  </span>
-                </div>
-                <h2 className="mt-3 font-display font-black uppercase leading-tight text-4xl sm:text-6xl text-white">
-                  Đội hình <span className="text-gold-400">{totalPlayerCount}+ chiến binh</span>
-                </h2>
-                <p className="text-xs sm:text-sm text-sky-100 mt-2 max-w-2xl leading-relaxed font-light">
-                  Bảng danh sách đăng ký thi đấu chính thức mùa giải 2026. Chọn cầu thủ bên danh sách để xem thẻ vận động viên và hồ sơ chuyên sâu.
-                </p>
-              </div>
-
-              {/* Thông số nhanh */}
-              <div className="flex items-center gap-3">
-                <div className="bg-navy-700 px-5 py-3 rounded-lg border border-gold-400/50 shadow-md text-right">
-                  <span className="text-[10px] uppercase tracking-wider font-bold text-sky-200 block">
-                    Đội hình chính thức
-                  </span>
-                  <span className="text-2xl font-display font-black text-gold-300 leading-none">
-                    {totalPlayerCount}+ Cầu thủ
-                  </span>
-                </div>
-              </div>
+            <div className="pb-6 border-b border-white/10">
+              <SectionHeader
+                eyebrow={`03 // ĐỘI HÌNH & HỒ SƠ ${totalPlayerCount}+ CẦU THỦ • ROSTER 2026`}
+                title={`Đội hình ${totalPlayerCount}+ chiến binh`}
+                description="Bảng danh sách đăng ký thi đấu chính thức mùa giải 2026. Chọn cầu thủ để xem thẻ vận động viên truyền hình và hồ sơ chuyên sâu."
+                surface="dark"
+                displayFont
+                actions={
+                  <Badge variant="gold" surface="dark" size="md">
+                    {totalPlayerCount}+ Cầu thủ chính thức
+                  </Badge>
+                }
+              />
             </div>
           </Reveal>
 
@@ -205,24 +197,25 @@ export function RosterShowcase({
 
             {/* CỘT 1/2 BÊN PHẢI: TEAM SHEET ROSTER */}
             <div className="lg:col-span-6 space-y-4">
-              <div className="rounded-xl bg-navy-600 border border-white/20 p-4 sm:p-5 shadow-xl space-y-4">
-                {/* Thanh tìm kiếm & lọc */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <FilterBar surface="dark" className="flex-col items-stretch gap-3">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 w-full">
                   {/* Ô tìm kiếm */}
                   <div className="relative flex-1">
-                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-sky-200" />
-                    <input
+                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300 pointer-events-none" aria-hidden="true" />
+                    <Input
                       type="text"
+                      surface="dark"
                       value={playerSearchQuery}
                       onChange={(e) => setPlayerSearchQuery(e.target.value)}
                       placeholder="Tìm theo tên, số áo, vị trí..."
-                      className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-navy-800 border border-white/25 text-white placeholder-sky-200/60 text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark focus:border-gold-400 transition"
+                      className="pl-10 pr-9 text-xs"
                     />
                     {playerSearchQuery && (
                       <button
                         type="button"
                         onClick={() => setPlayerSearchQuery("")}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-sky-200 hover:text-white"
+                        aria-label="Xóa tìm kiếm"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 min-h-9 min-w-9 flex items-center justify-center text-xs text-slate-300 hover:text-white focus-visible:outline-2 focus-visible:outline-focus-on-dark rounded"
                       >
                         ✕
                       </button>
@@ -230,7 +223,7 @@ export function RosterShowcase({
                   </div>
 
                   {/* Filter tabs */}
-                  <div className="flex items-center gap-1 p-1 rounded-lg bg-navy-800 border border-white/20 text-xs font-bold uppercase tracking-wider shrink-0 overflow-x-auto">
+                  <div className="flex items-center gap-1 p-1 rounded-lg bg-navy-950/80 border border-white/15 text-xs font-bold uppercase tracking-wider shrink-0 overflow-x-auto">
                     {(
                       [
                         ["all", "Tất cả"],
@@ -245,9 +238,9 @@ export function RosterShowcase({
                         key={key}
                         type="button"
                         onClick={() => setSquadFilter(key)}
-                        className={`px-2.5 py-1.5 rounded transition cursor-pointer text-[11px] shrink-0 ${squadFilter === key
+                        className={`min-h-9 px-2.5 py-1 rounded transition cursor-pointer text-[11px] shrink-0 focus-visible:outline-2 focus-visible:outline-focus-on-dark ${squadFilter === key
                           ? "bg-gold-400 text-slate-950 font-black shadow-sm"
-                          : "text-sky-200 hover:text-white"
+                          : "text-slate-300 hover:text-white"
                           }`}
                       >
                         {label}
@@ -256,22 +249,25 @@ export function RosterShowcase({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-xs text-slate-300 px-1 pt-1 border-t border-white/15">
+                <div className="flex items-center justify-between text-xs text-slate-300 px-1 pt-2 border-t border-white/10 w-full">
                   <span>
-                    Hiển thị: <strong className="text-gold-300">{displayedSquad.length}</strong> cầu thủ
+                    Hiển thị: <strong className="text-gold-300 tabular-nums">{displayedSquad.length}</strong> cầu thủ
                   </span>
-                  <span className="text-[11px] text-sky-200/80">
+                  <span className="text-[11px] text-slate-400">
                     Chọn cầu thủ để xem hồ sơ bên trái
                   </span>
                 </div>
-              </div>
+              </FilterBar>
 
               {/* Danh sách cuộn thu nhỏ */}
               <div className="space-y-2 max-h-[640px] overflow-y-auto pr-1 gn-hide-scroll">
                 {displayedSquad.length === 0 ? (
-                  <div className="p-8 text-center rounded-xl bg-navy-600 border border-white/20 text-slate-300 text-sm">
-                    Không tìm thấy cầu thủ nào phù hợp với &ldquo;{playerSearchQuery}&rdquo;
-                  </div>
+                  <EmptyState
+                    surface="dark"
+                    compact
+                    title="Không tìm thấy cầu thủ"
+                    description={`Không có cầu thủ nào phù hợp với "${playerSearchQuery}".`}
+                  />
                 ) : (
                   displayedSquad.map((p) => (
                     <CompactPlayerRow
@@ -285,7 +281,7 @@ export function RosterShowcase({
               </div>
             </div>
           </div>
-        </div>
+        </PageContainer>
       </section>
   );
 }
