@@ -71,9 +71,10 @@ test.describe("Phase 3.2.2 – Final public-page acceptance", () => {
 
         const main = page.locator("main#main-content");
         await expect(main).toBeVisible();
-        await expect(
-          main.getByRole("heading", { level: 1, name: route.heading })
-        ).toBeVisible();
+       // H1 có thể nằm trong Hero phía trước <main>, vì vậy tìm trên toàn trang.
+       await expect(
+          page.getByRole("heading", { level: 1, name: route.heading })
+         ).toBeVisible();
         await expect(
           page.locator('a.skip-link[href="#main-content"]')
         ).toHaveCount(1);
