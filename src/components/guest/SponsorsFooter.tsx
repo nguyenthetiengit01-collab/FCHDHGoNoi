@@ -11,7 +11,8 @@ import {
 } from "lucide-react";
 import { OFFICIAL_LOGO_URL, type FullAppData } from "@/types/app";
 import { SPONSOR_TIERS, groupSponsorsByTier } from "@/lib/sponsors";
-import { Reveal, WRAP } from "./shared";
+import { Button, PageContainer, SectionHeader } from "@/components/ui";
+import { Reveal } from "./shared";
 
 export interface SponsorsFooterProps {
   data: FullAppData;
@@ -25,30 +26,27 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
     <>
       <section
         id="partners-section"
-        className="relative bg-gradient-to-b from-navy-800 via-navy-900 to-navy-900 py-20 border-t border-white/10"
+        className="relative bg-navy-900 py-16 sm:py-20 border-t border-white/10"
       >
-        <div className={WRAP}>
+        <PageContainer variant="broadcast">
           <Reveal>
-            <div className="flex flex-col items-center text-center max-w-3xl mx-auto space-y-3">
-              <span className="font-bold uppercase tracking-[0.35em] text-xs text-gold-500 flex items-center gap-2">
-                <Award className="h-4 w-4 text-gold-500" />
-                <span>Tri Ân & Đồng Hành Phong Trào</span>
-              </span>
-              <h2 className="font-display font-extrabold uppercase text-4xl sm:text-6xl text-white tracking-tight">
-                Đồng Hành Cùng <span className="text-gold-500">FC HĐH Gò Nổi</span>
-              </h2>
-              <p className="text-sm sm:text-base text-sky-100/90 font-light leading-relaxed">
-                Xin chân thành cảm ơn các cơ quan đoàn thể, doanh nghiệp, mạnh thường quân và những người con Gò Nổi xa quê đã chung tay tiếp lửa cho màu cờ sắc áo của đội bóng.
-              </p>
-              <div className="pt-2">
-                <Link
-                  href="/nha-tai-tro"
-                  className="inline-flex items-center gap-2 rounded-lg bg-white/10 hover:bg-gold-500 text-gold-300 hover:text-slate-950 font-bold px-4 py-2 text-xs uppercase tracking-wider border border-gold-500/40 transition"
-                >
-                  <span>Trang Nhà Tài Trợ & Đối Tác</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
+            <div className="pb-8 border-b border-white/10">
+              <SectionHeader
+                eyebrow="Tri Ân & Đồng Hành Phong Trào"
+                title="Đồng Hành Cùng FC HĐH Gò Nổi"
+                description="Xin chân thành cảm ơn các cơ quan đoàn thể, doanh nghiệp, mạnh thường quân và những người con Gò Nổi xa quê đã chung tay tiếp lửa cho màu cờ sắc áo của đội bóng."
+                surface="dark"
+                displayFont
+                actions={
+                  <Link
+                    href="/nha-tai-tro"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-[10px] bg-white/10 hover:bg-gold-500 text-gold-300 hover:text-slate-950 font-bold px-4 py-2 text-xs uppercase tracking-wider border border-gold-500/40 transition ds-focus-dark"
+                  >
+                    <span>Trang Nhà Tài Trợ &amp; Đối Tác</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                }
+              />
             </div>
 
             {/* Phân tầng danh sách đơn vị tài trợ */}
@@ -207,57 +205,76 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
               );
             })()}
           </Reveal>
-        </div>
+        </PageContainer>
       </section>
 
-      {/* ===================== CTA + FOOTER SANG TRỌNG ===================== */}
-      <footer className="relative bg-gradient-to-r from-gold-500 via-gold-300 to-gold-500 text-slate-950 overflow-hidden shadow-2xl">
-        <div className={`${WRAP} pt-20 sm:pt-28 pb-10`}>
+      {/* ===================== CTA + FOOTER SANG TRỌNG (70-25-5 DEEP NAVY) ===================== */}
+      <footer className="relative bg-navy-950 text-slate-100 border-t-2 border-gold-500/50 overflow-hidden">
+        <PageContainer variant="broadcast" className="pt-14 sm:pt-20 pb-10">
           <Reveal>
-            <h2 className="font-display font-bold uppercase leading-[0.8] text-[17vw] sm:text-[13vw] lg:text-[11rem] drop-shadow-sm">
-              Ra sân cùng
-              <br />
-              {totalPlayerCount}+ anh em Gò Nổi
-            </h2>
-            <p className="mt-4 text-base sm:text-xl font-bold uppercase tracking-wider text-slate-900/80 max-w-xl">
-              Cánh cửa đội bóng luôn rộng mở chào đón tất cả anh em Điện Quang, Điện Trung, Điện Phong tại Sài Gòn!
-            </p>
-            <div className="mt-8 flex flex-wrap gap-4">
-              <button
-                type="button"
-                onClick={onOpenLogin}
-                className="inline-flex items-center gap-3 bg-slate-950 hover:bg-navy-700 text-white font-bold px-8 py-5 text-sm uppercase tracking-widest rounded-xl cursor-pointer transition shadow-xl"
-              >
-                <LogIn className="h-5 w-5" />
-                <span>Đăng nhập thành viên</span>
-              </button>
-              <a
-                href={fanpageUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-3 border-2 border-slate-950 hover:bg-slate-950 hover:text-white font-bold px-8 py-[18px] text-sm uppercase tracking-widest rounded-xl transition"
-              >
-                <span>Nhắn tin Fanpage</span>
-                <ArrowUpRight className="h-5 w-5" />
-              </a>
+            <div className="rounded-xl border border-gold-500/35 bg-gradient-to-br from-navy-900 via-navy-850 to-navy-950 p-6 sm:p-10 shadow-2xl">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                <div className="lg:col-span-8 space-y-3">
+                  <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.22em] text-gold-300">
+                    <Award className="h-4 w-4 text-gold-400" aria-hidden="true" />
+                    <span>Kết nối đồng hương Gò Nổi tại TP.HCM</span>
+                  </span>
+                  <h2 className="font-display font-extrabold uppercase leading-[0.92] text-4xl sm:text-5xl lg:text-6xl text-white">
+                    Ra sân cùng{" "}
+                    <span className="text-gold-400">
+                      {totalPlayerCount}+ anh em Gò Nổi
+                    </span>
+                  </h2>
+                  <p className="text-sm sm:text-base text-slate-300 max-w-2xl leading-relaxed">
+                    Cánh cửa đội bóng luôn rộng mở chào đón tất cả anh em con em{" "}
+                    <strong className="text-white">
+                      Điện Quang – Điện Trung – Điện Phong
+                    </strong>{" "}
+                    đang sinh sống, học tập và làm việc tại TP.HCM.
+                  </p>
+                </div>
+
+                <div className="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col gap-3">
+                  <Button
+                    type="button"
+                    variant="gold"
+                    size="lg"
+                    surface="dark"
+                    onClick={onOpenLogin}
+                    leftIcon={<LogIn className="h-4 w-4" />}
+                    className="w-full uppercase tracking-wider"
+                  >
+                    Đăng nhập thành viên
+                  </Button>
+                  <a
+                    href={fanpageUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[10px] border border-white/25 bg-white/5 hover:bg-white/10 hover:border-gold-400/60 px-5 py-2.5 text-sm font-bold uppercase tracking-wider text-white transition ds-focus-dark"
+                  >
+                    <span>Nhắn tin Fanpage</span>
+                    <ArrowUpRight className="h-4 w-4 text-gold-300" aria-hidden="true" />
+                  </a>
+                </div>
+              </div>
             </div>
           </Reveal>
 
           {/* Hàng Logo Đối Tác Chân Trang */}
           {(data.sponsors || []).length > 0 && (
-            <div className="mt-12 pt-6 border-t border-slate-950/20">
-              <span className="text-[10px] uppercase font-black tracking-widest text-slate-900/60 block mb-3 text-center sm:text-left">
+            <div className="mt-10 pt-6 border-t border-white/10">
+              <span className="text-[11px] uppercase font-bold tracking-widest text-slate-400 block mb-3 text-center sm:text-left">
                 Đơn Vị Đồng Hành Cùng FC HĐH Gò Nổi:
               </span>
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3">
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
                 {(data.sponsors || []).map((sp) => (
                   <div
                     key={sp.id}
                     title={sp.name}
-                    className="flex items-center gap-2 rounded-lg bg-slate-950/10 px-2.5 py-1.5"
+                    className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-1.5"
                   >
                     {sp.logo_url && (
-                      <div className="relative h-5 w-5 rounded bg-white p-0.5 shrink-0 shadow-2xs overflow-hidden">
+                      <div className="relative h-5 w-5 rounded bg-white p-0.5 shrink-0 overflow-hidden">
                         <Image
                           src={sp.logo_url}
                           alt=""
@@ -268,7 +285,7 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
                         />
                       </div>
                     )}
-                    <span className="text-xs font-bold text-slate-950">
+                    <span className="text-xs font-semibold text-slate-200">
                       {sp.name}
                     </span>
                   </div>
@@ -277,22 +294,29 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
             </div>
           )}
 
-          <div className="mt-8 pt-6 border-t border-slate-950/20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 text-sm font-bold">
+          <div className="mt-8 pt-6 border-t border-white/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 text-xs sm:text-sm text-slate-300">
             <div className="flex items-center gap-3">
               <Image
                 src={OFFICIAL_LOGO_URL}
                 alt="Logo FC HĐH Gò Nổi"
                 width={40}
                 height={40}
-                className="h-10 w-10 rounded-full object-contain bg-white p-0.5 ring-2 ring-slate-950"
+                className="h-10 w-10 rounded-full object-contain bg-white p-0.5 ring-2 ring-gold-500/70 shrink-0"
               />
-              <span>
-                CLB bóng đá Hội Đồng Hương Xã Gò Nổi (TP. Đà Nẵng) tại TP. Hồ Chí Minh • Gắn kết con em 3 xã Điện Quang, Điện Trung, Điện Phong cũ
-              </span>
+              <div>
+                <p className="font-bold text-white">
+                  FC HĐH Gò Nổi tại TP.HCM • Xã Gò Nổi • TP. Đà Nẵng
+                </p>
+                <p className="text-xs text-slate-400">
+                  Gắn kết con em 3 xã Điện Quang, Điện Trung, Điện Phong cũ
+                </p>
+              </div>
             </div>
-            <span>© {new Date().getFullYear()} FC HĐH Gò Nổi</span>
+            <span className="text-slate-400 font-semibold">
+              © {new Date().getFullYear()} FC HĐH Gò Nổi
+            </span>
           </div>
-        </div>
+        </PageContainer>
       </footer>
     </>
   );

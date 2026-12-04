@@ -11,7 +11,8 @@ import {
   type ClubActivityPost,
 } from "@/data/clubActivities";
 import type { LightboxImage } from "../ImageLightboxModal";
-import { MOSAIC, Reveal, WRAP } from "./shared";
+import { FilterBar, PageContainer, SectionHeader } from "@/components/ui";
+import { MOSAIC, Reveal } from "./shared";
 
 export interface ActivitiesMagazineProps {
   fanpageUrl: string;
@@ -40,45 +41,36 @@ export function ActivitiesMagazine({
     <>
       <section
         id="activities"
-        className="relative bg-gradient-to-b from-navy-800 via-navy-600 to-navy-800 text-white py-20 sm:py-28 border-b border-white/15"
+        className="relative bg-navy-950 text-white py-16 sm:py-24 border-b border-white/10"
       >
-        <div className={WRAP}>
+        <PageContainer variant="broadcast">
           <Reveal>
-            {/* Header Chuyên Mục Chuẩn Báo Chí Thể Thao */}
-            <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 pb-8 border-b border-white/15">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-black uppercase tracking-[0.25em] text-gold-400 bg-gold-400/15 px-2.5 py-1 rounded border border-gold-400/40">
-                    02 // BÀI VIẾT &amp; HOẠT ĐỘNG CLB
-                  </span>
-                  <span className="text-xs uppercase font-extrabold tracking-widest text-sky-200">
-                    KHO TƯ LIỆU THỰC TẾ
-                  </span>
-                </div>
-                <h2 className="mt-3 font-display font-black uppercase leading-tight text-4xl sm:text-6xl text-white">
-                  Hoạt động &amp; <span className="text-gold-400">Ký ức sân cỏ</span>
-                </h2>
-                <p className="mt-3 max-w-2xl text-sm sm:text-base text-sky-100/90 leading-relaxed font-light">
-                  Nơi ghi dấu những trận cầu nảy lửa, giải đấu truyền thống, khoảnh khắc giao lưu anh em đồng hương Điện Quang, Điện Trung, Điện Phong và tình cảm của các nhà tài trợ.
-                </p>
-              </div>
-
-              <Link
-                href="/hoat-dong"
-                className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-950 bg-gradient-to-r from-gold-400 to-gold-300 hover:from-gold-300 hover:to-gold-400 px-5 py-3 rounded-xl transition shadow-lg w-fit shrink-0 hover:scale-[1.02]"
-              >
-                <BookOpen className="h-4 w-4" />
-                <span>Xem kho bài viết hoàn chỉnh</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+            <div className="pb-6 border-b border-white/10">
+              <SectionHeader
+                eyebrow="02 // BÀI VIẾT & HOẠT ĐỘNG CLB • KHO TƯ LIỆU THỰC TẾ"
+                title="Hoạt động & Ký ức sân cỏ"
+                description="Nơi ghi dấu những trận cầu nảy lửa, giải đấu truyền thống, khoảnh khắc giao lưu anh em đồng hương Điện Quang, Điện Trung, Điện Phong và tình cảm của các nhà tài trợ."
+                surface="dark"
+                displayFont
+                actions={
+                  <Link
+                    href="/hoat-dong"
+                    className="inline-flex min-h-11 items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-950 bg-gold-500 hover:bg-gold-400 px-5 py-2.5 rounded-[10px] transition shadow-md shrink-0 ds-focus-dark"
+                  >
+                    <BookOpen className="h-4 w-4" aria-hidden="true" />
+                    <span>Xem kho bài viết hoàn chỉnh</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                }
+              />
             </div>
 
             {/* Bộ lọc Năm & 5 Chuyên mục */}
-            <div className="mt-6 space-y-3">
+            <FilterBar surface="dark" className="mt-6 flex-col items-stretch gap-3">
               {/* Dòng thời gian CLB theo năm */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs font-bold uppercase tracking-wider">
-                <span className="text-sky-300 font-extrabold text-[10px] uppercase mr-1 shrink-0 flex items-center gap-1">
-                  <Calendar className="h-3.5 w-3.5 text-gold-400" />
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs font-bold uppercase tracking-wider w-full">
+                <span className="text-gold-300 font-extrabold text-[10px] uppercase mr-1 shrink-0 flex items-center gap-1">
+                  <Calendar className="h-3.5 w-3.5 text-gold-400" aria-hidden="true" />
                   <span>Niên khóa:</span>
                 </span>
                 {CLUB_TIMELINE_YEARS.map((y) => (
@@ -86,9 +78,9 @@ export function ActivitiesMagazine({
                     key={y.id}
                     type="button"
                     onClick={() => setSelectedTimelineYear(y.id)}
-                    className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition cursor-pointer border text-xs flex items-center gap-1.5 ${selectedTimelineYear === y.id
+                    className={`min-h-9 px-3 py-1.5 rounded-lg whitespace-nowrap transition cursor-pointer border text-xs flex items-center gap-1.5 ds-focus-dark ${selectedTimelineYear === y.id
                       ? "bg-gold-400 text-slate-950 font-black border-gold-400 shadow-sm"
-                      : "bg-navy-700 text-sky-200 border-white/15 hover:border-white/30 hover:text-white"
+                      : "bg-navy-900 text-slate-200 border-white/15 hover:border-white/30 hover:text-white"
                       }`}
                   >
                     <span>{y.label}</span>
@@ -98,19 +90,19 @@ export function ActivitiesMagazine({
               </div>
 
               {/* Bộ lọc 5 chuyên mục hoạt động */}
-              <div className="flex gap-2 overflow-x-auto pb-2 gn-hide-scroll text-xs font-bold uppercase tracking-wider">
+              <div className="flex gap-2 overflow-x-auto pb-1 gn-hide-scroll text-xs font-bold uppercase tracking-wider w-full">
                 {ACTIVITY_CATEGORIES.map((cat) => (
                   <button
                     key={cat.id}
                     type="button"
                     onClick={() => setActiveActivityCategory(cat.id)}
-                    className={`px-3.5 py-2 rounded-lg whitespace-nowrap transition cursor-pointer border ${activeActivityCategory === cat.id
-                      ? "bg-navy-500 text-gold-400 border-gold-400/70 shadow-md font-black"
-                      : "bg-navy-700 text-sky-200 border-white/15 hover:border-white/30 hover:text-white"
+                    className={`min-h-9 px-3.5 py-1.5 rounded-lg whitespace-nowrap transition cursor-pointer border ds-focus-dark ${activeActivityCategory === cat.id
+                      ? "bg-navy-600 text-gold-300 border-gold-400/70 shadow-sm font-black"
+                      : "bg-navy-900 text-slate-200 border-white/15 hover:border-white/30 hover:text-white"
                       }`}
                   >
                     {cat.label}
-                    <span className="ml-1 opacity-70 text-[11px]">
+                    <span className="ml-1 opacity-70 text-[11px] tabular-nums">
                       (
                       {cat.id === "all"
                         ? allActivityPosts.length
@@ -120,7 +112,7 @@ export function ActivitiesMagazine({
                   </button>
                 ))}
               </div>
-            </div>
+            </FilterBar>
           </Reveal>
 
           {/* EDITORIAL MAGAZINE GRID (7 COLS BÀI TIÊU ĐIỂM + 5 COLS DÒNG TIN HOẠT ĐỘNG) */}
@@ -348,24 +340,19 @@ export function ActivitiesMagazine({
               )}
             </div>
           )}
-        </div>
+        </PageContainer>
       </section>
       <section id="gallery" className="bg-navy-900">
-        <div className={`${WRAP} pt-20 sm:pt-28 pb-10`}>
+        <PageContainer variant="broadcast" className="pt-16 sm:pt-24 pb-10">
           <Reveal>
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-black uppercase tracking-[0.25em] text-gold-500 bg-gold-500/15 px-2.5 py-1 rounded border border-gold-500/30">
-                06 // TƯ LIỆU SÂN CỎ
-              </span>
-              <span className="text-xs uppercase font-extrabold tracking-widest text-slate-400">
-                HÌNH ẢNH THỰC TẾ
-              </span>
-            </div>
-            <h2 className="mt-3 font-display font-black uppercase leading-tight text-4xl sm:text-6xl lg:text-7xl text-white">
-              Khoảnh khắc <span className="text-gold-500">của đội</span>
-            </h2>
+            <SectionHeader
+              eyebrow="06 // TƯ LIỆU SÂN CỎ • HÌNH ẢNH THỰC TẾ"
+              title="Khoảnh khắc của đội"
+              surface="dark"
+              displayFont
+            />
           </Reveal>
-        </div>
+        </PageContainer>
 
         {/* Gallery WebP */}
         <div className="grid grid-cols-2 sm:grid-cols-4 auto-rows-[220px] sm:auto-rows-[300px] gap-1">
@@ -409,9 +396,10 @@ export function ActivitiesMagazine({
         </div>
 
         {/* Fanpage Facebook */}
-        <div className="bg-navy-700 border-t border-white/10">
-          <div
-            className={`${WRAP} py-16 sm:py-24 grid grid-cols-1 lg:grid-cols-2 gap-12 items-center`}
+        <div className="bg-navy-900 border-t border-white/10">
+          <PageContainer
+            variant="broadcast"
+            className="py-16 sm:py-20 grid grid-cols-1 lg:grid-cols-2 gap-12 items-center"
           >
             <Reveal>
               <h3 className="font-display font-bold uppercase leading-[0.85] text-6xl sm:text-8xl text-white">
@@ -441,7 +429,7 @@ export function ActivitiesMagazine({
                 allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
               />
             </div>
-          </div>
+          </PageContainer>
         </div>
       </section>
     </>
