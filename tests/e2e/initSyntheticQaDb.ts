@@ -204,7 +204,7 @@ export function initSyntheticQaDatabase(): SyntheticFixtureCounts {
         1,
         "Đơn Vị Đồng Hành QA",
         "title",
-        "/images/hinhanh-webp/01.webp",
+        "/images/logo.jpg",
         "/images/hinhanh-webp/02.webp",
         "https://example.invalid/sponsor-qa",
         "Nhà tài trợ tổng hợp phục vụ kiểm thử banner và footer.",
