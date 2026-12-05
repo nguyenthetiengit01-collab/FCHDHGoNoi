@@ -26,6 +26,7 @@ import {
   Button,
   ConfirmDialog,
   EmptyState,
+  FilterBar,
   FormField,
   Input,
   Select,
@@ -428,22 +429,23 @@ export default function ClubPostsTab({
       </div>
 
       {/* Category Filter Pills */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <FilterBar className="overflow-x-auto flex-nowrap sm:flex-wrap">
         {ACTIVITY_CATEGORIES.map((cat) => (
           <button
             key={cat.id}
             type="button"
+            aria-pressed={filterCategory === cat.id}
             onClick={() => setFilterCategory(cat.id)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+            className={`min-h-11 md:min-h-9 px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-light ${
               filterCategory === cat.id
-                ? "bg-royal-600 text-gold-400 shadow-sm"
+                ? "bg-navy-600 text-gold-300 shadow-sm"
                 : "bg-white text-slate-700 hover:bg-slate-100 border border-slate-200"
             }`}
           >
             {cat.label}
           </button>
         ))}
-      </div>
+      </FilterBar>
 
       {/* Posts Grid */}
       {filteredPosts.length === 0 ? (
@@ -790,46 +792,40 @@ export default function ClubPostsTab({
           </FormField>
 
           {/* Nội dung chi tiết */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              Nội dung chi tiết bài viết (mỗi đoạn cách nhau 1 dòng Enter) *
-            </label>
-            <textarea
+          <FormField
+            label="Nội dung chi tiết bài viết (mỗi đoạn cách nhau 1 dòng Enter)"
+            required
+          >
+            <Textarea
               required
               rows={5}
               value={contentText}
               onChange={(e) => setContentText(e.target.value)}
               placeholder="Nhập nội dung bài viết chi tiết..."
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-royal-600 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-on-light"
+              className="text-sm"
             />
-          </div>
+          </FormField>
 
           {/* Câu trích dẫn & Điểm nhấn */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Câu trích dẫn ấn tượng (tuỳ chọn)
-              </label>
-              <textarea
+            <FormField label="Câu trích dẫn ấn tượng (tuỳ chọn)">
+              <Textarea
                 rows={2}
                 value={quote}
                 onChange={(e) => setQuote(e.target.value)}
                 placeholder="VD: Ra sân với 200% tinh thần đoàn kết Gò Nổi..."
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900"
+                className="text-xs"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Điểm nhấn chính (mỗi dòng 1 ý, tuỳ chọn)
-              </label>
-              <textarea
+            </FormField>
+            <FormField label="Điểm nhấn chính (mỗi dòng 1 ý, tuỳ chọn)">
+              <Textarea
                 rows={2}
                 value={highlightsText}
                 onChange={(e) => setHighlightsText(e.target.value)}
                 placeholder={"Tinh thần đoàn kết\nPhối hợp ăn ý"}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900"
+                className="text-xs"
               />
-            </div>
+            </FormField>
           </div>
 
           {/* Album Ảnh Trong Bài Viết (Auto WebP) */}
