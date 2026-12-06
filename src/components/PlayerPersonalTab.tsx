@@ -389,7 +389,7 @@ export function PlayerPersonalTab({
               type="button"
               disabled={isSaving}
               onClick={() => handleSetRsvp("registered")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-xs font-extrabold transition cursor-pointer ${latestAtt?.rsvp_status === "registered"
+              className={`inline-flex min-h-11 md:min-h-10 items-center gap-1.5 rounded-lg px-4 py-2.5 text-xs font-extrabold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-light ${latestAtt?.rsvp_status === "registered"
                   ? "bg-emerald-700 text-white"
                   : "bg-slate-100 text-slate-800 hover:bg-emerald-100"
                 }`}
@@ -401,7 +401,7 @@ export function PlayerPersonalTab({
               type="button"
               disabled={isSaving}
               onClick={() => handleSetRsvp("absent_notice")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2.5 text-xs font-bold transition cursor-pointer ${latestAtt?.rsvp_status === "absent_notice"
+              className={`inline-flex min-h-11 md:min-h-10 items-center gap-1.5 rounded-lg px-3.5 py-2.5 text-xs font-bold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-light ${latestAtt?.rsvp_status === "absent_notice"
                   ? "bg-rose-600 text-white"
                   : "bg-slate-100 text-slate-700 hover:bg-rose-100"
                 }`}

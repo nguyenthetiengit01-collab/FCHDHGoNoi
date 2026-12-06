@@ -410,7 +410,7 @@ export default function ClubPostsTab({
             href="/hoat-dong"
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 px-4 py-2.5 text-xs font-bold text-white transition"
+            className="inline-flex min-h-11 md:min-h-9 items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 px-4 py-2.5 text-xs font-bold text-white transition"
           >
             <ExternalLink className="h-4 w-4 text-gold-400" />
             <span>Xem Trang Hoạt Động Công Khai</span>
@@ -602,7 +602,7 @@ export default function ClubPostsTab({
                   key={tpl.id}
                   type="button"
                   onClick={tpl.apply}
-                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-royal-600 text-slate-800 hover:text-white border border-slate-300 hover:border-royal-600 text-xs font-bold transition shadow-xs cursor-pointer"
+                  className="min-h-11 md:min-h-9 px-3 py-1.5 rounded-lg bg-white hover:bg-royal-600 text-slate-800 hover:text-white border border-slate-300 hover:border-royal-600 text-xs font-bold transition shadow-xs cursor-pointer"
                 >
                   {tpl.label}
                 </button>
@@ -635,7 +635,7 @@ export default function ClubPostsTab({
               ) : null}
 
               <div className="space-y-2 flex-1">
-                <label className="inline-flex items-center gap-2 rounded-xl bg-royal-600 hover:bg-navy-500 px-4 py-2.5 text-xs font-bold text-gold-400 cursor-pointer transition shadow-sm">
+                <label className="inline-flex min-h-11 md:min-h-9 items-center gap-2 rounded-xl bg-royal-600 hover:bg-navy-500 px-4 py-2.5 text-xs font-bold text-gold-400 cursor-pointer transition shadow-sm">
                   <Upload className="h-4 w-4" />
                   <span>
                     {isConvertingFeatured
@@ -714,7 +714,7 @@ export default function ClubPostsTab({
                 <button
                   type="button"
                   onClick={() => setTaggedPlayerNames([])}
-                  className="text-[11px] text-rose-600 hover:underline cursor-pointer"
+                  className="inline-flex items-center min-h-11 md:min-h-9 text-[11px] text-rose-600 hover:underline cursor-pointer"
                 >
                   Xoá chọn tất cả
                 </button>
@@ -734,7 +734,7 @@ export default function ClubPostsTab({
                         setTaggedPlayerNames((prev) => [...prev, p.short_name]);
                       }
                     }}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer border ${
+                    className={`min-h-11 md:min-h-9 px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer border ${
                       isTagged
                         ? "bg-royal-600 text-white border-royal-600 shadow-xs"
                         : "bg-white text-slate-700 border-slate-300 hover:bg-slate-100"
@@ -835,7 +835,7 @@ export default function ClubPostsTab({
                 Album Ảnh Đính Kèm Bài Viết ({galleryImages.length} ảnh - Tự
                 động WebP)
               </span>
-              <label className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 px-3 py-1.5 text-xs font-bold text-gold-400 cursor-pointer transition">
+              <label className="inline-flex min-h-11 md:min-h-9 items-center gap-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 px-3 py-1.5 text-xs font-bold text-gold-400 cursor-pointer transition">
                 <Upload className="h-3.5 w-3.5" />
                 <span>
                   {isConvertingGallery

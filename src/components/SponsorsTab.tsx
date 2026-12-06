@@ -500,7 +500,7 @@ export function SponsorsTab({ data, onMutate, isSaving }: SponsorsTabProps) {
                         Trống
                       </div>
                     )}
-                    <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                    <label className="inline-flex min-h-11 md:min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">
                       <Upload className="h-3.5 w-3.5" />
                       <span>{uploadingLogo ? "Đang xử lý..." : "Chọn Ảnh Logo"}</span>
                       <input
@@ -535,7 +535,7 @@ export function SponsorsTab({ data, onMutate, isSaving }: SponsorsTabProps) {
                         Chưa có banner
                       </div>
                     )}
-                    <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                    <label className="inline-flex min-h-11 md:min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer">
                       <Upload className="h-3.5 w-3.5" />
                       <span>{uploadingBanner ? "Đang xử lý..." : "Chọn Ảnh Banner"}</span>
                       <input
@@ -587,7 +587,7 @@ export function SponsorsTab({ data, onMutate, isSaving }: SponsorsTabProps) {
                         key={pos.id}
                         type="button"
                         onClick={() => handleTogglePosition(pos.id)}
-                        className={`p-2 rounded-lg border text-left text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
+                        className={`min-h-11 md:min-h-9 p-2 rounded-lg border text-left text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
                           checked
                             ? "bg-emerald-50 border-emerald-400 text-emerald-950"
                             : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"

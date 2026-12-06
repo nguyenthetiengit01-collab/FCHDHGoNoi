@@ -26,6 +26,7 @@ import {
   ChevronRight,
   Loader2,
   BarChart3,
+  MessageSquare,
 } from "lucide-react";
 import type { FullAppData, AuthSession, Player } from "@/types/app";
 import { FANPAGE_URL, OFFICIAL_LOGO_URL } from "@/types/app";
@@ -75,6 +76,10 @@ const SponsorsTab = dynamic(
   () => import("./SponsorsTab").then((m) => m.SponsorsTab),
   { ssr: false }
 );
+const FeedbackCenterTab = dynamic(
+  () => import("./FeedbackCenterTab").then((m) => m.FeedbackCenterTab),
+  { ssr: false }
+);
 const LoginModal = dynamic(
   () => import("./LoginModal").then((m) => m.LoginModal),
   { ssr: false }
@@ -91,7 +96,8 @@ type ActiveTab =
   | "players"
   | "finance"
   | "posts"
-  | "sponsors";
+  | "sponsors"
+  | "feedback";
 
 interface TeamManagerAppProps {
   initialData: FullAppData;
@@ -435,6 +441,12 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
           shortLabel: "Bài viết",
           icon: Newspaper,
         },
+        {
+          id: "feedback" as ActiveTab,
+          label: "Góp Ý & Báo Lỗi",
+          shortLabel: "Góp ý",
+          icon: MessageSquare,
+        },
       ];
     }
 
@@ -499,6 +511,12 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
         label: "Cá Nhân",
         shortLabel: "Cá nhân",
         icon: UserCircle2,
+      },
+      {
+        id: "feedback" as ActiveTab,
+        label: "Hộp Thư Góp Ý",
+        shortLabel: "Góp ý",
+        icon: MessageSquare,
       },
     ];
   };
@@ -918,6 +936,10 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
             onMutate={handleMutate}
             isSaving={isSaving}
           />
+        )}
+
+        {session.role !== "guest" && activeTab === "feedback" && (
+          <FeedbackCenterTab session={session} currentPath="/" />
         )}
           </>
         )}

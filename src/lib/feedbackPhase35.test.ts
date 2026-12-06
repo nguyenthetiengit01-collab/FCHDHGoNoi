@@ -1,0 +1,639 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { NextRequest } from "next/server";
+import { afterEach, describe, expect, it } from "vitest";
+import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
+import {
+  FEEDBACK_CATEGORIES,
+  FEEDBACK_STATUSES,
+  sanitizePagePath,
+  validateCreateFeedbackInput,
+  validateManagerUpdateInput,
+} from "@/lib/feedback";
+import { GET as getFeedbackRoute, PATCH as patchFeedbackRoute, POST as postFeedbackRoute } from "@/app/api/feedback/route";
+
+const tempDirs: string[] = [];
+
+function createTempFeedbackDb(): { sqlitePath: string } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gonoi-p35-fb-"));
+  tempDirs.push(dir);
+  const sqlitePath = path.join(dir, "test.sqlite");
+  const raw = new DatabaseSync(sqlitePath);
+
+  raw.exec(`
+    CREATE TABLE players (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code_order INTEGER,
+      full_name TEXT,
+      short_name TEXT,
+      jersey_number INTEGER,
+      position TEXT,
+      phone TEXT,
+      birth_year TEXT,
+      avatar_url TEXT,
+      profile_image_url TEXT,
+      bio TEXT,
+      role TEXT,
+      access_role TEXT,
+      pin_code TEXT,
+      status TEXT,
+      notes TEXT,
+      hometown TEXT,
+      nickname TEXT,
+      playing_style TEXT,
+      gallery_urls_json TEXT
+    );
+    CREATE TABLE audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor_id INTEGER,
+      actor_name TEXT,
+      actor_role TEXT,
+      action TEXT,
+      summary TEXT,
+      created_at TEXT
+    );
+  `);
+
+  raw
+    .prepare(
+      `INSERT INTO players (
+        code_order, full_name, short_name, jersey_number, position,
+        phone, birth_year, avatar_url, role, access_role, pin_code, status, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(1, "Nguyễn Văn Một", "Một", 7, "MF", "0901111111", "1992", "", "Thành viên", "player", "1234", "Đang sinh hoạt", "Ghi chú nội bộ 1");
+
+  raw
+    .prepare(
+      `INSERT INTO players (
+        code_order, full_name, short_name, jersey_number, position,
+        phone, birth_year, avatar_url, role, access_role, pin_code, status, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(2, "Trần Văn Hai", "Hai", 9, "FW", "0902222222", "1994", "", "Thành viên", "player", "5678", "Đang sinh hoạt", "Ghi chú nội bộ 2");
+
+  raw
+    .prepare(
+      `INSERT INTO players (
+        code_order, full_name, short_name, jersey_number, position,
+        phone, birth_year, avatar_url, role, access_role, pin_code, status, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .run(3, "Lê Quản Lý", "Quản Lý", 1, "GK", "0903333333", "1988", "", "Đội trưởng", "manager", "9999", "Đang sinh hoạt", "Ghi chú BQL");
+
+  raw.close();
+  return { sqlitePath };
+}
+
+function makeCookie(player: {
+  id: number;
+  code_order: number;
+  full_name: string;
+  short_name: string;
+  jersey_number: number;
+  position: string;
+  role: string;
+  access_role: "player" | "manager";
+  pin_code: string;
+}): string {
+  const token = createSessionToken({
+    ...player,
+    phone: "",
+    birth_year: "1990",
+    avatar_url: "",
+    status: "Đang sinh hoạt",
+    notes: "",
+  });
+  return `${SESSION_COOKIE_NAME}=${token}`;
+}
+
+afterEach(() => {
+  delete process.env.USE_LOCAL_SQLITE;
+  delete process.env.SQLITE_DB_PATH;
+  for (const dir of tempDirs.splice(0)) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // Ignore Windows SQLite handle cleanup timing
+    }
+  }
+});
+
+describe("Phase 3.5 — Feedback Validation & Sanitization", () => {
+  it("sanitizePagePath strips origin/query/hash, rejects dangerous schemes, and caps at 120 chars", () => {
+    expect(sanitizePagePath("https://fchdhgonoi.vn/lich-thi-dau?match=12#rsvp")).toBe("/lich-thi-dau");
+    expect(sanitizePagePath("//evil.com/steal?x=1")).toBe("/steal");
+    expect(sanitizePagePath("/quy-doi?tab=income#top")).toBe("/quy-doi");
+    expect(sanitizePagePath("profile")).toBe("/profile");
+    expect(sanitizePagePath("javascript:alert(1)")).toBe("/");
+    expect(sanitizePagePath("  JaVaScRiPt:alert(1)")).toBe("/");
+    expect(sanitizePagePath("data:text/html,<script>alert(1)</script>")).toBe("/");
+    expect(sanitizePagePath("vbscript:msgbox(1)")).toBe("/");
+    expect(sanitizePagePath(null)).toBe("/");
+    expect(sanitizePagePath("")).toBe("/");
+
+    const longPath = "/" + "a".repeat(200);
+    const sanitizedLong = sanitizePagePath(longPath);
+    expect(sanitizedLong.length).toBe(120);
+    expect(sanitizedLong.startsWith("/")).toBe(true);
+  });
+
+  it("validateCreateFeedbackInput accepts all 6 categories and rejects invalid fields", () => {
+    for (const category of FEEDBACK_CATEGORIES) {
+      const res = validateCreateFeedbackInput({
+        category,
+        subject: "Tiêu đề hợp lệ",
+        message: "Nội dung góp ý đủ dài trên 10 ký tự.",
+        pagePath: "https://example.com/cau-thu?id=1#bio",
+      });
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.data.category).toBe(category);
+        expect(res.data.pagePath).toBe("/cau-thu");
+      }
+    }
+
+    expect(
+      validateCreateFeedbackInput({
+        category: "invalid_cat",
+        subject: "Tiêu đề hợp lệ",
+        message: "Nội dung góp ý đủ dài trên 10 ký tự.",
+      }).ok
+    ).toBe(false);
+
+    expect(
+      validateCreateFeedbackInput({
+        category: "bug",
+        subject: "Ab",
+        message: "Nội dung góp ý đủ dài trên 10 ký tự.",
+      }).ok
+    ).toBe(false);
+
+    expect(
+      validateCreateFeedbackInput({
+        category: "bug",
+        subject: "Tiêu đề hợp lệ",
+        message: "Ngắn quá",
+      }).ok
+    ).toBe(false);
+
+    expect(
+      validateCreateFeedbackInput({
+        category: "bug",
+        subject: "x".repeat(121),
+        message: "Nội dung góp ý đủ dài trên 10 ký tự.",
+      }).ok
+    ).toBe(false);
+
+    expect(
+      validateCreateFeedbackInput({
+        category: "bug",
+        subject: "Tiêu đề hợp lệ",
+        message: "x".repeat(2001),
+      }).ok
+    ).toBe(false);
+  });
+
+  it("validateManagerUpdateInput accepts all 5 statuses and rejects invalid status or missing id", () => {
+    for (const status of FEEDBACK_STATUSES) {
+      const res = validateManagerUpdateInput({
+        id: "fb-123",
+        status,
+        managerReply: "Đã ghi nhận ý kiến của bạn.",
+      });
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.data.status).toBe(status);
+      }
+    }
+
+    expect(
+      validateManagerUpdateInput({
+        id: "",
+        status: "replied",
+        managerReply: "Ok",
+      }).ok
+    ).toBe(false);
+
+    expect(
+      validateManagerUpdateInput({
+        status: "replied",
+        managerReply: "Ok",
+      }).ok
+    ).toBe(false);
+
+    expect(
+      validateManagerUpdateInput({
+        id: "fb-123",
+        status: "archived",
+        managerReply: "Ok",
+      }).ok
+    ).toBe(false);
+  });
+});
+
+describe("Phase 3.5 — /api/feedback Integration Tests", () => {
+  it("enforces auth, RBAC, IDOR protection, CSRF, DTO privacy, audit logging, and rate limiting", async () => {
+    const { sqlitePath } = createTempFeedbackDb();
+    process.env.USE_LOCAL_SQLITE = "true";
+    process.env.SQLITE_DB_PATH = sqlitePath;
+
+    const p1Cookie = makeCookie({
+      id: 1,
+      code_order: 1,
+      full_name: "Nguyễn Văn Một",
+      short_name: "Một",
+      jersey_number: 7,
+      position: "MF",
+      role: "Thành viên",
+      access_role: "player",
+      pin_code: "1234",
+    });
+
+    const p2Cookie = makeCookie({
+      id: 2,
+      code_order: 2,
+      full_name: "Trần Văn Hai",
+      short_name: "Hai",
+      jersey_number: 9,
+      position: "FW",
+      role: "Thành viên",
+      access_role: "player",
+      pin_code: "5678",
+    });
+
+    const mgrCookie = makeCookie({
+      id: 3,
+      code_order: 3,
+      full_name: "Lê Quản Lý",
+      short_name: "Quản Lý",
+      jersey_number: 1,
+      position: "GK",
+      role: "Đội trưởng",
+      access_role: "manager",
+      pin_code: "9999",
+    });
+
+    // 1. Guest GET/POST/PATCH -> 401 with Cache-Control: no-store
+    const guestGet = await getFeedbackRoute(new NextRequest("http://localhost/api/feedback"));
+    expect(guestGet.status).toBe(401);
+    expect(guestGet.headers.get("cache-control")).toContain("no-store");
+
+    const guestPost = await postFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          category: "bug",
+          subject: "Lỗi điểm danh",
+          message: "Không bấm được nút điểm danh trên điện thoại.",
+        }),
+      })
+    );
+    expect(guestPost.status).toBe(401);
+    expect(guestPost.headers.get("cache-control")).toContain("no-store");
+
+    const guestPatch = await patchFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          id: "any-id",
+          status: "replied",
+          managerReply: "Đã xử lý",
+        }),
+      })
+    );
+    expect(guestPatch.status).toBe(401);
+    expect(guestPatch.headers.get("cache-control")).toContain("no-store");
+
+    // 2. Invalid Origin header on POST & PATCH -> 403 CSRF rejection
+    const csrfPost = await postFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: p1Cookie,
+          origin: "https://evil.example.com",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          category: "bug",
+          subject: "Lỗi CSRF",
+          message: "Thử gửi từ origin lạ xem có bị chặn không.",
+        }),
+      })
+    );
+    expect(csrfPost.status).toBe(403);
+
+    const csrfPatch = await patchFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: mgrCookie,
+          origin: "https://evil.example.com",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          id: "any-id",
+          status: "resolved",
+          managerReply: "Done",
+        }),
+      })
+    );
+    expect(csrfPatch.status).toBe(403);
+
+    // 3. Invalid POST/PATCH payload -> 400
+    const badPost = await postFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: p1Cookie,
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          category: "bug",
+          subject: "ab",
+          message: "short",
+        }),
+      })
+    );
+    expect(badPost.status).toBe(400);
+
+    const badPatch = await patchFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: mgrCookie,
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          id: "fb-1",
+          status: "not_a_status",
+          managerReply: "Test",
+        }),
+      })
+    );
+    expect(badPatch.status).toBe(400);
+
+    // 4. Player1 POST creates feedback (201), ignores spoofed playerId, sanitizes pagePath
+    const p1CreateRes = await postFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: p1Cookie,
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          playerId: 999,
+          category: "ui",
+          subject: "Nút điểm danh hơi nhỏ",
+          message: "Trên màn hình điện thoại nút xác nhận tham gia hơi sát lề.",
+          pagePath: "https://fchdhgonoi.vn/lich-thi-dau?match=5#section-rsvp",
+        }),
+      })
+    );
+    expect(p1CreateRes.status).toBe(201);
+    const p1CreateJson = await p1CreateRes.json();
+    expect(p1CreateJson.item.playerId).toBe(1);
+    expect(p1CreateJson.item.pagePath).toBe("/lich-thi-dau");
+    expect(p1CreateJson.item.status).toBe("new");
+    const p1FeedbackId: string = p1CreateJson.item.id;
+
+    // 5. Player1 GET returns only Player1's feedback
+    const p1GetRes = await getFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        headers: { cookie: p1Cookie },
+      })
+    );
+    expect(p1GetRes.status).toBe(200);
+    const p1GetJson = await p1GetRes.json();
+    expect(p1GetJson.items).toHaveLength(1);
+    expect(p1GetJson.items[0].id).toBe(p1FeedbackId);
+
+    // 6. Player2 GET returns empty array; ?playerId=1 or ?id=<p1Id> -> 403
+    const p2GetRes = await getFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        headers: { cookie: p2Cookie },
+      })
+    );
+    expect(p2GetRes.status).toBe(200);
+    const p2GetJson = await p2GetRes.json();
+    expect(p2GetJson.items).toHaveLength(0);
+
+    const p2IdorPlayer = await getFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback?playerId=1", {
+        headers: { cookie: p2Cookie },
+      })
+    );
+    expect(p2IdorPlayer.status).toBe(403);
+
+    const p2IdorId = await getFeedbackRoute(
+      new NextRequest(`http://localhost/api/feedback?id=${encodeURIComponent(p1FeedbackId)}`, {
+        headers: { cookie: p2Cookie },
+      })
+    );
+    expect(p2IdorId.status).toBe(403);
+
+    // 7. Player1 PATCH (attempting Manager reply/status change with valid Origin) -> 403
+    const p1PatchRes = await patchFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: p1Cookie,
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          id: p1FeedbackId,
+          status: "resolved",
+          managerReply: "Tự duyệt luôn",
+        }),
+      })
+    );
+    expect(p1PatchRes.status).toBe(403);
+
+    // Create a second feedback item from Player2 so Manager tests filtering & summary
+    const p2CreateRes = await postFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: p2Cookie,
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          category: "finance_workflow",
+          subject: "Hiển thị QR thu quỹ",
+          message: "Nên thêm nút sao chép số tài khoản ngay cạnh mã QR.",
+          pagePath: "/quy-doi",
+        }),
+      })
+    );
+    expect(p2CreateRes.status).toBe(201);
+    const p2FeedbackId: string = (await p2CreateRes.json()).item.id;
+
+    // 8. Manager PATCH updates status (replied/resolved) & managerReply, sets repliedAt, records audit_logs
+    const mgrPatchReplied = await patchFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: mgrCookie,
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          id: p1FeedbackId,
+          status: "replied",
+          managerReply: "BQL đã ghi nhận và sẽ tăng kích thước nút.",
+        }),
+      })
+    );
+    expect(mgrPatchReplied.status).toBe(200);
+    const mgrPatchRepliedJson = await mgrPatchReplied.json();
+    expect(mgrPatchRepliedJson.item.status).toBe("replied");
+    expect(mgrPatchRepliedJson.item.managerReply).toBe("BQL đã ghi nhận và sẽ tăng kích thước nút.");
+    expect(mgrPatchRepliedJson.item.repliedAt).toBeTruthy();
+
+    const mgrPatchResolved = await patchFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: mgrCookie,
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          id: p2FeedbackId,
+          status: "resolved",
+          managerReply: "Đã bổ sung nút sao chép STK.",
+        }),
+      })
+    );
+    expect(mgrPatchResolved.status).toBe(200);
+
+    // Verify audit_logs entry
+    const verifyRaw = new DatabaseSync(sqlitePath);
+    try {
+      const auditRows = verifyRaw
+        .prepare("SELECT actor_id, actor_role, action, summary FROM audit_logs WHERE action = ?")
+        .all("feedback_manager_update") as Array<{
+        actor_id: number;
+        actor_role: string;
+        action: string;
+        summary: string;
+      }>;
+      expect(auditRows.length).toBe(2);
+      expect(auditRows[0].actor_id).toBe(3);
+      expect(auditRows[0].actor_role).toBe("manager");
+    } finally {
+      verifyRaw.close();
+    }
+
+    // 9. Manager GET returns all feedback + summary, supports category & status filtering, DTO never leaks PII
+    const mgrGetAll = await getFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        headers: { cookie: mgrCookie },
+      })
+    );
+    expect(mgrGetAll.status).toBe(200);
+    const mgrAllJson = await mgrGetAll.json();
+    expect(mgrAllJson.items).toHaveLength(2);
+    expect(mgrAllJson.summary).toEqual({
+      total: 2,
+      unresolved: 1,
+      completed: 1,
+    });
+
+    for (const dto of mgrAllJson.items as Array<Record<string, unknown>>) {
+      expect(dto).not.toHaveProperty("phone");
+      expect(dto).not.toHaveProperty("pin_code");
+      expect(dto).not.toHaveProperty("notes");
+      expect(dto).not.toHaveProperty("username");
+      expect(dto).not.toHaveProperty("ip");
+      expect(dto).not.toHaveProperty("userAgent");
+      expect(dto).not.toHaveProperty("user_agent");
+    }
+
+    const mgrFilterCat = await getFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback?category=ui", {
+        headers: { cookie: mgrCookie },
+      })
+    );
+    expect(mgrFilterCat.status).toBe(200);
+    const mgrFilterCatJson = await mgrFilterCat.json();
+    expect(mgrFilterCatJson.items).toHaveLength(1);
+    expect(mgrFilterCatJson.items[0].id).toBe(p1FeedbackId);
+
+    const mgrFilterStatus = await getFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback?status=resolved", {
+        headers: { cookie: mgrCookie },
+      })
+    );
+    expect(mgrFilterStatus.status).toBe(200);
+    const mgrFilterStatusJson = await mgrFilterStatus.json();
+    expect(mgrFilterStatusJson.items).toHaveLength(1);
+    expect(mgrFilterStatusJson.items[0].id).toBe(p2FeedbackId);
+
+    // 10. Rate limit exceeded on POST returns 429 (LOCAL_RATE_LIMIT_MAX = 20)
+    // Player2 already made 1 POST above; 19 more succeed, 21st returns 429.
+    for (let i = 0; i < 19; i++) {
+      const res = await postFeedbackRoute(
+        new NextRequest("http://localhost/api/feedback", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            cookie: p2Cookie,
+            origin: "http://localhost",
+            host: "localhost",
+          },
+          body: JSON.stringify({
+            category: "feature",
+            subject: `Đề xuất ${i}`,
+            message: "Nội dung đề xuất hợp lệ để kiểm tra giới hạn tần suất.",
+          }),
+        })
+      );
+      expect(res.status).toBe(201);
+    }
+
+    const rateLimitedRes = await postFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: p2Cookie,
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          category: "feature",
+          subject: "Đề xuất vượt ngưỡng",
+          message: "Yêu cầu thứ 21 trong 1 phút phải trả về mã 429.",
+        }),
+      })
+    );
+    expect(rateLimitedRes.status).toBe(429);
+  });
+});

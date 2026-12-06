@@ -654,6 +654,27 @@ function initSchema(db: DatabaseSyncType) {
       summary TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS player_feedback (
+      id TEXT PRIMARY KEY,
+      player_id INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+      category TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      message TEXT NOT NULL,
+      page_path TEXT NOT NULL DEFAULT '/',
+      status TEXT NOT NULL DEFAULT 'new',
+      manager_reply TEXT NOT NULL DEFAULT '',
+      replied_by_player_id INTEGER,
+      replied_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_player_feedback_player_created
+      ON player_feedback(player_id, created_at DESC);
+
+    CREATE INDEX IF NOT EXISTS idx_player_feedback_status_created
+      ON player_feedback(status, created_at DESC);
   `);
 }
 
@@ -1858,6 +1879,44 @@ export async function ensureAuditLogsReady(): Promise<void> {
     });
   }
   return auditTableInitPromise;
+}
+
+let feedbackTableInitPromise: Promise<void> | null = null;
+
+export async function ensureFeedbackTableReady(): Promise<void> {
+  if (!feedbackTableInitPromise) {
+    feedbackTableInitPromise = (async () => {
+      const db = getAsyncDb();
+      await db.run(`
+        CREATE TABLE IF NOT EXISTS player_feedback (
+          id TEXT PRIMARY KEY,
+          player_id INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+          category TEXT NOT NULL,
+          subject TEXT NOT NULL,
+          message TEXT NOT NULL,
+          page_path TEXT NOT NULL DEFAULT '/',
+          status TEXT NOT NULL DEFAULT 'new',
+          manager_reply TEXT NOT NULL DEFAULT '',
+          replied_by_player_id INTEGER,
+          replied_at TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      `);
+      await db.run(`
+        CREATE INDEX IF NOT EXISTS idx_player_feedback_player_created
+          ON player_feedback(player_id, created_at DESC)
+      `);
+      await db.run(`
+        CREATE INDEX IF NOT EXISTS idx_player_feedback_status_created
+          ON player_feedback(status, created_at DESC)
+      `);
+    })().catch((err) => {
+      feedbackTableInitPromise = null;
+      throw err;
+    });
+  }
+  return feedbackTableInitPromise;
 }
 
 export async function recordAuditLog(params: {
