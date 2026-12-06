@@ -247,6 +247,40 @@ describe("Phase 3.4 – Responsive Data Tables & Mobile UX", () => {
     expect(html).toContain("Tuần 1");
     expect(html).toContain("Nợ");
     expect(html).toContain("Bạn");
+    expect(html).toContain("Đã nộp");
+    expect(html).toContain('aria-hidden="true"');
+  });
+
+  it("ExpenseLedgerSection and OtherIncomeSection include scope='col' on all table column headers", () => {
+    const expSrc = fs.readFileSync(
+      path.join(ROOT, "src/components/finance/ExpenseLedgerSection.tsx"),
+      "utf8"
+    );
+    const incSrc = fs.readFileSync(
+      path.join(ROOT, "src/components/finance/OtherIncomeSection.tsx"),
+      "utf8"
+    );
+    expect((expSrc.match(/<th\b[^>]*scope="col"/g) || []).length).toBe(7);
+    expect((incSrc.match(/<th\b[^>]*scope="col"/g) || []).length).toBe(7);
+  });
+
+  it("AnalyticsCenterTab uses ds-table-wrap, keyboard region, scope='col', mobile card lists, and sponsor empty state", () => {
+    const src = fs.readFileSync(
+      path.join(ROOT, "src/components/AnalyticsCenterTab.tsx"),
+      "utf8"
+    );
+    expect(src).toContain('aria-label="Bảng dòng tiền thu chi theo tháng"');
+    expect(src).toContain('aria-label="Chi tiết từng trận trong kỳ (di động)"');
+    expect(src).toContain('aria-label="Chi tiết từng trận trong kỳ"');
+    expect(src).toContain(
+      'aria-label="Hiệu quả hiển thị và đóng góp theo nhà tài trợ (di động)"'
+    );
+    expect(src).toContain(
+      'aria-label="Hiệu quả hiển thị và đóng góp theo nhà tài trợ"'
+    );
+    expect(src).toContain("Chưa có dữ liệu nhà tài trợ trong kỳ");
+    expect((src.match(/ds-table-wrap/g) || []).length).toBe(3);
+    expect((src.match(/<th\b[^>]*scope="col"/g) || []).length).toBe(16);
   });
 
   it("globals.css defines sticky column rules, mobile sticky width bounds, and touch scrolling", () => {

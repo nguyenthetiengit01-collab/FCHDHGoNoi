@@ -525,23 +525,28 @@ export function AnalyticsCenterTab({ onNavigateTab }: AnalyticsCenterTabProps) {
                 {d.trends.cashflowByMonth.length === 0 ? (
                   <p className="text-xs text-slate-500">Chưa có giao dịch thu/chi trong kỳ.</p>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs">
+                  <div
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Bảng dòng tiền thu chi theo tháng"
+                    className="ds-table-wrap focus-visible:outline-2 focus-visible:outline-focus-on-light"
+                  >
+                    <table className="w-full text-xs border-collapse">
                       <thead>
-                        <tr className="border-b border-slate-200 text-left text-slate-500">
-                          <th className="py-1.5 pr-2">Tháng</th>
-                          <th className="py-1.5 pr-2 text-right">Thu</th>
-                          <th className="py-1.5 pr-2 text-right">Chi</th>
-                          <th className="py-1.5 text-right">Chênh lệch</th>
+                        <tr className="border-b border-slate-200 bg-slate-50 text-left text-slate-600">
+                          <th scope="col" className="px-3 py-2 font-bold">Tháng</th>
+                          <th scope="col" className="px-3 py-2 font-bold text-right">Thu</th>
+                          <th scope="col" className="px-3 py-2 font-bold text-right">Chi</th>
+                          <th scope="col" className="px-3 py-2 font-bold text-right">Chênh lệch</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 tabular-nums">
                         {d.trends.cashflowByMonth.map((c) => (
-                          <tr key={c.periodKey}>
-                            <td className="py-1.5 pr-2 font-semibold text-navy-900">{c.label}</td>
-                            <td className="py-1.5 pr-2 text-right text-emerald-700">{formatVND(c.income)}</td>
-                            <td className="py-1.5 pr-2 text-right text-rose-700">{formatVND(c.expense)}</td>
-                            <td className="py-1.5 text-right font-bold">{formatVND(c.net)}</td>
+                          <tr key={c.periodKey} className="hover:bg-slate-50/70">
+                            <td className="px-3 py-2 font-semibold text-navy-900 whitespace-nowrap">{c.label}</td>
+                            <td className="px-3 py-2 text-right text-emerald-700 whitespace-nowrap">{formatVND(c.income)}</td>
+                            <td className="px-3 py-2 text-right text-rose-700 whitespace-nowrap">{formatVND(c.expense)}</td>
+                            <td className="px-3 py-2 text-right font-bold whitespace-nowrap">{formatVND(c.net)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -573,49 +578,96 @@ export function AnalyticsCenterTab({ onNavigateTab }: AnalyticsCenterTabProps) {
               {d.matches.length === 0 ? (
                 <p className="text-xs text-slate-500">Không có trận đấu trong khoảng thời gian này.</p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-left text-slate-500">
-                        <th className="py-2 pr-3">Ngày</th>
-                        <th className="py-2 pr-3">Trận / Đối thủ</th>
-                        <th className="py-2 pr-3">Tỷ số</th>
-                        <th className="py-2 pr-3 text-right">RSVP / Ra sân</th>
-                        <th className="py-2 pr-3 text-right">Chi phí</th>
-                        <th className="py-2 text-right">Cảnh báo dữ liệu</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 tabular-nums">
-                      {d.matches.map((m) => (
-                        <tr key={m.id}>
-                          <td className="py-2 pr-3 whitespace-nowrap">{m.matchDate}</td>
-                          <td className="py-2 pr-3">
-                            <span className="font-semibold text-navy-900">{m.label}</span>
-                            <span className="text-slate-500 block">{m.opponent}</span>
-                          </td>
-                          <td className="py-2 pr-3">
-                            {m.teamScore !== null && m.opponentScore !== null ? (
-                              <Badge variant={m.result === "W" ? "success" : m.result === "L" ? "danger" : "neutral"}>
-                                {m.teamScore} - {m.opponentScore} ({m.result})
-                              </Badge>
-                            ) : (
-                              <span className="text-slate-400">—</span>
-                            )}
-                          </td>
-                          <td className="py-2 pr-3 text-right">
-                            {m.rsvpCount} / <span className="font-bold">{m.attendeesCount}</span>
-                          </td>
-                          <td className="py-2 pr-3 text-right">{formatVND(m.expense)}</td>
-                          <td className="py-2 text-right">
-                            {m.hasMissingScore && <Badge variant="warning">Thiếu tỷ số</Badge>}
-                            {!m.hasMissingScore && m.hasMissingCost && <Badge variant="warning">Thiếu chi phí</Badge>}
-                            {!m.hasMissingScore && !m.hasMissingCost && <span className="text-emerald-700">Đủ</span>}
-                          </td>
+                <>
+                  {/* Mobile Card List (< 768px) */}
+                  <div className="md:hidden space-y-2.5" aria-label="Chi tiết từng trận trong kỳ (di động)">
+                    {d.matches.map((m) => (
+                      <div
+                        key={m.id}
+                        className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-2 text-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-bold text-navy-900 truncate">{m.label}</p>
+                            <p className="text-slate-600 truncate">{m.opponent}</p>
+                          </div>
+                          {m.teamScore !== null && m.opponentScore !== null ? (
+                            <Badge variant={m.result === "W" ? "success" : m.result === "L" ? "danger" : "neutral"}>
+                              {m.teamScore} - {m.opponentScore} ({m.result})
+                            </Badge>
+                          ) : (
+                            <span className="text-slate-400 font-semibold">—</span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80 tabular-nums">
+                          <span className="text-slate-600">{m.matchDate}</span>
+                          <span className="text-slate-700">
+                            RSVP/Sân: <strong>{m.rsvpCount}/{m.attendeesCount}</strong>
+                          </span>
+                          <span className="font-bold text-navy-900">{formatVND(m.expense)}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="text-slate-500">Dữ liệu:</span>
+                          {m.hasMissingScore && <Badge variant="warning">Thiếu tỷ số</Badge>}
+                          {!m.hasMissingScore && m.hasMissingCost && <Badge variant="warning">Thiếu chi phí</Badge>}
+                          {!m.hasMissingScore && !m.hasMissingCost && (
+                            <span className="font-semibold text-emerald-700">Đủ</span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Desktop & Tablet Table (>= 768px) */}
+                  <div
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Chi tiết từng trận trong kỳ"
+                    className="hidden md:block ds-table-wrap focus-visible:outline-2 focus-visible:outline-focus-on-light"
+                  >
+                    <table className="w-full text-xs border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 bg-slate-50 text-left text-slate-600">
+                          <th scope="col" className="px-3 py-2.5 font-bold">Ngày</th>
+                          <th scope="col" className="px-3 py-2.5 font-bold">Trận / Đối thủ</th>
+                          <th scope="col" className="px-3 py-2.5 font-bold">Tỷ số</th>
+                          <th scope="col" className="px-3 py-2.5 font-bold text-right">RSVP / Ra sân</th>
+                          <th scope="col" className="px-3 py-2.5 font-bold text-right">Chi phí</th>
+                          <th scope="col" className="px-3 py-2.5 font-bold text-right">Cảnh báo dữ liệu</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 tabular-nums">
+                        {d.matches.map((m) => (
+                          <tr key={m.id} className="hover:bg-slate-50/70">
+                            <td className="px-3 py-2.5 whitespace-nowrap">{m.matchDate}</td>
+                            <td className="px-3 py-2.5">
+                              <span className="font-semibold text-navy-900">{m.label}</span>
+                              <span className="text-slate-500 block">{m.opponent}</span>
+                            </td>
+                            <td className="px-3 py-2.5 whitespace-nowrap">
+                              {m.teamScore !== null && m.opponentScore !== null ? (
+                                <Badge variant={m.result === "W" ? "success" : m.result === "L" ? "danger" : "neutral"}>
+                                  {m.teamScore} - {m.opponentScore} ({m.result})
+                                </Badge>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                              {m.rsvpCount} / <span className="font-bold">{m.attendeesCount}</span>
+                            </td>
+                            <td className="px-3 py-2.5 text-right whitespace-nowrap">{formatVND(m.expense)}</td>
+                            <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                              {m.hasMissingScore && <Badge variant="warning">Thiếu tỷ số</Badge>}
+                              {!m.hasMissingScore && m.hasMissingCost && <Badge variant="warning">Thiếu chi phí</Badge>}
+                              {!m.hasMissingScore && !m.hasMissingCost && <span className="text-emerald-700">Đủ</span>}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </Card>
           </div>
@@ -708,32 +760,82 @@ export function AnalyticsCenterTab({ onNavigateTab }: AnalyticsCenterTabProps) {
               <h3 className="text-sm font-bold uppercase tracking-wide text-navy-900 mb-3">
                 Hiệu quả hiển thị &amp; đóng góp theo Nhà tài trợ
               </h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-left text-slate-500">
-                      <th className="py-2 pr-3">Nhà tài trợ</th>
-                      <th className="py-2 pr-3">Hạng</th>
-                      <th className="py-2 pr-3 text-right">Impressions</th>
-                      <th className="py-2 pr-3 text-right">Clicks</th>
-                      <th className="py-2 pr-3 text-right">CTR</th>
-                      <th className="py-2 text-right">Thu gắn tài trợ</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
+              {d.sponsors.length === 0 ? (
+                <EmptyState
+                  compact
+                  title="Chưa có dữ liệu nhà tài trợ trong kỳ"
+                  description="Chưa ghi nhận lượt hiển thị, lượt nhấp hoặc khoản thu gắn nhà tài trợ trong khoảng thời gian đã chọn."
+                />
+              ) : (
+                <>
+                  {/* Mobile Card List (< 768px) */}
+                  <div className="md:hidden space-y-2.5" aria-label="Hiệu quả hiển thị và đóng góp theo nhà tài trợ (di động)">
                     {d.sponsors.map((s) => (
-                      <tr key={s.sponsorId}>
-                        <td className="py-2 pr-3 font-semibold text-navy-900">{s.name}</td>
-                        <td className="py-2 pr-3 uppercase">{s.tier}</td>
-                        <td className="py-2 pr-3 text-right">{s.impressions}</td>
-                        <td className="py-2 pr-3 text-right">{s.clicks}</td>
-                        <td className="py-2 pr-3 text-right">{fmtPct(s.ctr)}</td>
-                        <td className="py-2 text-right font-semibold">{formatVND(s.attributedIncome)}</td>
-                      </tr>
+                      <div
+                        key={s.sponsorId}
+                        className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-2 text-xs tabular-nums"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-bold text-navy-900 truncate">{s.name}</p>
+                            <p className="text-[11px] uppercase font-semibold text-slate-500">{s.tier}</p>
+                          </div>
+                          <span className="font-extrabold text-emerald-700 whitespace-nowrap">
+                            {formatVND(s.attributedIncome)}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/80 text-center">
+                          <div>
+                            <span className="block text-[10px] text-slate-500 uppercase">Impressions</span>
+                            <span className="font-bold text-slate-800">{s.impressions}</span>
+                          </div>
+                          <div>
+                            <span className="block text-[10px] text-slate-500 uppercase">Clicks</span>
+                            <span className="font-bold text-slate-800">{s.clicks}</span>
+                          </div>
+                          <div>
+                            <span className="block text-[10px] text-slate-500 uppercase">CTR</span>
+                            <span className="font-bold text-slate-800">{fmtPct(s.ctr)}</span>
+                          </div>
+                        </div>
+                      </div>
                     ))}
-                  </tbody>
-                </table>
-              </div>
+                  </div>
+
+                  {/* Desktop & Tablet Table (>= 768px) */}
+                  <div
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Hiệu quả hiển thị và đóng góp theo nhà tài trợ"
+                    className="hidden md:block ds-table-wrap focus-visible:outline-2 focus-visible:outline-focus-on-light"
+                  >
+                    <table className="w-full text-xs border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 bg-slate-50 text-left text-slate-600">
+                          <th scope="col" className="px-3 py-2.5 font-bold">Nhà tài trợ</th>
+                          <th scope="col" className="px-3 py-2.5 font-bold">Hạng</th>
+                          <th scope="col" className="px-3 py-2.5 font-bold text-right">Impressions</th>
+                          <th scope="col" className="px-3 py-2.5 font-bold text-right">Clicks</th>
+                          <th scope="col" className="px-3 py-2.5 font-bold text-right">CTR</th>
+                          <th scope="col" className="px-3 py-2.5 font-bold text-right">Thu gắn tài trợ</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 tabular-nums">
+                        {d.sponsors.map((s) => (
+                          <tr key={s.sponsorId} className="hover:bg-slate-50/70">
+                            <td className="px-3 py-2.5 font-semibold text-navy-900">{s.name}</td>
+                            <td className="px-3 py-2.5 uppercase whitespace-nowrap">{s.tier}</td>
+                            <td className="px-3 py-2.5 text-right whitespace-nowrap">{s.impressions}</td>
+                            <td className="px-3 py-2.5 text-right whitespace-nowrap">{s.clicks}</td>
+                            <td className="px-3 py-2.5 text-right whitespace-nowrap">{fmtPct(s.ctr)}</td>
+                            <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap">{formatVND(s.attributedIncome)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
             </Card>
           </div>
         );

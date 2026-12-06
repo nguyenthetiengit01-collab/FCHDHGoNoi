@@ -381,17 +381,17 @@ export function ExpenseLedgerSection({
             <table className="w-full text-left text-xs sm:text-sm border-collapse">
               <thead>
                 <tr className="bg-navy-600 text-white">
-                  <th className="px-3.5 py-3 font-bold">STT</th>
-                  <th className="px-3.5 py-3 font-bold">Ngày</th>
-                  <th className="px-3.5 py-3 font-bold">Hạng Mục Luỹ Kế</th>
-                  <th className="px-3.5 py-3 font-bold">Nội Dung Chi Tiết</th>
-                  <th className="px-3.5 py-3 font-bold text-right">
+                  <th scope="col" className="px-3.5 py-3 font-bold">STT</th>
+                  <th scope="col" className="px-3.5 py-3 font-bold">Ngày</th>
+                  <th scope="col" className="px-3.5 py-3 font-bold">Hạng Mục Luỹ Kế</th>
+                  <th scope="col" className="px-3.5 py-3 font-bold">Nội Dung Chi Tiết</th>
+                  <th scope="col" className="px-3.5 py-3 font-bold text-right">
                     Số Tiền (VND)
                   </th>
-                  <th className="px-3.5 py-3 font-bold">
+                  <th scope="col" className="px-3.5 py-3 font-bold">
                     Người Chi / Xác Nhận
                   </th>
-                  <th className="px-3.5 py-3 font-bold text-right">Thao tác</th>
+                  <th scope="col" className="px-3.5 py-3 font-bold text-right">Thao tác</th>
                 </tr>
                 <tr className="bg-rose-50 text-rose-950 font-bold border-b border-rose-200">
                   <td colSpan={4} className="px-3.5 py-2.5 text-right">
