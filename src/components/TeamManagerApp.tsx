@@ -774,7 +774,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
       <main id="main-content" key={`${session.role}-${activeTab}`} className={
           session.role === "guest"
             ? "tab-enter w-full flex-1"
-            : "tab-enter mx-auto w-full max-w-7xl flex-1 px-3 sm:px-6 py-4 sm:py-5"
+            : "tab-enter mx-auto w-full min-w-0 max-w-7xl flex-1 px-3 sm:px-6 py-4 sm:py-5"
         }>
         {isHydratingSession ? (
           <div

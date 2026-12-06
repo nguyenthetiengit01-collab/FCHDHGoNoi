@@ -376,22 +376,22 @@ export function ExpenseLedgerSection({
             tabIndex={0}
             role="region"
             aria-label="Sổ chi tiêu quỹ đội bóng"
-            className="hidden md:block ds-table-wrap focus-visible:outline-2 focus-visible:outline-focus-on-light"
+            className="hidden md:block ds-table-wrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-on-light"
           >
             <table className="w-full text-left text-xs sm:text-sm border-collapse">
               <thead>
                 <tr className="bg-navy-600 text-white">
-                  <th className="px-3.5 py-3 font-bold">STT</th>
-                  <th className="px-3.5 py-3 font-bold">Ngày</th>
-                  <th className="px-3.5 py-3 font-bold">Hạng Mục Luỹ Kế</th>
-                  <th className="px-3.5 py-3 font-bold">Nội Dung Chi Tiết</th>
-                  <th className="px-3.5 py-3 font-bold text-right">
+                  <th scope="col" className="px-3.5 py-3 font-bold">STT</th>
+                  <th scope="col" className="px-3.5 py-3 font-bold">Ngày</th>
+                  <th scope="col" className="px-3.5 py-3 font-bold">Hạng Mục Luỹ Kế</th>
+                  <th scope="col" className="px-3.5 py-3 font-bold">Nội Dung Chi Tiết</th>
+                  <th scope="col" className="px-3.5 py-3 font-bold text-right">
                     Số Tiền (VND)
                   </th>
-                  <th className="px-3.5 py-3 font-bold">
+                  <th scope="col" className="px-3.5 py-3 font-bold">
                     Người Chi / Xác Nhận
                   </th>
-                  <th className="px-3.5 py-3 font-bold text-right">Thao tác</th>
+                  <th scope="col" className="px-3.5 py-3 font-bold text-right">Thao tác</th>
                 </tr>
                 <tr className="bg-rose-50 text-rose-950 font-bold border-b border-rose-200">
                   <td colSpan={4} className="px-3.5 py-2.5 text-right">
@@ -445,7 +445,7 @@ export function ExpenseLedgerSection({
                           type="button"
                           onClick={() => openEditExpense(exp)}
                           aria-label={`Sửa khoản chi ${exp.description}`}
-                          className="inline-flex items-center justify-center min-h-11 min-w-11 md:min-h-9 md:min-w-9 p-1.5 rounded-lg text-slate-600 hover:bg-slate-200 cursor-pointer"
+                          className="inline-flex items-center justify-center min-h-11 min-w-11 md:min-h-9 md:min-w-9 p-1.5 rounded-lg text-slate-600 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-focus-on-light cursor-pointer"
                         >
                           <Edit3 className="h-4 w-4" />
                         </button>
@@ -459,7 +459,7 @@ export function ExpenseLedgerSection({
                             })
                           }
                           aria-label={`Xoá khoản chi ${exp.description}`}
-                          className="inline-flex items-center justify-center min-h-11 min-w-11 md:min-h-9 md:min-w-9 p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          className="inline-flex items-center justify-center min-h-11 min-w-11 md:min-h-9 md:min-w-9 p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-focus-on-light cursor-pointer"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>

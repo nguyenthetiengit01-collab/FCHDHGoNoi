@@ -371,6 +371,8 @@ button:disabled,
 
 .ds-table-wrap {
   width: 100%;
+  max-width: 100%;
+  contain: layout paint;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
