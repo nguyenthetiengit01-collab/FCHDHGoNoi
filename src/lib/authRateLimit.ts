@@ -2,6 +2,13 @@ import crypto from "node:crypto";
 import { Redis } from "@upstash/redis";
 import { Ratelimit } from "@upstash/ratelimit";
 import { getAuthSecret, isDeployedAuthEnv, normalizeLoginString } from "./auth";
+import {
+  AUTH_ACCOUNT_RATE_LIMIT_BASE_PREFIX,
+  AUTH_IP_RATE_LIMIT_BASE_PREFIX,
+  AUTH_PAIR_RATE_LIMIT_BASE_PREFIX,
+  buildRateLimitPrefix,
+  getRateLimitNamespaceCacheKey,
+} from "./rateLimitNamespace";
 
 export const AUTH_ACCOUNT_MAX_ATTEMPTS = 5;
 export const AUTH_PAIR_MAX_ATTEMPTS = 5;
@@ -69,11 +76,16 @@ export function __getCachedRedisDriverKeyForTest(): string {
   return cachedRedisDriverKey;
 }
 
-export function getUpstashConfigCacheKey(url: string, token: string): string {
-  return crypto
-    .createHash("sha256")
-    .update(`${url}\n${token}`)
-    .digest("hex");
+export function getUpstashConfigCacheKey(
+  url: string,
+  token: string,
+  namespaceKey = ""
+): string {
+  const material =
+    namespaceKey && namespaceKey !== "production" && namespaceKey !== "local"
+      ? `${url}\n${token}\n${namespaceKey}`
+      : `${url}\n${token}`;
+  return crypto.createHash("sha256").update(material).digest("hex");
 }
 
 export function hasValidAuthUpstashConfig(
@@ -100,7 +112,8 @@ function getUpstashAuthDriver(
 
   const url = env.UPSTASH_REDIS_REST_URL!.trim();
   const token = env.UPSTASH_REDIS_REST_TOKEN!.trim();
-  const cacheKey = getUpstashConfigCacheKey(url, token);
+  const namespaceKey = getRateLimitNamespaceCacheKey(env);
+  const cacheKey = getUpstashConfigCacheKey(url, token, namespaceKey);
   if (cachedRedisDriver && cachedRedisDriverKey === cacheKey) {
     return cachedRedisDriver;
   }
@@ -109,21 +122,21 @@ function getUpstashAuthDriver(
   const accountLimiter = new Ratelimit({
     redis,
     limiter: Ratelimit.slidingWindow(AUTH_ACCOUNT_MAX_ATTEMPTS, "15 m"),
-    prefix: "fcgn:auth:acct",
+    prefix: buildRateLimitPrefix(AUTH_ACCOUNT_RATE_LIMIT_BASE_PREFIX, env),
     ephemeralCache: false,
     analytics: false,
   });
   const pairLimiter = new Ratelimit({
     redis,
     limiter: Ratelimit.slidingWindow(AUTH_PAIR_MAX_ATTEMPTS, "15 m"),
-    prefix: "fcgn:auth:pair",
+    prefix: buildRateLimitPrefix(AUTH_PAIR_RATE_LIMIT_BASE_PREFIX, env),
     ephemeralCache: false,
     analytics: false,
   });
   const ipLimiter = new Ratelimit({
     redis,
     limiter: Ratelimit.slidingWindow(AUTH_IP_MAX_ATTEMPTS, "15 m"),
-    prefix: "fcgn:auth:ip",
+    prefix: buildRateLimitPrefix(AUTH_IP_RATE_LIMIT_BASE_PREFIX, env),
     ephemeralCache: false,
     analytics: false,
   });
