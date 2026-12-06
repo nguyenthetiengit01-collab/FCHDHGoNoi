@@ -198,7 +198,7 @@ export function OtherIncomeSection({
             tabIndex={0}
             role="region"
             aria-label="Bảng các khoản thu ngoài và tài trợ"
-            className="hidden md:block ds-table-wrap focus-visible:outline-2 focus-visible:outline-focus-on-light"
+            className="hidden md:block ds-table-wrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-on-light"
           >
             <table className="w-full text-left text-xs sm:text-sm border-collapse">
               <thead>
@@ -258,7 +258,7 @@ export function OtherIncomeSection({
                           type="button"
                           onClick={() => openEditIncome(inc)}
                           aria-label={`Sửa khoản thu ${inc.contributor}`}
-                          className="inline-flex items-center justify-center min-h-11 min-w-11 md:min-h-9 md:min-w-9 p-1.5 rounded-lg text-slate-600 hover:bg-slate-200 cursor-pointer"
+                          className="inline-flex items-center justify-center min-h-11 min-w-11 md:min-h-9 md:min-w-9 p-1.5 rounded-lg text-slate-600 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-focus-on-light cursor-pointer"
                         >
                           <Edit3 className="h-4 w-4" />
                         </button>
@@ -272,7 +272,7 @@ export function OtherIncomeSection({
                             })
                           }
                           aria-label={`Xoá khoản thu ${inc.contributor}`}
-                          className="inline-flex items-center justify-center min-h-11 min-w-11 md:min-h-9 md:min-w-9 p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          className="inline-flex items-center justify-center min-h-11 min-w-11 md:min-h-9 md:min-w-9 p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-focus-on-light cursor-pointer"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>

@@ -262,6 +262,10 @@ describe("Phase 3.4 – Responsive Data Tables & Mobile UX", () => {
     );
     expect((expSrc.match(/<th\b[^>]*scope="col"/g) || []).length).toBe(7);
     expect((incSrc.match(/<th\b[^>]*scope="col"/g) || []).length).toBe(7);
+    expect(expSrc).toContain("focus-visible:-outline-offset-2");
+    expect(incSrc).toContain("focus-visible:-outline-offset-2");
+    expect(expSrc).toContain("focus-visible:outline-2 focus-visible:outline-focus-on-light");
+    expect(incSrc).toContain("focus-visible:outline-2 focus-visible:outline-focus-on-light");
   });
 
   it("AnalyticsCenterTab uses ds-table-wrap, keyboard region, scope='col', mobile card lists, and sponsor empty state", () => {
@@ -279,7 +283,10 @@ describe("Phase 3.4 – Responsive Data Tables & Mobile UX", () => {
       'aria-label="Hiệu quả hiển thị và đóng góp theo nhà tài trợ"'
     );
     expect(src).toContain("Chưa có dữ liệu nhà tài trợ trong kỳ");
+    expect(src).toContain("RSVP / Ra sân:");
+    expect(src).not.toContain("RSVP/Sân:");
     expect((src.match(/ds-table-wrap/g) || []).length).toBe(3);
+    expect((src.match(/focus-visible:-outline-offset-2/g) || []).length).toBe(3);
     expect((src.match(/<th\b[^>]*scope="col"/g) || []).length).toBe(16);
   });
 

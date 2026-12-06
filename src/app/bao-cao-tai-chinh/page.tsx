@@ -444,7 +444,12 @@ export default function PublicFinancialReportPage() {
                     Chưa có chuỗi dữ liệu theo tháng trong khoảng thời gian đã chọn.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto pb-2">
+                  <div
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Biểu đồ thu chi theo tháng"
+                    className="overflow-x-auto pb-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-on-dark"
+                  >
                     <div className="min-w-[420px] grid grid-flow-col auto-cols-fr gap-3 items-end pt-4">
                       {report.monthlyTrend.map((point) => {
                         const incomeHeight = Math.max(

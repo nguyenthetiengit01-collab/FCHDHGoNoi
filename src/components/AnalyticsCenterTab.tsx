@@ -523,13 +523,13 @@ export function AnalyticsCenterTab({ onNavigateTab }: AnalyticsCenterTabProps) {
                   Dòng tiền Thu / Chi theo tháng
                 </h3>
                 {d.trends.cashflowByMonth.length === 0 ? (
-                  <p className="text-xs text-slate-500">Chưa có giao dịch thu/chi trong kỳ.</p>
+                  <p className="text-xs text-slate-600">Chưa có giao dịch thu/chi trong kỳ.</p>
                 ) : (
                   <div
                     tabIndex={0}
                     role="region"
                     aria-label="Bảng dòng tiền thu chi theo tháng"
-                    className="ds-table-wrap focus-visible:outline-2 focus-visible:outline-focus-on-light"
+                    className="ds-table-wrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-on-light"
                   >
                     <table className="w-full text-xs border-collapse">
                       <thead>
@@ -602,12 +602,12 @@ export function AnalyticsCenterTab({ onNavigateTab }: AnalyticsCenterTabProps) {
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80 tabular-nums">
                           <span className="text-slate-600">{m.matchDate}</span>
                           <span className="text-slate-700">
-                            RSVP/Sân: <strong>{m.rsvpCount}/{m.attendeesCount}</strong>
+                            RSVP / Ra sân: <strong>{m.rsvpCount}/{m.attendeesCount}</strong>
                           </span>
                           <span className="font-bold text-navy-900">{formatVND(m.expense)}</span>
                         </div>
                         <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="text-slate-500">Dữ liệu:</span>
+                          <span className="text-slate-600">Dữ liệu:</span>
                           {m.hasMissingScore && <Badge variant="warning">Thiếu tỷ số</Badge>}
                           {!m.hasMissingScore && m.hasMissingCost && <Badge variant="warning">Thiếu chi phí</Badge>}
                           {!m.hasMissingScore && !m.hasMissingCost && (
@@ -623,7 +623,7 @@ export function AnalyticsCenterTab({ onNavigateTab }: AnalyticsCenterTabProps) {
                     tabIndex={0}
                     role="region"
                     aria-label="Chi tiết từng trận trong kỳ"
-                    className="hidden md:block ds-table-wrap focus-visible:outline-2 focus-visible:outline-focus-on-light"
+                    className="hidden md:block ds-table-wrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-on-light"
                   >
                     <table className="w-full text-xs border-collapse">
                       <thead>
@@ -778,7 +778,7 @@ export function AnalyticsCenterTab({ onNavigateTab }: AnalyticsCenterTabProps) {
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="font-bold text-navy-900 truncate">{s.name}</p>
-                            <p className="text-[11px] uppercase font-semibold text-slate-500">{s.tier}</p>
+                            <p className="text-[11px] uppercase font-semibold text-slate-600">{s.tier}</p>
                           </div>
                           <span className="font-extrabold text-emerald-700 whitespace-nowrap">
                             {formatVND(s.attributedIncome)}
@@ -786,15 +786,15 @@ export function AnalyticsCenterTab({ onNavigateTab }: AnalyticsCenterTabProps) {
                         </div>
                         <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/80 text-center">
                           <div>
-                            <span className="block text-[10px] text-slate-500 uppercase">Impressions</span>
+                            <span className="block text-[10px] text-slate-600 uppercase">Impressions</span>
                             <span className="font-bold text-slate-800">{s.impressions}</span>
                           </div>
                           <div>
-                            <span className="block text-[10px] text-slate-500 uppercase">Clicks</span>
+                            <span className="block text-[10px] text-slate-600 uppercase">Clicks</span>
                             <span className="font-bold text-slate-800">{s.clicks}</span>
                           </div>
                           <div>
-                            <span className="block text-[10px] text-slate-500 uppercase">CTR</span>
+                            <span className="block text-[10px] text-slate-600 uppercase">CTR</span>
                             <span className="font-bold text-slate-800">{fmtPct(s.ctr)}</span>
                           </div>
                         </div>
@@ -807,7 +807,7 @@ export function AnalyticsCenterTab({ onNavigateTab }: AnalyticsCenterTabProps) {
                     tabIndex={0}
                     role="region"
                     aria-label="Hiệu quả hiển thị và đóng góp theo nhà tài trợ"
-                    className="hidden md:block ds-table-wrap focus-visible:outline-2 focus-visible:outline-focus-on-light"
+                    className="hidden md:block ds-table-wrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-on-light"
                   >
                     <table className="w-full text-xs border-collapse">
                       <thead>

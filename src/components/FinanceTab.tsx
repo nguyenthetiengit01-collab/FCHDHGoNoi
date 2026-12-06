@@ -326,7 +326,7 @@ export function FinanceTab({ data, onMutate, isSaving }: FinanceTabProps) {
                     </span>
                     <span className="font-bold text-slate-700 tabular-nums">
                       {formatVND(item.amount)}{" "}
-                      <span className="text-slate-400 font-medium">
+                      <span className="text-slate-600 font-medium">
                         ({item.percentage}%)
                       </span>
                     </span>
@@ -370,7 +370,7 @@ export function FinanceTab({ data, onMutate, isSaving }: FinanceTabProps) {
                 </span>
                 <span className="font-bold text-emerald-700 tabular-nums">
                   {formatVND(summary.totalMatchIncome)}{" "}
-                  <span className="text-slate-400 font-medium">
+                  <span className="text-slate-600 font-medium">
                     ({matchIncomePct}%)
                   </span>
                 </span>
@@ -390,7 +390,7 @@ export function FinanceTab({ data, onMutate, isSaving }: FinanceTabProps) {
                 </span>
                 <span className="font-bold text-sky-700 tabular-nums">
                   {formatVND(summary.totalOtherIncome)}{" "}
-                  <span className="text-slate-400 font-medium">
+                  <span className="text-slate-600 font-medium">
                     ({otherIncomePct}%)
                   </span>
                 </span>
