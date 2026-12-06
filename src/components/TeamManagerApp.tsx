@@ -35,6 +35,11 @@ import {
   createTransitionSafeData,
   executeSessionHydration,
 } from "@/lib/sessionHydration";
+import {
+  getMobileBottomPrimaryTabs,
+  isMobileMoreTabActive,
+  type MobilePrimaryTabId,
+} from "@/lib/mobileNav";
 import { PublicGuestPortal } from "./PublicGuestPortal";
 import { useDialogA11y } from "./useDialogA11y";
 import { Button, ModalDialog, Toast, type ToastVariant } from "./ui";
@@ -945,39 +950,32 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation Bar — Thiết kế hiện đại, khoa học, ưu tiên Điểm danh */}
+      {/* Mobile Bottom Navigation Bar — Thiết kế hiện đại, khoa học, ưu tiên Điểm danh & Góp ý trực tiếp */}
       {session.role !== "guest" && (
         <nav
           aria-label="Điều hướng di động"
           className="md:hidden safe-bottom fixed bottom-0 inset-x-0 z-40 bg-navy-800 text-white border-t border-royal-500/60 grid grid-cols-5 shadow-2xl backdrop-blur-lg"
         >
           {(() => {
-            const isManager = session.role === "manager";
-            const primaryTabs: Array<{
-              id: ActiveTab;
-              label: string;
-              icon: React.ComponentType<{ className?: string }>;
-            }> = isManager
-              ? [
-                  { id: "schedule", label: "Điểm danh", icon: CalendarDays },
-                  { id: "collection", label: "Thu tiền", icon: HandCoins },
-                  { id: "players", label: "Đội hình", icon: Users },
-                  { id: "finance", label: "Sổ quỹ", icon: Wallet },
-                ]
-              : [
-                  { id: "schedule", label: "Điểm danh", icon: CalendarDays },
-                  { id: "players", label: "Đội hình", icon: Users },
-                  { id: "personal", label: "Cá nhân", icon: UserCircle2 },
-                  { id: "dashboard", label: "Quỹ đội", icon: LayoutDashboard },
-                ];
-
-            const isMoreActive =
-              !primaryTabs.some((t) => t.id === activeTab) && activeTab !== "public";
+            const role = session.role === "manager" ? "manager" : "player";
+            const iconMap: Record<
+              MobilePrimaryTabId,
+              React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>
+            > = {
+              schedule: CalendarDays,
+              collection: HandCoins,
+              players: Users,
+              personal: UserCircle2,
+              finance: Wallet,
+              feedback: MessageSquare,
+            };
+            const primaryTabs = getMobileBottomPrimaryTabs(role);
+            const isMoreActive = isMobileMoreTabActive(role, activeTab);
 
             return (
               <>
                 {primaryTabs.map((tab) => {
-                  const Icon = tab.icon;
+                  const Icon = iconMap[tab.id];
                   const isActive = activeTab === tab.id;
                   return (
                     <button
@@ -988,14 +986,14 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                         setMobileMenuOpen(false);
                       }}
                       aria-current={isActive ? "page" : undefined}
-                      className={`flex flex-col items-center justify-center py-2 px-1 text-[11px] font-bold transition cursor-pointer ${
+                      className={`min-h-14 min-w-0 flex flex-col items-center justify-center py-2 px-1 text-[11px] font-bold transition cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-on-dark ${
                         isActive
                           ? "text-gold-400 bg-navy-500/80 border-t-2 border-gold-400"
-                          : "text-sky-200/80 hover:text-white"
+                          : "text-slate-200 hover:text-white"
                       }`}
                     >
-                      <Icon className="h-5 w-5 mb-0.5" />
-                      <span className="truncate max-w-full">{tab.label}</span>
+                      <Icon className="h-5 w-5 mb-0.5 shrink-0" aria-hidden={true} />
+                      <span className="truncate max-w-full leading-tight">{tab.label}</span>
                     </button>
                   );
                 })}
@@ -1003,17 +1001,21 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(true)}
+                  aria-haspopup="dialog"
                   aria-expanded={mobileMenuOpen}
-                  className={`flex flex-col items-center justify-center py-2 px-1 text-[11px] font-bold transition cursor-pointer relative ${
+                  className={`min-h-14 min-w-0 flex flex-col items-center justify-center py-2 px-1 text-[11px] font-bold transition cursor-pointer relative focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-on-dark ${
                     isMoreActive
                       ? "text-gold-400 bg-navy-500/80 border-t-2 border-gold-400"
-                      : "text-sky-200/80 hover:text-white"
+                      : "text-slate-200 hover:text-white"
                   }`}
                 >
-                  <MoreHorizontal className="h-5 w-5 mb-0.5" />
-                  <span className="truncate max-w-full">Thêm</span>
+                  <MoreHorizontal className="h-5 w-5 mb-0.5 shrink-0" aria-hidden={true} />
+                  <span className="truncate max-w-full leading-tight">Thêm</span>
                   {isMoreActive && (
-                    <span className="absolute top-1.5 right-4 h-2 w-2 rounded-full bg-gold-400" />
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-1.5 right-3 h-2 w-2 rounded-full bg-gold-400"
+                    />
                   )}
                 </button>
               </>
@@ -1097,7 +1099,8 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                         setActiveTab(item.id);
                         setMobileMenuOpen(false);
                       }}
-                      className={`flex items-center justify-between p-3 rounded-xl border transition cursor-pointer text-left ${
+                      aria-current={isActive ? "page" : undefined}
+                      className={`min-h-11 flex items-center justify-between p-3 rounded-xl border transition cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark ${
                         isActive
                           ? "bg-navy-500 border-gold-400 text-gold-400 shadow-md"
                           : "bg-navy-800/70 hover:bg-navy-500 border-white/10 text-white"
@@ -1111,11 +1114,11 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                               : "bg-navy-900 text-gold-400"
                           }`}
                         >
-                          <Icon className="h-4 w-4" />
+                          <Icon className="h-4 w-4" aria-hidden="true" />
                         </div>
                         <span className="font-bold text-sm">{item.label}</span>
                       </div>
-                      <ChevronRight className="h-4 w-4 opacity-60" />
+                      <ChevronRight className="h-4 w-4 opacity-60" aria-hidden="true" />
                     </button>
                   );
                 })}

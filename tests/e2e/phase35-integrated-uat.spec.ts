@@ -438,4 +438,142 @@ test.describe("Phase 3.5 Integrated UAT", () => {
       await p2Context.close();
     }
   });
+
+  test("4. Mobile Bottom Navigation Refinement: Guest denied, Player 'Góp ý' & Manager 'Hộp thư' across 320–430px + desktop unchanged", async ({
+    browser,
+  }) => {
+    const MOBILE_WIDTHS = [320, 360, 390, 430] as const;
+
+    // 1. Guest at 360px has no authenticated mobile bottom nav
+    const guestCtx = await browser.newContext();
+    const guestPage = await guestCtx.newPage();
+    try {
+      await guestPage.setViewportSize({ width: 360, height: 800 });
+      await guestPage.goto("/", { waitUntil: "load" });
+      await expect(
+        guestPage.locator('nav[aria-label="Điều hướng di động"]')
+      ).toHaveCount(0);
+    } finally {
+      await guestCtx.close();
+    }
+
+    // 2. Player (qaplayer1): direct 'Góp ý' tab on mobile bottom bar + 'Thêm' drawer
+    const playerCtx = await browser.newContext();
+    const playerPage = await playerCtx.newPage();
+    try {
+      await loginAs(playerPage, "qaplayer1", "0000");
+      await expect(
+        playerPage.getByRole("button", { name: /Lịch, Thông Báo & Điểm Danh/i }).first()
+      ).toBeVisible({ timeout: 20_000 });
+
+      const bottomNav = playerPage.locator('nav[aria-label="Điều hướng di động"]');
+      // Desktop (1440px) hides mobile bottom nav
+      await expect(bottomNav).toBeHidden();
+
+      for (const width of MOBILE_WIDTHS) {
+        await playerPage.setViewportSize({ width, height: 800 });
+        await playerPage.waitForTimeout(120);
+        await expect(bottomNav).toBeVisible();
+
+        const navButtons = bottomNav.locator("button");
+        await expect(navButtons).toHaveCount(5);
+        await expect(navButtons.nth(3)).toContainText("Góp ý");
+        await expect(navButtons.nth(4)).toContainText("Thêm");
+
+        // All 5 buttons must meet >= 44x44px touch target
+        for (let i = 0; i < 5; i++) {
+          const box = await navButtons.nth(i).boundingBox();
+          expect(box, `Player nav btn ${i} @ ${width}px`).toBeTruthy();
+          expect(box!.width).toBeGreaterThanOrEqual(44);
+          expect(box!.height).toBeGreaterThanOrEqual(44);
+        }
+
+        await assertNoGlobalHorizontalOverflow(playerPage, width);
+      }
+
+      // Click 'Góp ý' directly on mobile bottom bar at 360px
+      await playerPage.setViewportSize({ width: 360, height: 800 });
+      const feedbackBtn = bottomNav.getByRole("button", { name: "Góp ý" });
+      await feedbackBtn.click();
+      await expect(feedbackBtn).toHaveAttribute("aria-current", "page");
+      await expect(
+        playerPage.getByRole("heading", { name: /Góp Ý & Báo Lỗi/i }).first()
+      ).toBeVisible({ timeout: 15_000 });
+      await assertAxeClean(playerPage, "Player Mobile Bottom Nav Feedback @ 360px");
+
+      // Open 'Thêm' drawer and navigate to 'Quỹ & Thông Tin Chung'
+      const moreBtn = bottomNav.getByRole("button", { name: "Thêm" });
+      await moreBtn.click();
+      const drawer = playerPage.getByRole("dialog", {
+        name: "Tất cả chức năng ứng dụng",
+      });
+      await expect(drawer).toBeVisible();
+      await drawer
+        .getByRole("button", { name: /Quỹ & Thông Tin Chung/i })
+        .click();
+      await expect(drawer).toBeHidden();
+      await expect(feedbackBtn).not.toHaveAttribute("aria-current", "page");
+    } finally {
+      await playerCtx.close();
+    }
+
+    // 3. Manager (qamanager): direct 'Hộp thư' tab on mobile bottom bar + 'Thêm' drawer
+    const mgrCtx = await browser.newContext();
+    const mgrPage = await mgrCtx.newPage();
+    try {
+      await loginAs(mgrPage, "qamanager", "0000");
+      await expect(
+        mgrPage.getByRole("button", { name: /Hộp Thư Góp Ý/i }).first()
+      ).toBeVisible({ timeout: 20_000 });
+
+      const bottomNav = mgrPage.locator('nav[aria-label="Điều hướng di động"]');
+      await expect(bottomNav).toBeHidden();
+
+      for (const width of MOBILE_WIDTHS) {
+        await mgrPage.setViewportSize({ width, height: 800 });
+        await mgrPage.waitForTimeout(120);
+        await expect(bottomNav).toBeVisible();
+
+        const navButtons = bottomNav.locator("button");
+        await expect(navButtons).toHaveCount(5);
+        await expect(navButtons.nth(3)).toContainText("Hộp thư");
+        await expect(navButtons.nth(4)).toContainText("Thêm");
+
+        for (let i = 0; i < 5; i++) {
+          const box = await navButtons.nth(i).boundingBox();
+          expect(box, `Manager nav btn ${i} @ ${width}px`).toBeTruthy();
+          expect(box!.width).toBeGreaterThanOrEqual(44);
+          expect(box!.height).toBeGreaterThanOrEqual(44);
+        }
+
+        await assertNoGlobalHorizontalOverflow(mgrPage, width);
+      }
+
+      // Click 'Hộp thư' directly on mobile bottom bar at 320px
+      await mgrPage.setViewportSize({ width: 320, height: 800 });
+      const inboxBtn = bottomNav.getByRole("button", { name: "Hộp thư" });
+      await inboxBtn.click();
+      await expect(inboxBtn).toHaveAttribute("aria-current", "page");
+      await expect(
+        mgrPage.getByRole("heading", { name: /Trung Tâm Góp Ý/i }).first()
+      ).toBeVisible({ timeout: 15_000 });
+      await expect(
+        mgrPage.getByRole("tab", { name: /Hộp thư BQL/i })
+      ).toHaveAttribute("aria-selected", "true");
+      await assertAxeClean(mgrPage, "Manager Mobile Bottom Nav Inbox @ 320px");
+
+      // Open 'Thêm' drawer and verify 'Đội Hình & DS Thi Đấu' is accessible
+      await bottomNav.getByRole("button", { name: "Thêm" }).click();
+      const drawer = mgrPage.getByRole("dialog", {
+        name: "Tất cả chức năng ứng dụng",
+      });
+      await expect(drawer).toBeVisible();
+      await drawer
+        .getByRole("button", { name: /Đội Hình & DS Thi Đấu/i })
+        .click();
+      await expect(drawer).toBeHidden();
+    } finally {
+      await mgrCtx.close();
+    }
+  });
 });
