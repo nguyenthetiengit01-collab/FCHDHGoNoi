@@ -64,6 +64,26 @@ interface FeedbackRow {
   updated_at: string;
 }
 
+const MAX_PATCH_CONFLICT_RETRIES = 3;
+
+function isSqliteBusyOrConflictError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const code = String((err as { code?: unknown }).code || "").toUpperCase();
+  const message = String(
+    (err as { message?: unknown }).message || ""
+  ).toLowerCase();
+  return (
+    code === "SQLITE_BUSY" ||
+    code === "SQLITE_LOCKED" ||
+    code === "ERR_SQLITE_BUSY" ||
+    message.includes("sqlite_busy") ||
+    message.includes("sqlite_locked") ||
+    message.includes("database is locked") ||
+    message.includes("database table is locked") ||
+    message.includes("conflict")
+  );
+}
+
 function jsonNoStore(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: NO_STORE_HEADERS });
 }
@@ -460,99 +480,145 @@ export async function PATCH(req: NextRequest) {
     await ensureFeedbackTableReady();
     await ensureAuditLogsReady();
 
-    const existing = await db.queryOne<
-      FeedbackRow & { replied_by_name_snapshot: string | null }
-    >(
-      `SELECT
-         f.id,
-         f.player_id,
-         f.category,
-         f.subject,
-         f.message,
-         f.page_path,
-         f.status,
-         f.manager_reply,
-         f.replied_by_player_id,
-         f.replied_at,
-         f.created_at,
-         f.updated_at,
-         f.replied_by_name_snapshot,
-         COALESCE(p.full_name, NULLIF(f.player_name_snapshot, '')) AS player_name,
-         COALESCE(p.short_name, NULLIF(f.player_short_name_snapshot, '')) AS player_short_name,
-         COALESCE(p.jersey_number, f.jersey_number_snapshot) AS jersey_number,
-         COALESCE(p.position, NULLIF(f.position_snapshot, '')) AS position,
-         COALESCE(rp.full_name, NULLIF(f.replied_by_name_snapshot, '')) AS replied_by_name
-       FROM player_feedback f
-       LEFT JOIN players p ON p.id = f.player_id
-       LEFT JOIN players rp ON rp.id = f.replied_by_player_id
-       WHERE f.id = ?
-       LIMIT 1`,
-      [id]
-    );
+    const actorPlayer = auth.player;
 
-    if (!existing) {
+    type PatchTxResult =
+      | { kind: "not_found" }
+      | { kind: "ok"; item: FeedbackItemDto };
+
+    let txResult: PatchTxResult | null = null;
+    for (let attempt = 0; attempt < MAX_PATCH_CONFLICT_RETRIES; attempt += 1) {
+      try {
+        txResult = await db.transaction(async (tx): Promise<PatchTxResult> => {
+          const existing = await tx.queryOne<
+            FeedbackRow & { replied_by_name_snapshot: string | null }
+          >(
+            `SELECT
+               f.id,
+               f.player_id,
+               f.category,
+               f.subject,
+               f.message,
+               f.page_path,
+               f.status,
+               f.manager_reply,
+               f.replied_by_player_id,
+               f.replied_at,
+               f.created_at,
+               f.updated_at,
+               f.replied_by_name_snapshot,
+               COALESCE(p.full_name, NULLIF(f.player_name_snapshot, '')) AS player_name,
+               COALESCE(p.short_name, NULLIF(f.player_short_name_snapshot, '')) AS player_short_name,
+               COALESCE(p.jersey_number, f.jersey_number_snapshot) AS jersey_number,
+               COALESCE(p.position, NULLIF(f.position_snapshot, '')) AS position,
+               COALESCE(rp.full_name, NULLIF(f.replied_by_name_snapshot, '')) AS replied_by_name
+             FROM player_feedback f
+             LEFT JOIN players p ON p.id = f.player_id
+             LEFT JOIN players rp ON rp.id = f.replied_by_player_id
+             WHERE f.id = ?
+             LIMIT 1`,
+            [id]
+          );
+
+          if (!existing) {
+            return { kind: "not_found" };
+          }
+
+          const nowIso = new Date().toISOString();
+          const resolvedReply = resolveManagerReplyUpdate({
+            incomingReply: managerReply,
+            existingReply: existing.manager_reply,
+            existingRepliedAt: existing.replied_at,
+            existingRepliedByPlayerId: existing.replied_by_player_id,
+            actorPlayerId: actorPlayer.id,
+            nowIso,
+          });
+          const nextManagerReply = resolvedReply.managerReply;
+          const repliedAt = resolvedReply.repliedAt;
+          const repliedByPlayerId = resolvedReply.repliedByPlayerId;
+          const nextRepliedByNameSnapshot = resolvedReply.replyChanged
+            ? actorPlayer.full_name || ""
+            : existing.replied_by_name_snapshot || existing.replied_by_name || "";
+
+          const updateResult = resolvedReply.replyChanged
+            ? await tx.run(
+                `UPDATE player_feedback
+                 SET status = ?,
+                     manager_reply = ?,
+                     replied_by_player_id = ?,
+                     replied_by_name_snapshot = ?,
+                     replied_at = ?,
+                     updated_at = ?
+                 WHERE id = ?`,
+                [
+                  status,
+                  nextManagerReply,
+                  repliedByPlayerId,
+                  nextRepliedByNameSnapshot,
+                  repliedAt,
+                  nowIso,
+                  id,
+                ]
+              )
+            : await tx.run(
+                `UPDATE player_feedback
+                 SET status = ?,
+                     updated_at = ?
+                 WHERE id = ?`,
+                [status, nowIso, id]
+              );
+
+          if (updateResult.changes === 0) {
+            return { kind: "not_found" };
+          }
+
+          await recordAuditLog({
+            actorId: actorPlayer.id,
+            actorName: actorPlayer.full_name,
+            actorRole: "manager",
+            action: "feedback_manager_update",
+            summary: `Cập nhật góp ý #${id.slice(0, 8)} -> ${status}`,
+            tx,
+          });
+
+          const item = mapFeedbackRowToDto({
+            ...existing,
+            status,
+            manager_reply: nextManagerReply,
+            replied_by_player_id: repliedByPlayerId,
+            replied_by_name: nextRepliedByNameSnapshot || null,
+            replied_at: repliedAt,
+            updated_at: nowIso,
+          });
+
+          return { kind: "ok", item };
+        });
+        break;
+      } catch (txErr) {
+        if (isSqliteBusyOrConflictError(txErr)) {
+          if (attempt < MAX_PATCH_CONFLICT_RETRIES - 1) {
+            await new Promise((resolve) =>
+              setTimeout(resolve, 25 * (attempt + 1))
+            );
+            continue;
+          }
+          return jsonNoStore(
+            {
+              error:
+                "Góp ý đang được quản lý khác cập nhật đồng thời. Vui lòng thử lại.",
+            },
+            409
+          );
+        }
+        throw txErr;
+      }
+    }
+
+    if (!txResult || txResult.kind === "not_found") {
       return jsonNoStore({ error: "Không tìm thấy góp ý cần cập nhật." }, 404);
     }
 
-    const actorPlayer = auth.player;
-    const nowIso = new Date().toISOString();
-    const resolvedReply = resolveManagerReplyUpdate({
-      incomingReply: managerReply,
-      existingReply: existing.manager_reply,
-      existingRepliedAt: existing.replied_at,
-      existingRepliedByPlayerId: existing.replied_by_player_id,
-      actorPlayerId: actorPlayer.id,
-      nowIso,
-    });
-    const nextManagerReply = resolvedReply.managerReply;
-    const repliedAt = resolvedReply.repliedAt;
-    const repliedByPlayerId = resolvedReply.repliedByPlayerId;
-    const nextRepliedByNameSnapshot = resolvedReply.replyChanged
-      ? actorPlayer.full_name || ""
-      : existing.replied_by_name_snapshot || existing.replied_by_name || "";
-
-    await db.transaction(async (tx) => {
-      await tx.run(
-        `UPDATE player_feedback
-         SET status = ?,
-             manager_reply = ?,
-             replied_by_player_id = ?,
-             replied_by_name_snapshot = ?,
-             replied_at = ?,
-             updated_at = ?
-         WHERE id = ?`,
-        [
-          status,
-          nextManagerReply,
-          repliedByPlayerId,
-          nextRepliedByNameSnapshot,
-          repliedAt,
-          nowIso,
-          id,
-        ]
-      );
-
-      await recordAuditLog({
-        actorId: actorPlayer.id,
-        actorName: actorPlayer.full_name,
-        actorRole: "manager",
-        action: "feedback_manager_update",
-        summary: `Cập nhật góp ý #${id.slice(0, 8)} -> ${status}`,
-        tx,
-      });
-    });
-
-    const item = mapFeedbackRowToDto({
-      ...existing,
-      status,
-      manager_reply: nextManagerReply,
-      replied_by_player_id: repliedByPlayerId,
-      replied_by_name: nextRepliedByNameSnapshot || null,
-      replied_at: repliedAt,
-      updated_at: nowIso,
-    });
-
-    return jsonNoStore({ item }, 200);
+    return jsonNoStore({ item: txResult.item }, 200);
   } catch (err) {
     console.error("PATCH /api/feedback error:", err);
     return jsonNoStore({ error: "Không thể cập nhật góp ý." }, 500);
