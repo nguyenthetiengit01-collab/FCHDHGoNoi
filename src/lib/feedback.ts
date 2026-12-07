@@ -246,3 +246,82 @@ export function validateManagerUpdateInput(
     },
   };
 }
+
+/**
+ * Xây dựng payload PATCH từ UI: chỉ gửi trường `managerReply` khi nội dung
+ * phản hồi thực sự thay đổi (hoặc khi chuyển sang trạng thái `replied`).
+ */
+export function buildManagerUpdatePayload(params: {
+  id: string;
+  status: FeedbackStatus;
+  replyText: string;
+  existingManagerReply?: string | null;
+}): ManagerUpdateFeedbackInput {
+  const trimmedNext = params.replyText.trim();
+  const trimmedExisting = (params.existingManagerReply ?? "").trim();
+  const replyChanged = trimmedNext !== trimmedExisting;
+
+  if (params.status === "replied") {
+    return {
+      id: params.id,
+      status: params.status,
+      managerReply: trimmedNext,
+    };
+  }
+
+  if (replyChanged && trimmedNext.length > 0) {
+    return {
+      id: params.id,
+      status: params.status,
+      managerReply: trimmedNext,
+    };
+  }
+
+  return {
+    id: params.id,
+    status: params.status,
+  };
+}
+
+/**
+ * Xác định nội dung phản hồi và metadata (`replied_at`, `replied_by_player_id`)
+ * một cách idempotent: chỉ cập nhật khi nội dung phản hồi thực sự thay đổi.
+ */
+export function resolveManagerReplyUpdate(params: {
+  incomingReply?: string;
+  existingReply: string | null | undefined;
+  existingRepliedAt: string | null | undefined;
+  existingRepliedByPlayerId: number | null | undefined;
+  actorPlayerId: number;
+  nowIso: string;
+}): {
+  managerReply: string;
+  repliedAt: string | null;
+  repliedByPlayerId: number | null;
+  replyChanged: boolean;
+} {
+  const currentReply = (params.existingReply ?? "").trim();
+  const normalizedIncoming =
+    typeof params.incomingReply === "string"
+      ? params.incomingReply.trim()
+      : "";
+
+  const hasActualReplyChange =
+    normalizedIncoming.length > 0 && normalizedIncoming !== currentReply;
+
+  if (!hasActualReplyChange) {
+    return {
+      managerReply: params.existingReply ?? "",
+      repliedAt: params.existingRepliedAt ?? null,
+      repliedByPlayerId: params.existingRepliedByPlayerId ?? null,
+      replyChanged: false,
+    };
+  }
+
+  return {
+    managerReply: normalizedIncoming,
+    repliedAt: params.nowIso,
+    repliedByPlayerId: params.actorPlayerId,
+    replyChanged: true,
+  };
+}

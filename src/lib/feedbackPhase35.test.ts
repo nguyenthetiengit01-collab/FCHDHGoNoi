@@ -6,8 +6,10 @@ import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
 import {
+  buildManagerUpdatePayload,
   FEEDBACK_CATEGORIES,
   FEEDBACK_STATUSES,
+  resolveManagerReplyUpdate,
   sanitizePagePath,
   validateCreateFeedbackInput,
   validateManagerUpdateInput,
@@ -338,6 +340,81 @@ describe("Phase 3.5 — Feedback Validation & Sanitization", () => {
         managerReply: "x".repeat(2001),
       }).ok
     ).toBe(false);
+  });
+
+  it("buildManagerUpdatePayload separates status-only updates from reply edits, and resolveManagerReplyUpdate is idempotent", () => {
+    // Status-only change on already-replied item omits managerReply
+    expect(
+      buildManagerUpdatePayload({
+        id: "fb-1",
+        status: "resolved",
+        replyText: "  BQL đã tiếp nhận.  ",
+        existingManagerReply: "BQL đã tiếp nhận.",
+      })
+    ).toEqual({
+      id: "fb-1",
+      status: "resolved",
+    });
+
+    // Status change with genuinely modified reply includes trimmed managerReply
+    expect(
+      buildManagerUpdatePayload({
+        id: "fb-1",
+        status: "resolved",
+        replyText: "  BQL đã xử lý xong.  ",
+        existingManagerReply: "BQL đã tiếp nhận.",
+      })
+    ).toEqual({
+      id: "fb-1",
+      status: "resolved",
+      managerReply: "BQL đã xử lý xong.",
+    });
+
+    // Status=replied always sends trimmed reply for server validation
+    expect(
+      buildManagerUpdatePayload({
+        id: "fb-1",
+        status: "replied",
+        replyText: "  BQL đã tiếp nhận.  ",
+        existingManagerReply: "BQL đã tiếp nhận.",
+      })
+    ).toEqual({
+      id: "fb-1",
+      status: "replied",
+      managerReply: "BQL đã tiếp nhận.",
+    });
+
+    // resolveManagerReplyUpdate: idempotent when incoming reply equals existing reply
+    const unchanged = resolveManagerReplyUpdate({
+      incomingReply: "  BQL đã tiếp nhận.  ",
+      existingReply: "BQL đã tiếp nhận.",
+      existingRepliedAt: "2026-12-07T01:00:00.000Z",
+      existingRepliedByPlayerId: 3,
+      actorPlayerId: 4,
+      nowIso: "2026-12-07T02:00:00.000Z",
+    });
+    expect(unchanged).toEqual({
+      managerReply: "BQL đã tiếp nhận.",
+      repliedAt: "2026-12-07T01:00:00.000Z",
+      repliedByPlayerId: 3,
+      replyChanged: false,
+    });
+
+    // resolveManagerReplyUpdate: updates metadata only when reply content truly changes
+    const changed = resolveManagerReplyUpdate({
+      incomingReply: "  BQL đã hoàn tất sửa lỗi.  ",
+      existingReply: "BQL đã tiếp nhận.",
+      existingRepliedAt: "2026-12-07T01:00:00.000Z",
+      existingRepliedByPlayerId: 3,
+      actorPlayerId: 4,
+      nowIso: "2026-12-07T02:00:00.000Z",
+    });
+    expect(changed).toEqual({
+      managerReply: "BQL đã hoàn tất sửa lỗi.",
+      repliedAt: "2026-12-07T02:00:00.000Z",
+      repliedByPlayerId: 4,
+      replyChanged: true,
+    });
   });
 });
 
@@ -967,6 +1044,24 @@ describe("Phase 3.5 — /api/feedback Integration Tests", () => {
         body: { id: feedbackId, status: "closed", managerReply: "   \n\t  " },
         expectedStatus: "closed",
       },
+      {
+        label: "idempotent identical managerReply on status=resolved",
+        body: {
+          id: feedbackId,
+          status: "resolved",
+          managerReply: `  ${originalReply}  `,
+        },
+        expectedStatus: "resolved",
+      },
+      {
+        label: "idempotent identical managerReply on status=replied",
+        body: {
+          id: feedbackId,
+          status: "replied",
+          managerReply: originalReply,
+        },
+        expectedStatus: "replied",
+      },
     ];
 
     for (const testCase of statusPreservationCases) {
@@ -1009,13 +1104,51 @@ describe("Phase 3.5 — /api/feedback Integration Tests", () => {
       }
     }
 
-    // Verify exact audit_logs count (only 5 successful updates: 1 reply + 4 status transitions, not the 3 rejected 400s)
+    // 6. When Manager B genuinely edits the reply text, manager_reply, replied_at, and replied_by_player_id update to Manager B (4)
+    const updatedReplyByMgr2 = "Phó Quản Lý xác nhận đã khắc phục triệt để.";
+    const realEditRes = await isolatedPatchFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: mgr2Cookie,
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          id: feedbackId,
+          status: "resolved",
+          managerReply: updatedReplyByMgr2,
+        }),
+      })
+    );
+    expect(realEditRes.status).toBe(200);
+    const realEditJson = await realEditRes.json();
+    expect(realEditJson.item.status).toBe("resolved");
+    expect(realEditJson.item.managerReply).toBe(updatedReplyByMgr2);
+
     const checkAfterRaw = new DatabaseSync(sqlitePath);
     try {
+      const finalRow = checkAfterRaw
+        .prepare(
+          "SELECT status, manager_reply, replied_at, replied_by_player_id FROM player_feedback WHERE id = ?"
+        )
+        .get(feedbackId) as {
+        status: string;
+        manager_reply: string;
+        replied_at: string | null;
+        replied_by_player_id: number | null;
+      };
+      expect(finalRow.status).toBe("resolved");
+      expect(finalRow.manager_reply).toBe(updatedReplyByMgr2);
+      expect(finalRow.replied_by_player_id).toBe(4);
+      expect(finalRow.replied_at).toBeTruthy();
+
+      // Exact audit_logs count: 1 reply by Mgr1 + 6 preservation/idempotent updates by Mgr2 + 1 real reply edit by Mgr2 = 8
       const auditCount = checkAfterRaw
         .prepare("SELECT COUNT(*) AS cnt FROM audit_logs WHERE action = ?")
         .get("feedback_manager_update") as { cnt: number };
-      expect(auditCount.cnt).toBe(5);
+      expect(auditCount.cnt).toBe(8);
     } finally {
       checkAfterRaw.close();
     }

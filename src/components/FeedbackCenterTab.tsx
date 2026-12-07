@@ -14,6 +14,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import type { AuthSession } from "@/types/app";
+import { buildManagerUpdatePayload } from "@/lib/feedback";
 import {
   Badge,
   Button,
@@ -405,16 +406,22 @@ export function FeedbackCenterTab({
       return;
     }
 
+    const payload = buildManagerUpdatePayload({
+      id: String(activeItem.id),
+      status: replyStatus,
+      replyText,
+      existingManagerReply: activeItem.managerReply,
+    });
+    const replyChanged =
+      trimmedReply.length > 0 &&
+      trimmedReply !== (activeItem.managerReply ?? "").trim();
+
     setIsUpdating(true);
     try {
       const res = await fetch("/api/feedback", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: activeItem.id,
-          status: replyStatus,
-          managerReply: trimmedReply,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
@@ -428,7 +435,9 @@ export function FeedbackCenterTab({
 
       setActiveItem(null);
       setToast({
-        message: "Đã cập nhật trạng thái và phản hồi góp ý",
+        message: replyChanged
+          ? "Đã cập nhật trạng thái và phản hồi góp ý"
+          : "Đã cập nhật trạng thái góp ý",
         variant: "success",
       });
       await loadFeedback();

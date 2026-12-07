@@ -576,4 +576,145 @@ test.describe("Phase 3.5 Integrated UAT", () => {
       await mgrCtx.close();
     }
   });
+
+  test("5. F-04 Multi-Manager Status-Only Update: Manager A replies, Manager B changes status only without overwriting reply or repliedAt", async ({
+    browser,
+  }: {
+    browser: Browser;
+  }) => {
+    const uniqueSubject = `F04 MultiMgr ${Date.now()}`;
+    const mgrAReply =
+      "Manager A đã xác nhận và ghi nhận lịch xử lý trong tuần này.";
+
+    // 1. Player (qaplayer1) creates feedback
+    const playerCtx = await browser.newContext();
+    const playerPage = await playerCtx.newPage();
+    let createdFeedbackId = "";
+    try {
+      await loginAs(playerPage, "qaplayer1", "0000");
+      const createRes = await playerPage.evaluate(async (subject) => {
+        const res = await fetch("/api/feedback", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            category: "feature",
+            subject,
+            message:
+              "Kiểm thử đa quản lý: Manager B chỉ đổi trạng thái không làm đổi thời điểm hay người trả lời.",
+            pagePath: "/lich-thi-dau",
+          }),
+        });
+        return { status: res.status, body: await res.json() };
+      }, uniqueSubject);
+      expect(createRes.status).toBe(201);
+      createdFeedbackId = createRes.body.item.id;
+    } finally {
+      await playerCtx.close();
+    }
+
+    // 2. Manager A (qamanager) opens inbox and replies via UI
+    const mgrACtx = await browser.newContext();
+    const mgrAPage = await mgrACtx.newPage();
+    let originalRepliedAt = "";
+    try {
+      await loginAs(mgrAPage, "qamanager", "0000");
+      await openAppTab(mgrAPage, /Hộp Thư Góp Ý/i);
+
+      const cardA = mgrAPage
+        .locator("div.space-y-3 > div")
+        .filter({ hasText: uniqueSubject })
+        .first();
+      await expect(cardA).toBeVisible({ timeout: 15_000 });
+      await cardA
+        .getByRole("button", { name: /Phản hồi \/ Cập nhật/i })
+        .click();
+
+      const modalHeadingA = mgrAPage.getByRole("heading", {
+        name: /Phản hồi & Cập nhật góp ý/i,
+      });
+      await expect(modalHeadingA).toBeVisible();
+      await mgrAPage.getByLabel(/Trạng thái xử lý/i).selectOption("replied");
+      await mgrAPage
+        .getByLabel(/Nội dung phản hồi tới cầu thủ/i)
+        .fill(mgrAReply);
+      await mgrAPage.getByRole("button", { name: /Lưu phản hồi/i }).click();
+      await expect(modalHeadingA).toBeHidden({ timeout: 15_000 });
+
+      const afterA = await mgrAPage.evaluate(async (id) => {
+        const res = await fetch(`/api/feedback?id=${encodeURIComponent(id)}`, {
+          cache: "no-store",
+        });
+        return res.json();
+      }, createdFeedbackId);
+      expect(afterA.items).toHaveLength(1);
+      expect(afterA.items[0].status).toBe("replied");
+      expect(afterA.items[0].managerReply).toBe(mgrAReply);
+      expect(afterA.items[0].repliedAt).toBeTruthy();
+      originalRepliedAt = afterA.items[0].repliedAt;
+    } finally {
+      await mgrACtx.close();
+    }
+
+    // 3. Manager B (qamanager2) opens the same item, ONLY changes status to 'resolved', does NOT edit reply text
+    const mgrBCtx = await browser.newContext();
+    const mgrBPage = await mgrBCtx.newPage();
+    try {
+      await loginAs(mgrBPage, "qamanager2", "0000");
+      await openAppTab(mgrBPage, /Hộp Thư Góp Ý/i);
+
+      const cardB = mgrBPage
+        .locator("div.space-y-3 > div")
+        .filter({ hasText: uniqueSubject })
+        .first();
+      await expect(cardB).toBeVisible({ timeout: 15_000 });
+      await expect(cardB.getByText(mgrAReply)).toBeVisible();
+
+      await cardB
+        .getByRole("button", { name: /Phản hồi \/ Cập nhật/i })
+        .click();
+
+      const modalHeadingB = mgrBPage.getByRole("heading", {
+        name: /Phản hồi & Cập nhật góp ý/i,
+      });
+      await expect(modalHeadingB).toBeVisible();
+
+      // Intercept outgoing PATCH to verify UI omits unchanged managerReply
+      let capturedPatchBody: Record<string, unknown> | null = null;
+      const patchPromise = mgrBPage.waitForResponse(
+        (res) =>
+          res.url().includes("/api/feedback") &&
+          res.request().method() === "PATCH"
+      );
+      mgrBPage.on("request", (req) => {
+        if (req.url().includes("/api/feedback") && req.method() === "PATCH") {
+          try {
+            capturedPatchBody = req.postDataJSON() as Record<string, unknown>;
+          } catch {
+            capturedPatchBody = null;
+          }
+        }
+      });
+
+      await mgrBPage.getByLabel(/Trạng thái xử lý/i).selectOption("resolved");
+      await mgrBPage.getByRole("button", { name: /Lưu phản hồi/i }).click();
+
+      const patchResponse = await patchPromise;
+      expect(patchResponse.status()).toBe(200);
+      expect(capturedPatchBody).toEqual({
+        id: createdFeedbackId,
+        status: "resolved",
+      });
+
+      const patchJson = await patchResponse.json();
+      expect(patchJson.item.status).toBe("resolved");
+      expect(patchJson.item.managerReply).toBe(mgrAReply);
+      expect(patchJson.item.repliedAt).toBe(originalRepliedAt);
+
+      await expect(modalHeadingB).toBeHidden({ timeout: 15_000 });
+      await expect(cardB.getByText("Đã xử lý")).toBeVisible();
+      await expect(cardB.getByText(mgrAReply)).toBeVisible();
+    } finally {
+      await mgrBCtx.close();
+    }
+  });
 });

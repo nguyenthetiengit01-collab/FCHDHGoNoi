@@ -20,6 +20,7 @@ import {
 import {
   isFeedbackCategory,
   isFeedbackStatus,
+  resolveManagerReplyUpdate,
   validateCreateFeedbackInput,
   validateManagerUpdateInput,
   type FeedbackCategory,
@@ -448,17 +449,18 @@ export async function PATCH(req: NextRequest) {
       return jsonNoStore({ error: "Không tìm thấy góp ý cần cập nhật." }, 404);
     }
 
-    const normalizedReply =
-      typeof managerReply === "string" ? managerReply.trim() : "";
-    const hasReplyUpdate = normalizedReply.length > 0;
-    const nextManagerReply = hasReplyUpdate
-      ? normalizedReply
-      : existing.manager_reply ?? "";
     const nowIso = new Date().toISOString();
-    const repliedAt = hasReplyUpdate ? nowIso : existing.replied_at ?? null;
-    const repliedByPlayerId = hasReplyUpdate
-      ? auth.player.id
-      : existing.replied_by_player_id ?? null;
+    const resolvedReply = resolveManagerReplyUpdate({
+      incomingReply: managerReply,
+      existingReply: existing.manager_reply,
+      existingRepliedAt: existing.replied_at,
+      existingRepliedByPlayerId: existing.replied_by_player_id,
+      actorPlayerId: auth.player.id,
+      nowIso,
+    });
+    const nextManagerReply = resolvedReply.managerReply;
+    const repliedAt = resolvedReply.repliedAt;
+    const repliedByPlayerId = resolvedReply.repliedByPlayerId;
 
     await db.run(
       `UPDATE player_feedback
