@@ -4,6 +4,7 @@ import fs from "fs";
 import * as XLSX from "xlsx";
 import {
   ensureAuditLogsReady,
+  ensureFeedbackTableReady,
   getAsyncDb,
   getFullAppData,
   recordAuditLog,
@@ -1208,12 +1209,36 @@ export async function POST(req: NextRequest) {
     const prevStatusByName = new Map(
       existingPlayers.map((ep) => [ep.full_name.trim().toLowerCase(), ep.status])
     );
+    const oldPlayerById = new Map(existingPlayers.map((ep) => [ep.id, ep]));
 
-    // Đảm bảo bảng audit_logs đã sẵn sàng TRƯỚC khi mở transaction (tránh DDL/lock lồng nhau)
+    // Đảm bảo bảng audit_logs và player_feedback đã sẵn sàng (đã gỡ ON DELETE CASCADE nếu có) TRƯỚC khi mở transaction
     await ensureAuditLogsReady();
+    await ensureFeedbackTableReady();
 
-    // 9. Thực thi toàn bộ DELETE + INSERT + Lifecycle + Audit trong MỘT DB Transaction nguyên tử
+    // 9. Thực thi toàn bộ DELETE + INSERT + Remap Feedback + Lifecycle + Audit trong MỘT DB Transaction nguyên tử
     await db.transaction(async (tx) => {
+      const existingFeedbackRows = await tx.query<{
+        id: string;
+        player_id: number | null;
+        replied_by_player_id: number | null;
+        player_name_snapshot: string | null;
+        player_short_name_snapshot: string | null;
+        jersey_number_snapshot: number | null;
+        position_snapshot: string | null;
+        replied_by_name_snapshot: string | null;
+      }>(
+        `SELECT
+           id,
+           player_id,
+           replied_by_player_id,
+           player_name_snapshot,
+           player_short_name_snapshot,
+           jersey_number_snapshot,
+           position_snapshot,
+           replied_by_name_snapshot
+         FROM player_feedback`
+      );
+
       await tx.exec(`
         DELETE FROM match_attendances;
         DELETE FROM expenses;
@@ -1377,6 +1402,55 @@ export async function POST(req: NextRequest) {
             exp.amount,
             exp.payer,
             resolvedMatchId,
+          ]
+        );
+      }
+
+      // Remap player_feedback.player_id & replied_by_player_id sang ID cầu thủ mới và bảo toàn snapshot danh tính
+      for (const fb of existingFeedbackRows) {
+        const oldSender =
+          fb.player_id !== null ? oldPlayerById.get(Number(fb.player_id)) : undefined;
+        const senderFullName =
+          oldSender?.full_name?.trim() || fb.player_name_snapshot?.trim() || "";
+        const senderShortName =
+          oldSender?.short_name?.trim() || fb.player_short_name_snapshot?.trim() || "";
+        const senderJersey =
+          oldSender?.jersey_number ?? fb.jersey_number_snapshot ?? null;
+        const senderPosition =
+          oldSender?.position?.trim() || fb.position_snapshot?.trim() || "";
+        const remappedPlayerId = senderFullName
+          ? (playerIdByName.get(senderFullName.toLowerCase()) ?? null)
+          : null;
+
+        const oldReplier =
+          fb.replied_by_player_id !== null
+            ? oldPlayerById.get(Number(fb.replied_by_player_id))
+            : undefined;
+        const replierFullName =
+          oldReplier?.full_name?.trim() || fb.replied_by_name_snapshot?.trim() || "";
+        const remappedRepliedById = replierFullName
+          ? (playerIdByName.get(replierFullName.toLowerCase()) ?? null)
+          : null;
+
+        await tx.run(
+          `UPDATE player_feedback
+           SET player_id = ?,
+               replied_by_player_id = ?,
+               player_name_snapshot = ?,
+               player_short_name_snapshot = ?,
+               jersey_number_snapshot = ?,
+               position_snapshot = ?,
+               replied_by_name_snapshot = ?
+           WHERE id = ?`,
+          [
+            remappedPlayerId,
+            remappedRepliedById,
+            senderFullName,
+            senderShortName,
+            senderJersey,
+            senderPosition,
+            replierFullName,
+            fb.id,
           ]
         );
       }

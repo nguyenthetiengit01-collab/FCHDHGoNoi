@@ -20,21 +20,22 @@
 | Club Dashboard & Analytics Center | Manager | Vitest (`analyticsPhase4.test.ts`, `dashboardIntelligence.test.ts`) + Playwright UI E2E (`phase34`) | **PASS** | Server RBAC + SQLite rollup (Vitest) & UI responsive/accessibility (Playwright) |
 | Finance Ledger, Other Income & Excel 5-Sheet Import/Export | Manager | Playwright E2E (`phase34`) + Vitest (`excelRoundTripP0.test.ts`, `financialApiP1.test.ts`, `financialReconciliationPhase2.test.ts`) | **PASS** | Không thay đổi công thức tài chính, điểm danh hay Excel 5-sheet |
 | Sponsors & Club Posts | Manager / Player | Vitest (`sponsors.test.ts`, `clubPhotoGallery.test.ts`) + Touch target `min-h-11` | **PASS** | Upload controls đạt `min-h-11` trên mobile |
-| **Feedback Center & Mobile Bottom Nav (Phase 3.5 / 3.5.2)** | Player / Manager | Vitest (`feedbackPhase35.test.ts` 6/6, `mobileNav.test.ts` 2/2) + Playwright E2E (`phase35-integrated-uat.spec.ts` 4/4) | **PASS** | Player gửi, Manager lọc/trả lời/cập nhật status (bắt buộc nội dung khi `replied`, bảo toàn phản hồi cũ khi bỏ qua trường), Player đọc phản hồi, thanh điều hướng mobile cố định (`Góp ý` / `Hộp thư`) tại `320–430px`, RBAC/CSRF/IDOR `401/403` |
+| **Feedback Center & Mobile Bottom Nav (Phase 3.5 / 3.5.2 / F-03–F-07)** | Player / Manager | Vitest (`feedbackPhase35.test.ts` 7/7, `feedbackDataIntegrityF05F07.test.ts` 3/3, `mobileNav.test.ts` 2/2) + Playwright E2E (`phase35-integrated-uat.spec.ts` 5/5) | **PASS** | Player gửi, Manager lọc/trả lời/cập nhật status (bắt buộc nội dung khi `replied`, tách riêng cập nhật trạng thái với cập nhật phản hồi, idempotent `replied_at`/`replied_by_player_id`), bảo toàn lịch sử & remap ID sau Import Excel / lưu trữ khi `delete_player` (Local SQLite & Turso Preview), transaction nguyên tử `player_feedback` + `audit_logs`, thanh điều hướng mobile (`Góp ý` / `Hộp thư`) tại `320–430px`, RBAC/CSRF/IDOR `401/403` |
 
 ---
 
 ## 2. Kết quả Quality Gates hợp nhất
 
 > [!NOTE]
-> **Mốc lịch sử Phase 3.5 ban đầu (2026-12-06)**: `44 files / 355 Vitest tests`, `20/20 Playwright E2E` (`phase35-integrated-uat.spec.ts`: `3/3`).
-> Bảng dưới đây phản ánh **trạng thái hiện tại của PR #31** sau các bước bổ sung **Phase 3.5.1 (Environment Hardening)**, **Phase 3.5.2 (Mobile Bottom Nav Refinement)** và **PR #31 Pre-Merge Remediation (2026-12-07)**.
+> - **Mốc lịch sử Phase 3.5 ban đầu (2026-12-06)**: `44 files / 355 Vitest tests`, `20/20 Playwright E2E` (`phase35-integrated-uat.spec.ts`: `3/3`).
+> - **Mốc sau F-04 (2026-12-07)**: `46 files / 369 Vitest tests` (`feedbackPhase35.test.ts`: `7/7`), `22/22 Playwright E2E` (`phase35-integrated-uat.spec.ts`: `5/5`).
+> - **Bảng dưới đây phản ánh trạng thái hiện tại của PR #31** sau khi hoàn tất thêm **F-05 (Bảo toàn lịch sử Feedback qua Import/Delete)**, **F-06 (Đồng bộ tài liệu)** và **F-07 (Transaction nguyên tử Feedback + Audit Log)**.
 
 | Quality Gate | Lệnh thực thi | Kết quả hiện tại (2026-12-07) |
 | :--- | :--- | :---: |
-| **Vitest Unit & Integration** | `npm test -- --maxWorkers=1` | **PASS** — 46 files, 368 tests passed |
+| **Vitest Unit & Integration** | `npm test -- --maxWorkers=1` | **PASS** — 47 files, 372 tests passed (`feedbackPhase35.test.ts`: 7/7, `feedbackDataIntegrityF05F07.test.ts`: 3/3) |
 | **ESLint** | `npm run lint` | **PASS** — 0 errors |
 | **TypeScript** | `npx tsc --noEmit` | **PASS** — 0 errors |
 | **Next.js Production Build** | `npm run build` | **PASS** — 16 routes compiled |
-| **Playwright E2E & Axe WCAG 2.2 AA** | `PLAYWRIGHT_USE_NEXT_START=true npm run test:e2e` | **PASS** — 21/21 tests passed (`phase35-integrated-uat.spec.ts`: 4/4) |
+| **Playwright E2E & Axe WCAG 2.2 AA** | `PLAYWRIGHT_USE_NEXT_START=true npm run test:e2e` | **PASS** — 22/22 tests passed (`phase35-integrated-uat.spec.ts`: 5/5) |
 | **Bundled SQLite Integrity (`data/gonoifc.sqlite`)** | `Get-FileHash -Algorithm SHA256` | **PRESERVED** (`A3D978C260BFB31D74BD81EC3C347825F872398345970CFFFEB0D44A23215590`) |

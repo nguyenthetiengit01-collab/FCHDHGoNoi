@@ -22,7 +22,8 @@
 
 ## 2. Workstream C — Authenticated Feedback Center
 - **Database (`src/lib/db.ts`)**:
-  - Thêm bảng `player_feedback` và 2 index (`idx_player_feedback_player_created`, `idx_player_feedback_status_created`) theo cơ chế additive, idempotent trong `initSchema()` và `ensureFeedbackTableReady()`.
+  - Bảng `player_feedback` và 2 index (`idx_player_feedback_player_created`, `idx_player_feedback_status_created`) theo cơ chế additive, idempotent trong `initSchema()` và `ensureFeedbackTableReady()`.
+  - **F-05 Data Integrity**: Gỡ bỏ `ON DELETE CASCADE` khỏi `player_feedback.player_id` (tự động migrate an toàn bảng cũ nếu tồn tại mà không mất dữ liệu) và bổ sung các cột snapshot danh tính (`player_name_snapshot`, `player_short_name_snapshot`, `jersey_number_snapshot`, `position_snapshot`, `replied_by_name_snapshot`) để hành vi lưu trữ thống nhất giữa Local SQLite (`PRAGMA foreign_keys = ON/OFF`) và Turso.
 - **Domain & Validation (`src/lib/feedback.ts`)**:
   - 6 danh mục: `bug`, `ui`, `schedule_rsvp`, `profile`, `finance_workflow`, `feature`.
   - 5 trạng thái: `new`, `reviewing`, `replied`, `resolved`, `closed`.
@@ -42,15 +43,17 @@
 
 ## 3. Workstream D — UAT, Security Testing & Deliverables
 - **Vitest**:
-  - `src/lib/feedbackPhase35.test.ts`: **6/6 tests pass** (validation, sanitization, `status=replied` bắt buộc `managerReply`, bảo toàn `manager_reply` cũ khi bỏ qua trường, auth 401, RBAC 403, IDOR 403, CSRF 403, DTO PII exclusion, audit log, rate limit 429).
+  - `src/lib/feedbackPhase35.test.ts`: **7/7 tests pass** (validation, sanitization, `status=replied` bắt buộc `managerReply`, bảo toàn `manager_reply` + metadata khi bỏ qua/`null`/rỗng/khoảng trắng, tách biệt status-only update với reply edit và idempotent `replied_at`/`replied_by_player_id`, auth 401, RBAC 403, IDOR 403, CSRF 403, DTO PII exclusion, audit log, rate limit 429).
+  - `src/lib/feedbackDataIntegrityF05F07.test.ts`: **3/3 tests pass** (F-05 bảo toàn & remap lịch sử Feedback qua Import Excel và `delete_player` trên Local SQLite bật `PRAGMA foreign_keys = ON` + migration gỡ `ON DELETE CASCADE`; F-05 nhất quán trên Turso Preview `@libsql/client`; F-07 rollback nguyên tử `player_feedback` khi ghi `audit_logs` thất bại).
   - `src/lib/environmentHardeningPhase351.test.ts`: **9/9 tests pass** (suy xuất HMAC secret từ `AUTH_SECRET`, cô lập namespace Upstash Redis theo `VERCEL_ENV` + `VERCEL_GIT_COMMIT_REF`).
   - `src/lib/mobileNav.test.ts`: **2/2 tests pass** (cấu hình 4 tab chính trên bottom bar & trạng thái `isMobileMoreTabActive` cho Player và Manager).
-  - Tổng toàn bộ Vitest suite: **46/46 files, 368/368 tests pass**.
-- **Playwright UAT (`tests/e2e/phase35-integrated-uat.spec.ts`)**: **4/4 tests pass** trên QA SQLite cô lập (`os.tmpdir()`) (tổng toàn bộ E2E suite: **21/21 tests pass**):
+  - Tổng toàn bộ Vitest suite: **47/47 files, 372/372 tests pass** (tăng từ mốc `46 files / 369 tests` sau F-04).
+- **Playwright UAT (`tests/e2e/phase35-integrated-uat.spec.ts`)**: **5/5 tests pass** trên QA SQLite cô lập (`os.tmpdir()`) (tổng toàn bộ E2E suite: **22/22 tests pass**):
   1. `/cau-thu/999999` not-found accessibility, skip-link, touch targets, 0 overflow.
   2. Luồng đầy đủ `qaplayer1` (Login → Schedule RSVP → Feedback Center empty/error/submit) → `qamanager` (Inbox filter → Reply + Status update, 0 PII leak) → `qaplayer1` (đọc phản hồi Manager) ở cả `390px` và `1440px` với 0 vi phạm axe WCAG 2.2 AA.
   3. Negative security & RBAC tests (Guest `401`, Player `PATCH` `403`, CSRF `403`, bad payload `400`, cross-player `qaplayer2` isolation `403`).
   4. **Phase 3.5.2 Mobile Bottom Navigation Refinement**: xác minh Guest bị ẩn thanh điều hướng; Player bấm trực tiếp **Góp ý** và Manager bấm trực tiếp **Hộp thư** (mở đúng tab `Hộp thư BQL`) tại `320px`, `360px`, `390px`, `430px`; vùng chạm `>= 44×44px`; 0 tràn ngang; 0 vi phạm axe WCAG 2.2 AA; menu **Thêm** truy cập đủ tab phụ; giao diện desktop `1440px` giữ nguyên.
+  5. **F-04 Multi-Manager Status-Only Update**: `qamanager` trả lời góp ý → `qamanager2` mở góp ý chỉ đổi trạng thái sang `Đã xử lý`, kiểm chứng payload `PATCH` không gửi `managerReply`, nội dung phản hồi và `repliedAt` của `qamanager` giữ nguyên tuyệt đối.
 
 ---
 
@@ -60,11 +63,12 @@
   - `src/lib/rateLimitNamespace.ts` tách namespace Upstash Redis free-tier cho Preview (`:pv:<branchHash>`) và giữ nguyên prefix Production.
 - **Phase 3.5.2 — Mobile Bottom Navigation Refinement**:
   - `src/lib/mobileNav.ts` + `src/components/TeamManagerApp.tsx`: đưa Feedback lên thanh điều hướng cố định dưới cùng (`Điểm danh` • `Đội hình` • `Cá nhân` • **Góp ý** • `Thêm` cho Player; `Điểm danh` • `Thu tiền` • `Sổ quỹ` • **Hộp thư** • `Thêm` cho Manager), tái sử dụng `activeTab === "feedback"` và `FeedbackCenterTab`.
-- **PR #31 Pre-Merge Remediation (2026-12-07)**:
-  - Siết server-side validation trong `validateManagerUpdateInput()` (`src/lib/feedback.ts`): từ chối `status === "replied"` khi thiếu hoặc rỗng `managerReply`.
-  - Chặn lỗi âm thầm xóa `manager_reply` cũ trong `PATCH /api/feedback` (`src/app/api/feedback/route.ts`) khi trường `managerReply` bị bỏ qua.
-  - Bổ sung unit + API integration tests xác nhận lỗi validation không làm thay đổi DB và không ghi audit log giả.
-  - Đồng bộ tài liệu hướng dẫn và báo cáo nghiệm thu theo kết quả kiểm thử mới nhất.
+- **PR #31 Pre-Merge & Final Review Remediation (F-03, F-04, F-05, F-06, F-07 — 2026-12-07)**:
+  - **F-03**: Siết `validateManagerUpdateInput()` (`src/lib/feedback.ts`): từ chối `status === "replied"` khi thiếu/rỗng `managerReply`; với trạng thái khác `replied`, bỏ qua/`null`/rỗng/khoảng trắng đều không làm mất `manager_reply`, `replied_at`, `replied_by_player_id`.
+  - **F-04**: Tách biệt cập nhật trạng thái với cập nhật nội dung phản hồi qua `buildManagerUpdatePayload()` (`FeedbackCenterTab.tsx`) và `resolveManagerReplyUpdate()` (`route.ts`); xử lý idempotent khi nhận lại đúng nội dung đang lưu, chỉ cập nhật `replied_at` và `replied_by_player_id` khi nội dung phản hồi thực sự thay đổi.
+  - **F-05**: Gỡ `ON DELETE CASCADE` khỏi `player_feedback`, bổ sung snapshot danh tính người gửi/người phản hồi; trong `POST /api/import` remap nguyên tử `player_id` & `replied_by_player_id` theo tên cầu thủ sau khi tái tạo `players`; trong `delete_player` (`src/app/api/team/route.ts`) lưu snapshot và tách `player_id = NULL` / `replied_by_player_id = NULL` thay vì xóa lịch sử Feedback — bảo đảm hành vi đồng nhất giữa Local SQLite và Turso.
+  - **F-06**: Đồng bộ tài liệu hướng dẫn và báo cáo nghiệm thu theo kết quả kiểm thử thực tế mới nhất.
+  - **F-07**: Bọc `UPDATE player_feedback` và `recordAuditLog({ ..., tx })` trong cùng một `db.transaction()` tại `PATCH /api/feedback`, đảm bảo rollback toàn bộ nếu ghi `audit_logs` thất bại.
 - **Tài liệu bàn giao trong `docs/`**:
   - `docs/phase-3-integrated-acceptance-report.md`
   - `docs/phase-3.5-implementation-report.md`

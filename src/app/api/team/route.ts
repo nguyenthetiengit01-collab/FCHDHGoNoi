@@ -4,6 +4,7 @@ import {
   getFullAppData,
   seedAsyncInitialDataIfNeeded,
   ensureClubPostsReady,
+  ensureFeedbackTableReady,
   ensureSponsorsReady,
   recordAuditLog,
 } from "@/lib/db";
@@ -740,8 +741,48 @@ export async function POST(req: NextRequest) {
       }
 
       case "delete_player": {
-        const { id } = payload;
-        await db.run("DELETE FROM players WHERE id = ?", [Number(id)]);
+        const playerId = Number(payload.id);
+        await ensureFeedbackTableReady();
+        await db.transaction(async (tx) => {
+          const targetPlayer = await tx.queryOne<{
+            id: number;
+            full_name: string | null;
+            short_name: string | null;
+            jersey_number: number | null;
+            position: string | null;
+          }>(
+            `SELECT id, full_name, short_name, jersey_number, position FROM players WHERE id = ? LIMIT 1`,
+            [playerId]
+          );
+
+          if (targetPlayer) {
+            await tx.run(
+              `UPDATE player_feedback
+               SET player_id = NULL,
+                   player_name_snapshot = CASE WHEN player_name_snapshot = '' THEN ? ELSE player_name_snapshot END,
+                   player_short_name_snapshot = CASE WHEN player_short_name_snapshot = '' THEN ? ELSE player_short_name_snapshot END,
+                   jersey_number_snapshot = COALESCE(jersey_number_snapshot, ?),
+                   position_snapshot = CASE WHEN position_snapshot = '' THEN ? ELSE position_snapshot END
+               WHERE player_id = ?`,
+              [
+                targetPlayer.full_name || "",
+                targetPlayer.short_name || "",
+                targetPlayer.jersey_number ?? null,
+                targetPlayer.position || "",
+                playerId,
+              ]
+            );
+            await tx.run(
+              `UPDATE player_feedback
+               SET replied_by_player_id = NULL,
+                   replied_by_name_snapshot = CASE WHEN replied_by_name_snapshot = '' THEN ? ELSE replied_by_name_snapshot END
+               WHERE replied_by_player_id = ?`,
+              [targetPlayer.full_name || "", playerId]
+            );
+          }
+
+          await tx.run("DELETE FROM players WHERE id = ?", [playerId]);
+        });
         break;
       }
 

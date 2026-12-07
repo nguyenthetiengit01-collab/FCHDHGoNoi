@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
+  ensureAuditLogsReady,
   ensureFeedbackTableReady,
   getAsyncDb,
   recordAuditLog,
@@ -45,7 +46,7 @@ const localFeedbackRateBuckets = new Map<
 
 interface FeedbackRow {
   id: string;
-  player_id: number;
+  player_id: number | null;
   player_name: string | null;
   player_short_name: string | null;
   jersey_number: number | null;
@@ -56,6 +57,8 @@ interface FeedbackRow {
   page_path: string;
   status: string;
   manager_reply: string;
+  replied_by_player_id: number | null;
+  replied_by_name: string | null;
   replied_at: string | null;
   created_at: string;
   updated_at: string;
@@ -75,7 +78,10 @@ function mapFeedbackRowToDto(row: FeedbackRow): FeedbackItemDto {
 
   return {
     id: row.id,
-    playerId: Number(row.player_id),
+    playerId:
+      row.player_id === null || row.player_id === undefined
+        ? null
+        : Number(row.player_id),
     playerName: row.player_name ?? undefined,
     playerShortName: row.player_short_name ?? undefined,
     jerseyNumber: row.jersey_number ?? null,
@@ -86,6 +92,12 @@ function mapFeedbackRowToDto(row: FeedbackRow): FeedbackItemDto {
     pagePath: row.page_path || "/",
     status,
     managerReply: row.manager_reply || "",
+    repliedByPlayerId:
+      row.replied_by_player_id === null ||
+      row.replied_by_player_id === undefined
+        ? null
+        : Number(row.replied_by_player_id),
+    repliedByName: row.replied_by_name ?? undefined,
     repliedAt: row.replied_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -195,15 +207,18 @@ const BASE_FEEDBACK_SELECT = `
     f.page_path,
     f.status,
     f.manager_reply,
+    f.replied_by_player_id,
     f.replied_at,
     f.created_at,
     f.updated_at,
-    p.full_name AS player_name,
-    p.short_name AS player_short_name,
-    p.jersey_number,
-    p.position
+    COALESCE(p.full_name, NULLIF(f.player_name_snapshot, '')) AS player_name,
+    COALESCE(p.short_name, NULLIF(f.player_short_name_snapshot, '')) AS player_short_name,
+    COALESCE(p.jersey_number, f.jersey_number_snapshot) AS jersey_number,
+    COALESCE(p.position, NULLIF(f.position_snapshot, '')) AS position,
+    COALESCE(rp.full_name, NULLIF(f.replied_by_name_snapshot, '')) AS replied_by_name
   FROM player_feedback f
   LEFT JOIN players p ON p.id = f.player_id
+  LEFT JOIN players rp ON rp.id = f.replied_by_player_id
 `;
 
 export async function GET(req: NextRequest) {
@@ -242,11 +257,15 @@ export async function GET(req: NextRequest) {
       }
 
       if (idParam) {
-        const targetRow = await db.queryOne<{ id: string; player_id: number }>(
+        const targetRow = await db.queryOne<{ id: string; player_id: number | null }>(
           `SELECT id, player_id FROM player_feedback WHERE id = ? LIMIT 1`,
           [idParam]
         );
-        if (targetRow && Number(targetRow.player_id) !== auth.player.id) {
+        if (
+          targetRow &&
+          (targetRow.player_id === null ||
+            Number(targetRow.player_id) !== auth.player.id)
+        ) {
           return jsonNoStore(
             { error: "Bạn không có quyền xem góp ý của thành viên khác." },
             403
@@ -352,9 +371,27 @@ export async function POST(req: NextRequest) {
         replied_by_player_id,
         replied_at,
         created_at,
-        updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, 'new', '', NULL, NULL, ?, ?)`,
-      [id, auth.player.id, category, subject, message, pagePath, nowIso, nowIso]
+        updated_at,
+        player_name_snapshot,
+        player_short_name_snapshot,
+        jersey_number_snapshot,
+        position_snapshot,
+        replied_by_name_snapshot
+      ) VALUES (?, ?, ?, ?, ?, ?, 'new', '', NULL, NULL, ?, ?, ?, ?, ?, ?, '')`,
+      [
+        id,
+        auth.player.id,
+        category,
+        subject,
+        message,
+        pagePath,
+        nowIso,
+        nowIso,
+        auth.player.full_name || "",
+        auth.player.short_name || "",
+        auth.player.jersey_number ?? null,
+        auth.player.position || "",
+      ]
     );
 
     const item: FeedbackItemDto = {
@@ -370,6 +407,8 @@ export async function POST(req: NextRequest) {
       pagePath,
       status: "new",
       managerReply: "",
+      repliedByPlayerId: null,
+      repliedByName: undefined,
       repliedAt: null,
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -419,8 +458,11 @@ export async function PATCH(req: NextRequest) {
     const { id, status, managerReply } = validation.data;
     const db = getAsyncDb();
     await ensureFeedbackTableReady();
+    await ensureAuditLogsReady();
 
-    const existing = await db.queryOne<FeedbackRow & { replied_by_player_id: number | null }>(
+    const existing = await db.queryOne<
+      FeedbackRow & { replied_by_name_snapshot: string | null }
+    >(
       `SELECT
          f.id,
          f.player_id,
@@ -434,12 +476,15 @@ export async function PATCH(req: NextRequest) {
          f.replied_at,
          f.created_at,
          f.updated_at,
-         p.full_name AS player_name,
-         p.short_name AS player_short_name,
-         p.jersey_number,
-         p.position
+         f.replied_by_name_snapshot,
+         COALESCE(p.full_name, NULLIF(f.player_name_snapshot, '')) AS player_name,
+         COALESCE(p.short_name, NULLIF(f.player_short_name_snapshot, '')) AS player_short_name,
+         COALESCE(p.jersey_number, f.jersey_number_snapshot) AS jersey_number,
+         COALESCE(p.position, NULLIF(f.position_snapshot, '')) AS position,
+         COALESCE(rp.full_name, NULLIF(f.replied_by_name_snapshot, '')) AS replied_by_name
        FROM player_feedback f
        LEFT JOIN players p ON p.id = f.player_id
+       LEFT JOIN players rp ON rp.id = f.replied_by_player_id
        WHERE f.id = ?
        LIMIT 1`,
       [id]
@@ -449,42 +494,60 @@ export async function PATCH(req: NextRequest) {
       return jsonNoStore({ error: "Không tìm thấy góp ý cần cập nhật." }, 404);
     }
 
+    const actorPlayer = auth.player;
     const nowIso = new Date().toISOString();
     const resolvedReply = resolveManagerReplyUpdate({
       incomingReply: managerReply,
       existingReply: existing.manager_reply,
       existingRepliedAt: existing.replied_at,
       existingRepliedByPlayerId: existing.replied_by_player_id,
-      actorPlayerId: auth.player.id,
+      actorPlayerId: actorPlayer.id,
       nowIso,
     });
     const nextManagerReply = resolvedReply.managerReply;
     const repliedAt = resolvedReply.repliedAt;
     const repliedByPlayerId = resolvedReply.repliedByPlayerId;
+    const nextRepliedByNameSnapshot = resolvedReply.replyChanged
+      ? actorPlayer.full_name || ""
+      : existing.replied_by_name_snapshot || existing.replied_by_name || "";
 
-    await db.run(
-      `UPDATE player_feedback
-       SET status = ?,
-           manager_reply = ?,
-           replied_by_player_id = ?,
-           replied_at = ?,
-           updated_at = ?
-       WHERE id = ?`,
-      [status, nextManagerReply, repliedByPlayerId, repliedAt, nowIso, id]
-    );
+    await db.transaction(async (tx) => {
+      await tx.run(
+        `UPDATE player_feedback
+         SET status = ?,
+             manager_reply = ?,
+             replied_by_player_id = ?,
+             replied_by_name_snapshot = ?,
+             replied_at = ?,
+             updated_at = ?
+         WHERE id = ?`,
+        [
+          status,
+          nextManagerReply,
+          repliedByPlayerId,
+          nextRepliedByNameSnapshot,
+          repliedAt,
+          nowIso,
+          id,
+        ]
+      );
 
-    await recordAuditLog({
-      actorId: auth.player.id,
-      actorName: auth.player.full_name,
-      actorRole: "manager",
-      action: "feedback_manager_update",
-      summary: `Cập nhật góp ý #${id.slice(0, 8)} -> ${status}`,
+      await recordAuditLog({
+        actorId: actorPlayer.id,
+        actorName: actorPlayer.full_name,
+        actorRole: "manager",
+        action: "feedback_manager_update",
+        summary: `Cập nhật góp ý #${id.slice(0, 8)} -> ${status}`,
+        tx,
+      });
     });
 
     const item = mapFeedbackRowToDto({
       ...existing,
       status,
       manager_reply: nextManagerReply,
+      replied_by_player_id: repliedByPlayerId,
+      replied_by_name: nextRepliedByNameSnapshot || null,
       replied_at: repliedAt,
       updated_at: nowIso,
     });

@@ -38,7 +38,7 @@ export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
 
 export interface FeedbackItemDto {
   id: string;
-  playerId: number;
+  playerId: number | null;
   playerName?: string;
   playerShortName?: string;
   jerseyNumber?: number | null;
@@ -49,6 +49,8 @@ export interface FeedbackItemDto {
   pagePath: string;
   status: FeedbackStatus;
   managerReply: string;
+  repliedByPlayerId?: number | null;
+  repliedByName?: string;
   repliedAt: string | null;
   createdAt: string;
   updatedAt: string;
