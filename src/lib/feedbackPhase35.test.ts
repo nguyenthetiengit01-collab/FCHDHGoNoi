@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { NextRequest } from "next/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
 import {
   FEEDBACK_CATEGORIES,
@@ -229,6 +229,83 @@ describe("Phase 3.5 — Feedback Validation & Sanitization", () => {
         id: "fb-123",
         status: "archived",
         managerReply: "Ok",
+      }).ok
+    ).toBe(false);
+  });
+
+  it("validateManagerUpdateInput requires non-empty managerReply for replied and preserves omitted reply for other statuses", () => {
+    expect(
+      validateManagerUpdateInput({
+        id: "fb-123",
+        status: "replied",
+      }).ok
+    ).toBe(false);
+
+    expect(
+      validateManagerUpdateInput({
+        id: "fb-123",
+        status: "replied",
+        managerReply: "",
+      }).ok
+    ).toBe(false);
+
+    expect(
+      validateManagerUpdateInput({
+        id: "fb-123",
+        status: "replied",
+        managerReply: "   \n\t  ",
+      }).ok
+    ).toBe(false);
+
+    expect(
+      validateManagerUpdateInput({
+        id: "fb-123",
+        status: "replied",
+        managerReply: null,
+      }).ok
+    ).toBe(false);
+
+    const validReplied = validateManagerUpdateInput({
+      id: "fb-123",
+      status: "replied",
+      managerReply: "  Đã tiếp nhận và xử lý.  ",
+    });
+    expect(validReplied.ok).toBe(true);
+    if (validReplied.ok) {
+      expect(validReplied.data.managerReply).toBe("Đã tiếp nhận và xử lý.");
+    }
+
+    for (const status of ["new", "reviewing", "resolved", "closed"] as const) {
+      const omitted = validateManagerUpdateInput({ id: "fb-123", status });
+      expect(omitted.ok).toBe(true);
+      if (omitted.ok) {
+        expect(omitted.data.managerReply).toBeUndefined();
+      }
+
+      const nullReply = validateManagerUpdateInput({
+        id: "fb-123",
+        status,
+        managerReply: null,
+      });
+      expect(nullReply.ok).toBe(true);
+      if (nullReply.ok) {
+        expect(nullReply.data.managerReply).toBeUndefined();
+      }
+    }
+
+    expect(
+      validateManagerUpdateInput({
+        id: "fb-123",
+        status: "resolved",
+        managerReply: 12345,
+      }).ok
+    ).toBe(false);
+
+    expect(
+      validateManagerUpdateInput({
+        id: "fb-123",
+        status: "resolved",
+        managerReply: "x".repeat(2001),
       }).ok
     ).toBe(false);
   });
@@ -635,5 +712,229 @@ describe("Phase 3.5 — /api/feedback Integration Tests", () => {
       })
     );
     expect(rateLimitedRes.status).toBe(429);
+  });
+
+  it("rejects empty/missing managerReply when status=replied without mutating DB, and preserves existing reply when managerReply is omitted", async () => {
+    vi.resetModules();
+    const { sqlitePath } = createTempFeedbackDb();
+    process.env.USE_LOCAL_SQLITE = "true";
+    process.env.SQLITE_DB_PATH = sqlitePath;
+
+    const {
+      PATCH: isolatedPatchFeedbackRoute,
+      POST: isolatedPostFeedbackRoute,
+    } = await import("@/app/api/feedback/route");
+
+    const p1Cookie = makeCookie({
+      id: 1,
+      code_order: 1,
+      full_name: "Nguyễn Văn Một",
+      short_name: "Một",
+      jersey_number: 7,
+      position: "MF",
+      role: "Thành viên",
+      access_role: "player",
+      pin_code: "1234",
+    });
+
+    const mgrCookie = makeCookie({
+      id: 3,
+      code_order: 3,
+      full_name: "Lê Quản Lý",
+      short_name: "Quản Lý",
+      jersey_number: 1,
+      position: "GK",
+      role: "Đội trưởng",
+      access_role: "manager",
+      pin_code: "9999",
+    });
+
+    // Player creates feedback
+    const createRes = await isolatedPostFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: p1Cookie,
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          category: "bug",
+          subject: "Kiểm tra phản hồi BQL",
+          message: "Đảm bảo câu trả lời cũ không bị xóa khi cập nhật trạng thái.",
+          pagePath: "/lich-thi-dau",
+        }),
+      })
+    );
+    expect(createRes.status).toBe(201);
+    const feedbackId: string = (await createRes.json()).item.id;
+
+    // 1. Failed validation: status=replied with missing managerReply -> 400 & no DB mutation
+    const missingReplyRes = await isolatedPatchFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: mgrCookie,
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          id: feedbackId,
+          status: "replied",
+        }),
+      })
+    );
+    expect(missingReplyRes.status).toBe(400);
+
+    // 2. Failed validation: status=replied with whitespace managerReply -> 400 & no DB mutation
+    const blankReplyRes = await isolatedPatchFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: mgrCookie,
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          id: feedbackId,
+          status: "replied",
+          managerReply: "   ",
+        }),
+      })
+    );
+    expect(blankReplyRes.status).toBe(400);
+
+    // Confirm row remained untouched in DB and no audit_logs written
+    const checkBeforeRaw = new DatabaseSync(sqlitePath);
+    try {
+      const row = checkBeforeRaw
+        .prepare("SELECT status, manager_reply, replied_at FROM player_feedback WHERE id = ?")
+        .get(feedbackId) as { status: string; manager_reply: string; replied_at: string | null };
+      expect(row.status).toBe("new");
+      expect(row.manager_reply).toBe("");
+      expect(row.replied_at).toBeNull();
+
+      const auditCount = checkBeforeRaw
+        .prepare("SELECT COUNT(*) AS cnt FROM audit_logs WHERE action = ?")
+        .get("feedback_manager_update") as { cnt: number };
+      expect(auditCount.cnt).toBe(0);
+    } finally {
+      checkBeforeRaw.close();
+    }
+
+    // 3. Valid reply sets managerReply and repliedAt
+    const originalReply = "BQL đã tiếp nhận và sẽ xử lý trong tuần này.";
+    const validReplyRes = await isolatedPatchFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: mgrCookie,
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          id: feedbackId,
+          status: "replied",
+          managerReply: originalReply,
+        }),
+      })
+    );
+    expect(validReplyRes.status).toBe(200);
+    const validReplyJson = await validReplyRes.json();
+    const originalRepliedAt = validReplyJson.item.repliedAt;
+    expect(validReplyJson.item.managerReply).toBe(originalReply);
+    expect(originalRepliedAt).toBeTruthy();
+
+    // 4. Another failed validation (status=replied, empty managerReply) must NOT alter existing reply/status
+    const failedOverExistingRes = await isolatedPatchFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: mgrCookie,
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          id: feedbackId,
+          status: "replied",
+          managerReply: "",
+        }),
+      })
+    );
+    expect(failedOverExistingRes.status).toBe(400);
+
+    // 5. Status transition with omitted managerReply must preserve existing manager_reply & replied_at
+    const resolveWithoutReplyField = await isolatedPatchFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: mgrCookie,
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          id: feedbackId,
+          status: "resolved",
+        }),
+      })
+    );
+    expect(resolveWithoutReplyField.status).toBe(200);
+    const resolvedJson = await resolveWithoutReplyField.json();
+    expect(resolvedJson.item.status).toBe("resolved");
+    expect(resolvedJson.item.managerReply).toBe(originalReply);
+    expect(resolvedJson.item.repliedAt).toBe(originalRepliedAt);
+
+    // 6. Status transition with managerReply: null must also preserve existing manager_reply & replied_at
+    const closeWithNullReply = await isolatedPatchFeedbackRoute(
+      new NextRequest("http://localhost/api/feedback", {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          cookie: mgrCookie,
+          origin: "http://localhost",
+          host: "localhost",
+        },
+        body: JSON.stringify({
+          id: feedbackId,
+          status: "closed",
+          managerReply: null,
+        }),
+      })
+    );
+    expect(closeWithNullReply.status).toBe(200);
+    const closedJson = await closeWithNullReply.json();
+    expect(closedJson.item.status).toBe("closed");
+    expect(closedJson.item.managerReply).toBe(originalReply);
+    expect(closedJson.item.repliedAt).toBe(originalRepliedAt);
+
+    // Verify DB state and exact audit_logs count (only 3 successful updates, not the 3 rejected 400s)
+    const checkAfterRaw = new DatabaseSync(sqlitePath);
+    try {
+      const row = checkAfterRaw
+        .prepare("SELECT status, manager_reply, replied_at, replied_by_player_id FROM player_feedback WHERE id = ?")
+        .get(feedbackId) as {
+        status: string;
+        manager_reply: string;
+        replied_at: string | null;
+        replied_by_player_id: number | null;
+      };
+      expect(row.status).toBe("closed");
+      expect(row.manager_reply).toBe(originalReply);
+      expect(row.replied_at).toBe(originalRepliedAt);
+      expect(row.replied_by_player_id).toBe(3);
+
+      const auditCount = checkAfterRaw
+        .prepare("SELECT COUNT(*) AS cnt FROM audit_logs WHERE action = ?")
+        .get("feedback_manager_update") as { cnt: number };
+      expect(auditCount.cnt).toBe(3);
+    } finally {
+      checkAfterRaw.close();
+    }
   });
 });

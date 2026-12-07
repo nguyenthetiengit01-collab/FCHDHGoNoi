@@ -70,7 +70,7 @@ export interface CreateFeedbackInput {
 export interface ManagerUpdateFeedbackInput {
   id: string;
   status: FeedbackStatus;
-  managerReply: string;
+  managerReply?: string;
 }
 
 export function isFeedbackCategory(value: unknown): value is FeedbackCategory {
@@ -209,16 +209,29 @@ export function validateManagerUpdateInput(
     return { ok: false, error: "Trạng thái xử lý không hợp lệ." };
   }
 
-  if (obj.managerReply !== undefined && obj.managerReply !== null && typeof obj.managerReply !== "string") {
+  if (
+    obj.managerReply !== undefined &&
+    obj.managerReply !== null &&
+    typeof obj.managerReply !== "string"
+  ) {
     return { ok: false, error: "Nội dung phản hồi không hợp lệ." };
   }
-  const managerReply =
-    typeof obj.managerReply === "string" ? obj.managerReply.trim() : "";
 
-  if (managerReply.length > 2000) {
+  const managerReply =
+    typeof obj.managerReply === "string" ? obj.managerReply.trim() : undefined;
+
+  if (managerReply !== undefined && managerReply.length > 2000) {
     return {
       ok: false,
       error: "Nội dung phản hồi tối đa 2000 ký tự.",
+    };
+  }
+
+  if (obj.status === "replied" && (!managerReply || managerReply.length === 0)) {
+    return {
+      ok: false,
+      error:
+        "Vui lòng nhập nội dung phản hồi khi chuyển trạng thái sang Đã phản hồi.",
     };
   }
 
@@ -227,7 +240,7 @@ export function validateManagerUpdateInput(
     data: {
       id,
       status: obj.status,
-      managerReply,
+      ...(managerReply !== undefined ? { managerReply } : {}),
     },
   };
 }

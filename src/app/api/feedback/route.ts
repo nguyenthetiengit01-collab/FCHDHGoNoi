@@ -448,11 +448,17 @@ export async function PATCH(req: NextRequest) {
       return jsonNoStore({ error: "Không tìm thấy góp ý cần cập nhật." }, 404);
     }
 
+    const hasReplyUpdate = managerReply !== undefined;
+    const nextManagerReply = hasReplyUpdate
+      ? managerReply
+      : existing.manager_reply ?? "";
     const nowIso = new Date().toISOString();
     const repliedAt =
-      managerReply.length > 0 ? nowIso : existing.replied_at ?? null;
+      hasReplyUpdate && managerReply.length > 0
+        ? nowIso
+        : existing.replied_at ?? null;
     const repliedByPlayerId =
-      managerReply.length > 0
+      hasReplyUpdate && managerReply.length > 0
         ? auth.player.id
         : existing.replied_by_player_id ?? null;
 
@@ -464,7 +470,7 @@ export async function PATCH(req: NextRequest) {
            replied_at = ?,
            updated_at = ?
        WHERE id = ?`,
-      [status, managerReply, repliedByPlayerId, repliedAt, nowIso, id]
+      [status, nextManagerReply, repliedByPlayerId, repliedAt, nowIso, id]
     );
 
     await recordAuditLog({
@@ -478,7 +484,7 @@ export async function PATCH(req: NextRequest) {
     const item = mapFeedbackRowToDto({
       ...existing,
       status,
-      manager_reply: managerReply,
+      manager_reply: nextManagerReply,
       replied_at: repliedAt,
       updated_at: nowIso,
     });

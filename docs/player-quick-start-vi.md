@@ -15,12 +15,12 @@ Tài liệu hướng dẫn anh em cầu thủ sử dụng hệ thống **Staging
 1. Chọn tab **Lịch, Thông Báo & Điểm Danh** (trên điện thoại: biểu tượng **Điểm danh** ở thanh dưới cùng).
 2. Xem thời gian, địa điểm sân và đối thủ của trận sắp tới.
 3. Nhấn **Có Mặt** (nếu tham gia) hoặc **Báo Vắng** (nếu bận) trước giờ bóng lăn để Ban Quản Lý chốt đội hình và xuất danh sách trận đấu.
-4. Bạn cũng có thể bấm **Xem Bảng Thu Trận** (tab **Bảng thu**) để theo dõi minh bạch các trận đã đá và tiền quỹ đã đóng.
+4. Bạn cũng có thể xem **Bảng Thu Trận** (trên máy tính: tab **Bảng thu**; trên điện thoại: mở mục **Thêm** ở góc phải thanh dưới cùng) để theo dõi minh bạch các trận đã đá và tiền quỹ đã đóng.
 
 ---
 
 ## 3. Gửi Góp Ý & Báo Lỗi (Feedback Center)
-1. Chọn tab **Góp Ý & Báo Lỗi** (trên điện thoại: biểu tượng **Góp ý** hoặc trong mục **Thêm**).
+1. Trên điện thoại: chạm trực tiếp biểu tượng **Góp ý** trên thanh điều hướng cố định dưới cùng (`Điểm danh` • `Đội hình` • `Cá nhân` • **Góp ý** • `Thêm`). Trên máy tính: chọn tab **Góp Ý & Báo Lỗi**.
 2. Chọn **Phân loại góp ý**:
    - *Báo lỗi hệ thống*: Khi gặp lỗi hiển thị, nút không bấm được, hoặc thông báo lỗi.
    - *Cải thiện giao diện*: Góp ý bố cục, cỡ chữ, màu sắc trên điện thoại/máy tính.
