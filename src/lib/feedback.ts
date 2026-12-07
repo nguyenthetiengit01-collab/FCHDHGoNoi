@@ -217,23 +217,25 @@ export function validateManagerUpdateInput(
     return { ok: false, error: "Nội dung phản hồi không hợp lệ." };
   }
 
-  const managerReply =
-    typeof obj.managerReply === "string" ? obj.managerReply.trim() : undefined;
+  const trimmedReply =
+    typeof obj.managerReply === "string" ? obj.managerReply.trim() : "";
 
-  if (managerReply !== undefined && managerReply.length > 2000) {
+  if (trimmedReply.length > 2000) {
     return {
       ok: false,
       error: "Nội dung phản hồi tối đa 2000 ký tự.",
     };
   }
 
-  if (obj.status === "replied" && (!managerReply || managerReply.length === 0)) {
+  if (obj.status === "replied" && trimmedReply.length === 0) {
     return {
       ok: false,
       error:
         "Vui lòng nhập nội dung phản hồi khi chuyển trạng thái sang Đã phản hồi.",
     };
   }
+
+  const managerReply = trimmedReply.length > 0 ? trimmedReply : undefined;
 
   return {
     ok: true,

@@ -448,19 +448,17 @@ export async function PATCH(req: NextRequest) {
       return jsonNoStore({ error: "Không tìm thấy góp ý cần cập nhật." }, 404);
     }
 
-    const hasReplyUpdate = managerReply !== undefined;
+    const normalizedReply =
+      typeof managerReply === "string" ? managerReply.trim() : "";
+    const hasReplyUpdate = normalizedReply.length > 0;
     const nextManagerReply = hasReplyUpdate
-      ? managerReply
+      ? normalizedReply
       : existing.manager_reply ?? "";
     const nowIso = new Date().toISOString();
-    const repliedAt =
-      hasReplyUpdate && managerReply.length > 0
-        ? nowIso
-        : existing.replied_at ?? null;
-    const repliedByPlayerId =
-      hasReplyUpdate && managerReply.length > 0
-        ? auth.player.id
-        : existing.replied_by_player_id ?? null;
+    const repliedAt = hasReplyUpdate ? nowIso : existing.replied_at ?? null;
+    const repliedByPlayerId = hasReplyUpdate
+      ? auth.player.id
+      : existing.replied_by_player_id ?? null;
 
     await db.run(
       `UPDATE player_feedback

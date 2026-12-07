@@ -291,6 +291,36 @@ describe("Phase 3.5 — Feedback Validation & Sanitization", () => {
       if (nullReply.ok) {
         expect(nullReply.data.managerReply).toBeUndefined();
       }
+
+      const emptyReply = validateManagerUpdateInput({
+        id: "fb-123",
+        status,
+        managerReply: "",
+      });
+      expect(emptyReply.ok).toBe(true);
+      if (emptyReply.ok) {
+        expect(emptyReply.data.managerReply).toBeUndefined();
+      }
+
+      const blankReply = validateManagerUpdateInput({
+        id: "fb-123",
+        status,
+        managerReply: "   \n\t  ",
+      });
+      expect(blankReply.ok).toBe(true);
+      if (blankReply.ok) {
+        expect(blankReply.data.managerReply).toBeUndefined();
+      }
+
+      const populatedReply = validateManagerUpdateInput({
+        id: "fb-123",
+        status,
+        managerReply: "  Ghi chú xử lý  ",
+      });
+      expect(populatedReply.ok).toBe(true);
+      if (populatedReply.ok) {
+        expect(populatedReply.data.managerReply).toBe("Ghi chú xử lý");
+      }
     }
 
     expect(
@@ -868,71 +898,124 @@ describe("Phase 3.5 — /api/feedback Integration Tests", () => {
     );
     expect(failedOverExistingRes.status).toBe(400);
 
-    // 5. Status transition with omitted managerReply must preserve existing manager_reply & replied_at
-    const resolveWithoutReplyField = await isolatedPatchFeedbackRoute(
-      new NextRequest("http://localhost/api/feedback", {
-        method: "PATCH",
-        headers: {
-          "content-type": "application/json",
-          cookie: mgrCookie,
-          origin: "http://localhost",
-          host: "localhost",
-        },
-        body: JSON.stringify({
-          id: feedbackId,
-          status: "resolved",
-        }),
-      })
-    );
-    expect(resolveWithoutReplyField.status).toBe(200);
-    const resolvedJson = await resolveWithoutReplyField.json();
-    expect(resolvedJson.item.status).toBe("resolved");
-    expect(resolvedJson.item.managerReply).toBe(originalReply);
-    expect(resolvedJson.item.repliedAt).toBe(originalRepliedAt);
+    // 5. Add a second Manager (id=4) to verify replied_by_player_id=3 is also preserved on status-only transitions
+    const seedMgr2Raw = new DatabaseSync(sqlitePath);
+    try {
+      seedMgr2Raw
+        .prepare(
+          `INSERT INTO players (
+            id, code_order, full_name, short_name, jersey_number, position,
+            phone, birth_year, avatar_url, role, access_role, pin_code, status, notes
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          4,
+          4,
+          "Phạm Phó Quản Lý",
+          "Phó QL",
+          2,
+          "DF",
+          "0904444444",
+          "1990",
+          "",
+          "Thủ quỹ",
+          "manager",
+          "8888",
+          "Đang sinh hoạt",
+          "Ghi chú BQL 2"
+        );
+    } finally {
+      seedMgr2Raw.close();
+    }
 
-    // 6. Status transition with managerReply: null must also preserve existing manager_reply & replied_at
-    const closeWithNullReply = await isolatedPatchFeedbackRoute(
-      new NextRequest("http://localhost/api/feedback", {
-        method: "PATCH",
-        headers: {
-          "content-type": "application/json",
-          cookie: mgrCookie,
-          origin: "http://localhost",
-          host: "localhost",
-        },
-        body: JSON.stringify({
-          id: feedbackId,
-          status: "closed",
-          managerReply: null,
-        }),
-      })
-    );
-    expect(closeWithNullReply.status).toBe(200);
-    const closedJson = await closeWithNullReply.json();
-    expect(closedJson.item.status).toBe("closed");
-    expect(closedJson.item.managerReply).toBe(originalReply);
-    expect(closedJson.item.repliedAt).toBe(originalRepliedAt);
+    const mgr2Cookie = makeCookie({
+      id: 4,
+      code_order: 4,
+      full_name: "Phạm Phó Quản Lý",
+      short_name: "Phó QL",
+      jersey_number: 2,
+      position: "DF",
+      role: "Thủ quỹ",
+      access_role: "manager",
+      pin_code: "8888",
+    });
 
-    // Verify DB state and exact audit_logs count (only 3 successful updates, not the 3 rejected 400s)
+    // Status transitions with omitted, null, empty string, and whitespace-only managerReply
+    // must preserve existing manager_reply, replied_at, and replied_by_player_id (3).
+    const statusPreservationCases: Array<{
+      label: string;
+      body: Record<string, unknown>;
+      expectedStatus: string;
+    }> = [
+      {
+        label: "omitted managerReply",
+        body: { id: feedbackId, status: "resolved" },
+        expectedStatus: "resolved",
+      },
+      {
+        label: "null managerReply",
+        body: { id: feedbackId, status: "reviewing", managerReply: null },
+        expectedStatus: "reviewing",
+      },
+      {
+        label: "empty string managerReply",
+        body: { id: feedbackId, status: "resolved", managerReply: "" },
+        expectedStatus: "resolved",
+      },
+      {
+        label: "whitespace-only managerReply",
+        body: { id: feedbackId, status: "closed", managerReply: "   \n\t  " },
+        expectedStatus: "closed",
+      },
+    ];
+
+    for (const testCase of statusPreservationCases) {
+      const res = await isolatedPatchFeedbackRoute(
+        new NextRequest("http://localhost/api/feedback", {
+          method: "PATCH",
+          headers: {
+            "content-type": "application/json",
+            cookie: mgr2Cookie,
+            origin: "http://localhost",
+            host: "localhost",
+          },
+          body: JSON.stringify(testCase.body),
+        })
+      );
+      expect(res.status, testCase.label).toBe(200);
+      const json = await res.json();
+      expect(json.item.status, testCase.label).toBe(testCase.expectedStatus);
+      expect(json.item.managerReply, testCase.label).toBe(originalReply);
+      expect(json.item.repliedAt, testCase.label).toBe(originalRepliedAt);
+
+      const verifyCaseRaw = new DatabaseSync(sqlitePath);
+      try {
+        const row = verifyCaseRaw
+          .prepare(
+            "SELECT status, manager_reply, replied_at, replied_by_player_id FROM player_feedback WHERE id = ?"
+          )
+          .get(feedbackId) as {
+          status: string;
+          manager_reply: string;
+          replied_at: string | null;
+          replied_by_player_id: number | null;
+        };
+        expect(row.status, testCase.label).toBe(testCase.expectedStatus);
+        expect(row.manager_reply, testCase.label).toBe(originalReply);
+        expect(row.replied_at, testCase.label).toBe(originalRepliedAt);
+        expect(row.replied_by_player_id, testCase.label).toBe(3);
+      } finally {
+        verifyCaseRaw.close();
+      }
+    }
+
+    // Verify exact audit_logs count (only 5 successful updates: 1 reply + 4 status transitions, not the 3 rejected 400s)
     const checkAfterRaw = new DatabaseSync(sqlitePath);
     try {
-      const row = checkAfterRaw
-        .prepare("SELECT status, manager_reply, replied_at, replied_by_player_id FROM player_feedback WHERE id = ?")
-        .get(feedbackId) as {
-        status: string;
-        manager_reply: string;
-        replied_at: string | null;
-        replied_by_player_id: number | null;
-      };
-      expect(row.status).toBe("closed");
-      expect(row.manager_reply).toBe(originalReply);
-      expect(row.replied_at).toBe(originalRepliedAt);
-      expect(row.replied_by_player_id).toBe(3);
-
       const auditCount = checkAfterRaw
         .prepare("SELECT COUNT(*) AS cnt FROM audit_logs WHERE action = ?")
         .get("feedback_manager_update") as { cnt: number };
-      expect(auditCount.cnt).toBe(3);
+      expect(auditCount.cnt).toBe(5);
     } finally {
       checkAfterRaw.close();
     }
