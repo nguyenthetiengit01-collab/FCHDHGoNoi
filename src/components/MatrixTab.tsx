@@ -78,7 +78,7 @@ export function MatrixTab({
   }, [players, playerTotalsMap, filterMode, searchQuery]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 min-w-0 max-w-full">
       {/* Thanh công cụ Bảng Thu Trận (Chế độ Chỉ Xem & Tham Khảo Tổng Quan) */}
       <Card className="space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -169,7 +169,7 @@ export function MatrixTab({
               <span>Vắng • Ủng hộ</span>
             </span>
             <span className="inline-flex items-center gap-1.5 font-medium">
-              <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-slate-100 text-slate-400 border border-slate-200">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-slate-100 text-slate-600 border border-slate-200">
                 <Minus className="h-3.5 w-3.5" />
               </span>
               <span>Vắng</span>
@@ -263,7 +263,7 @@ export function MatrixTab({
                 >
                   Định mức thu / Trận:
                 </th>
-                <td className="px-2 py-1.5 text-center border-b border-r border-slate-200 text-slate-400">
+                <td className="px-2 py-1.5 text-center border-b border-r border-slate-200 text-slate-600">
                   —
                 </td>
                 <td className="px-3 py-1.5 text-right font-semibold border-b border-r border-slate-200 text-slate-600 tabular-nums">
@@ -340,7 +340,7 @@ export function MatrixTab({
                       }`}
                     >
                       <div className="flex items-center gap-2">
-                        <span className="w-5 text-xs text-slate-400 font-normal tabular-nums">
+                        <span className="w-5 text-xs text-slate-600 font-normal tabular-nums">
                           {idx + 1}.
                         </span>
                         <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded bg-navy-600 text-white text-[11px] font-bold tabular-nums">
@@ -356,7 +356,7 @@ export function MatrixTab({
                     <td className="px-3 py-2 text-right font-bold border-r border-slate-200 whitespace-nowrap tabular-nums">
                       <span
                         className={
-                          pt.paid > 0 ? "text-emerald-700" : "text-slate-400"
+                          pt.paid > 0 ? "text-emerald-700" : "text-slate-600"
                         }
                       >
                         {formatVND(pt.paid)}
@@ -385,14 +385,16 @@ export function MatrixTab({
                               title={`${player.full_name} - ${m.label}: Vắng mặt • Đóng góp ${formatVND(cell?.amount || 100000)}`}
                               className="mx-auto inline-flex h-7 w-11 items-center justify-center rounded-md bg-purple-100 text-purple-900 font-extrabold text-xs border border-purple-300"
                             >
-                              <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                              <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+                              <span className="sr-only">Đóng góp tự nguyện</span>
                             </span>
                           ) : isPaid ? (
                             <span
                               title={`${player.full_name} - ${m.label}: Ra sân • Đã nộp ${formatVND(cell?.amount || 100000)}`}
                               className="mx-auto inline-flex h-7 w-11 items-center justify-center rounded-md bg-emerald-100 text-emerald-800 font-extrabold text-xs border border-emerald-300"
                             >
-                              <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                              <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+                              <span className="sr-only">Đã nộp</span>
                             </span>
                           ) : isUnpaid ? (
                             <span
@@ -402,7 +404,10 @@ export function MatrixTab({
                               Nợ
                             </span>
                           ) : (
-                            <span className="text-slate-300 text-xs">—</span>
+                            <span className="text-slate-300 text-xs">
+                              <span aria-hidden="true">—</span>
+                              <span className="sr-only">Chưa phát sinh</span>
+                            </span>
                           )}
                         </td>
                       );

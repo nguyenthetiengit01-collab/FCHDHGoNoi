@@ -46,8 +46,8 @@ describe("Phase 5.2 (P1): Financial API Validation & Transaction Atomicity", () 
   }
 
   beforeAll(async () => {
-    const { getFullAppData } = await import("./db");
-    const { createSessionToken, SESSION_COOKIE_NAME } = await import("./auth");
+    const { getAsyncDb, getFullAppData } = await import("./db");
+    const { createSessionToken, hashPassword, SESSION_COOKIE_NAME } = await import("./auth");
 
     const data = await getFullAppData();
     const manager = data.players.find((p) => p.access_role === "manager");
@@ -55,6 +55,13 @@ describe("Phase 5.2 (P1): Financial API Validation & Transaction Atomicity", () 
     expect(manager).toBeTruthy();
     expect(player).toBeTruthy();
     expect(data.matches.length).toBeGreaterThanOrEqual(2);
+
+    const mgrHash = hashPassword("MgrFinancePin#2026");
+    await getAsyncDb().run(
+      "UPDATE players SET pin_code = ?, must_change_pin = 0 WHERE id = ?",
+      [mgrHash, manager!.id]
+    );
+    manager!.pin_code = mgrHash;
 
     managerCookie = `${SESSION_COOKIE_NAME}=${createSessionToken(manager!)}`;
     matchId = data.matches[0].id;

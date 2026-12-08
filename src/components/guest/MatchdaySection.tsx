@@ -59,7 +59,7 @@ export function MatchdaySection({
     <>
       <nav
         aria-label="Thanh nhảy nhanh chuyên mục"
-        className="sticky top-[60px] sm:top-[68px] z-30 bg-navy-900/95 backdrop-blur-md border-y border-gold-400/30 shadow-lg py-2.5"
+        className="sticky top-[60px] sm:top-[68px] z-30 bg-navy-950/95 backdrop-blur-md border-y border-gold-400/25 shadow-lg py-2.5"
       >
         <div className={`${WRAP} flex items-center justify-between gap-3 overflow-x-auto gn-hide-scroll`}>
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -70,12 +70,12 @@ export function MatchdaySection({
                   key={l.id}
                   type="button"
                   onClick={() => go(l.id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-navy-700 hover:bg-navy-500 border border-white/10 hover:border-gold-400/60 text-xs font-bold text-sky-100 hover:text-white transition whitespace-nowrap cursor-pointer shrink-0 group"
+                  className="inline-flex min-h-9 items-center gap-1.5 px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-600 border border-white/10 hover:border-gold-400/60 text-xs font-bold text-slate-200 hover:text-white transition whitespace-nowrap cursor-pointer shrink-0 group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark"
                 >
-                  <Icon className="h-3.5 w-3.5 text-gold-400 group-hover:scale-110 transition" />
+                  <Icon className="h-3.5 w-3.5 text-gold-400" aria-hidden="true" />
                   <span>{l.label}</span>
                   {l.badge && (
-                    <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-gold-400/15 text-gold-400 border border-gold-400/30">
+                    <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded bg-gold-400/15 text-gold-300 border border-gold-400/30">
                       {l.badge}
                     </span>
                   )}
@@ -85,10 +85,10 @@ export function MatchdaySection({
           </div>
 
           <div className="hidden md:flex items-center gap-2 shrink-0 pl-3 border-l border-white/10 text-xs">
-            <span className="text-[10px] uppercase tracking-wider text-sky-300 font-bold">
+            <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">
               FC HĐH Gò Nổi:
             </span>
-            <span className="font-extrabold text-gold-300">
+            <span className="font-extrabold text-gold-300 tabular-nums">
               {totalPlayerCount}+ Cầu Thủ
             </span>
           </div>
@@ -232,20 +232,20 @@ export function MatchdaySection({
       {nextMatch && (
         <section
           id="match-center"
-          className="relative bg-gradient-to-b from-navy-600 via-navy-500 to-navy-700 py-16 sm:py-24 overflow-hidden border-y border-white/15"
+          className="relative bg-navy-900 py-16 sm:py-24 overflow-hidden border-y border-white/10"
         >
           <span
             aria-hidden="true"
-            className="absolute -left-4 top-1/2 -translate-y-1/2 font-display font-black text-[24vw] leading-none text-white/[0.03] select-none whitespace-nowrap pointer-events-none"
+            className="absolute -left-4 top-1/2 -translate-y-1/2 font-display font-black text-[22vw] leading-none text-white/[0.025] select-none whitespace-nowrap pointer-events-none"
           >
             MATCHDAY
           </span>
           <div className={`${WRAP} relative`}>
             <Reveal>
               {/* Technical Section Index */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-6 border-b border-white/15">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-6 border-b border-white/10">
                 <div className="flex items-center gap-2.5">
-                  <span className="text-[11px] font-black uppercase tracking-[0.25em] text-gold-400 bg-gold-400/15 px-2.5 py-1 rounded border border-gold-400/40">
+                  <span className="text-[11px] font-black uppercase tracking-[0.25em] text-gold-300 bg-gold-400/15 px-2.5 py-1 rounded border border-gold-400/40">
                     01 // MATCHDAY FIXTURE
                   </span>
                   <span className="text-xs uppercase font-extrabold tracking-widest text-slate-200">
@@ -253,8 +253,8 @@ export function MatchdaySection({
                   </span>
                 </div>
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold uppercase tracking-wider">
-                  <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>
+                  <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
+                  <span className="tabular-nums">
                     {(data.attendances || []).filter(
                       (a) => a.match_id === nextMatch.id && a.rsvp_status === "registered"
                     ).length}{" "}
@@ -264,7 +264,7 @@ export function MatchdaySection({
               </div>
 
               {/* TV Broadcast Scoreboard Box */}
-              <div className="mt-8 rounded-xl bg-gradient-to-br from-navy-500 via-navy-600 to-navy-800 border border-gold-400/50 p-6 sm:p-10 shadow-[0_20px_50px_rgba(14,49,100,0.5)] relative overflow-hidden">
+              <div className="mt-8 rounded-xl bg-gradient-to-br from-navy-800 via-navy-900 to-navy-950 border border-gold-400/40 p-6 sm:p-10 shadow-2xl relative overflow-hidden">
                 <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-transparent via-gold-400 to-transparent" />
 
                 <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] items-center gap-8 lg:gap-12">

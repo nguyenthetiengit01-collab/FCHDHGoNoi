@@ -4,7 +4,7 @@ import * as XLSX from "xlsx";
 import { POST as importPost } from "@/app/api/import/route";
 import { GET as exportGet } from "@/app/api/export/route";
 import { getAsyncDb, getFullAppData } from "@/lib/db";
-import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
+import { createSessionToken, hashPassword, SESSION_COOKIE_NAME } from "@/lib/auth";
 import type { Player } from "@/types/app";
 
 async function getTestActors(): Promise<{ manager: Player; player: Player }> {
@@ -16,6 +16,12 @@ async function getTestActors(): Promise<{ manager: Player; player: Player }> {
   if (!manager || !player) {
     throw new Error("Expected at least one manager and one player in local test DB");
   }
+  const mgrHash = hashPassword("MgrSecPin#2026");
+  const plrHash = hashPassword("PlrSecPin#2026");
+  await db.run("UPDATE players SET pin_code = ?, must_change_pin = 0 WHERE id = ?", [mgrHash, manager.id]);
+  await db.run("UPDATE players SET pin_code = ?, must_change_pin = 0 WHERE id = ?", [plrHash, player.id]);
+  manager.pin_code = mgrHash;
+  player.pin_code = plrHash;
   return { manager, player };
 }
 

@@ -22,6 +22,18 @@ import { OFFICIAL_LOGO_URL } from "@/types/app";
 import { formatDateVN, formatShortVND, formatVND } from "@/lib/format";
 import { formatMonthLabelVN } from "@/lib/dashboardIntelligence";
 import type { PublicFinancialReportResponse } from "@/lib/publicFinancialReport";
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ErrorState,
+  FilterBar,
+  LoadingState,
+  PageContainer,
+  SectionHeader,
+  Select,
+  StatCard,
+} from "@/components/ui";
 
 const CATEGORY_ACCENTS: Record<string, string> = {
   "Tiền sân": "bg-sky-400",
@@ -172,38 +184,39 @@ export default function PublicFinancialReportPage() {
 
       <main id="main-content" className="flex-1">
         {/* Hero */}
-        <section className="relative border-b border-white/10 bg-gradient-to-b from-navy-900 via-[#061326] to-navy-950 py-10 sm:py-14">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 text-center">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/10 border border-gold-500/40 text-gold-300 text-[11px] font-bold uppercase tracking-widest mb-4">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Minh bạch tài chính cộng đồng
+        <section className="relative border-b border-white/10 bg-gradient-to-b from-navy-900 via-navy-950 to-navy-950 py-10 sm:py-14">
+          <PageContainer variant="workspace">
+            <div className="space-y-3">
+              <Badge variant="gold" surface="dark" size="md">
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Minh bạch tài chính cộng đồng</span>
+              </Badge>
+              <SectionHeader
+                headingAs="h1"
+                displayFont
+                surface="dark"
+                title="Báo Cáo Tài Chính Minh Bạch"
+                description="Tổng hợp công khai tình hình thu – chi quỹ sinh hoạt và quỹ giải của FC HĐH Gò Nổi tại TP.HCM (Xã Gò Nổi • TP. Đà Nẵng — cội nguồn Điện Quang, Điện Trung, Điện Phong)."
+              />
             </div>
-            <h1 className="font-display font-black uppercase text-3xl sm:text-4xl lg:text-5xl tracking-tight text-white">
-              BÁO CÁO{" "}
-              <span className="text-gold-300">TÀI CHÍNH MINH BẠCH</span>
-            </h1>
-            <p className="mt-3 max-w-2xl mx-auto text-sm sm:text-base text-slate-300 font-light leading-relaxed">
-              Tổng hợp công khai tình hình thu – chi quỹ sinh hoạt và quỹ giải của{" "}
-              <span className="text-white font-semibold">FC HĐH Gò Nổi tại TP.HCM</span>{" "}
-              (Xã Gò Nổi • TP. Đà Nẵng — cội nguồn Điện Quang, Điện Trung, Điện Phong).
-            </p>
-          </div>
+          </PageContainer>
         </section>
 
         {/* Filter Bar & Update Timestamp */}
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-8">
-          <div className="rounded-xl bg-navy-900/90 border border-white/10 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <PageContainer variant="workspace" className="pt-8">
+          <FilterBar surface="dark" className="justify-between">
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
-                <Calendar className="h-4 w-4 text-gold-500" />
-                Kỳ báo cáo:
+                <Calendar className="h-4 w-4 text-gold-400" aria-hidden="true" />
+                <span>Kỳ báo cáo:</span>
               </div>
 
-              <select
+              <Select
                 aria-label="Lọc theo năm"
+                surface="dark"
                 value={selectedYear}
                 onChange={(e) => handleYearChange(e.target.value)}
-                className="rounded-lg bg-navy-950 border border-white/15 px-3 py-2 text-xs sm:text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark focus:border-gold-500"
+                className="w-auto min-w-[150px] text-xs sm:text-sm font-semibold"
               >
                 <option value="all">Tất cả các năm</option>
                 {(report?.availableYears ?? []).map((y) => (
@@ -211,13 +224,14 @@ export default function PublicFinancialReportPage() {
                     Năm {y}
                   </option>
                 ))}
-              </select>
+              </Select>
 
-              <select
+              <Select
                 aria-label="Lọc theo tháng"
+                surface="dark"
                 value={selectedMonth}
                 onChange={(e) => setSelectedMonth(e.target.value)}
-                className="rounded-lg bg-navy-950 border border-white/15 px-3 py-2 text-xs sm:text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark focus:border-gold-500"
+                className="w-auto min-w-[170px] text-xs sm:text-sm font-semibold"
               >
                 <option value="all">Tất cả các tháng</option>
                 {monthsForSelectedYear.map((m) => (
@@ -225,121 +239,92 @@ export default function PublicFinancialReportPage() {
                     {formatMonthLabelVN(m)}
                   </option>
                 ))}
-              </select>
+              </Select>
 
               {(selectedYear !== "all" || selectedMonth !== "all") && (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
+                  surface="dark"
                   onClick={() => {
                     setSelectedYear("all");
                     setSelectedMonth("all");
                   }}
-                  className="px-3 py-2 rounded-lg text-xs font-bold text-gold-300 bg-gold-500/10 border border-gold-500/30 hover:bg-gold-500/20 transition"
                 >
                   Xem toàn bộ
-                </button>
+                </Button>
               )}
             </div>
 
             <div className="flex items-center gap-2 text-xs text-slate-300">
-              <Clock className="h-3.5 w-3.5 text-gold-500 shrink-0" />
+              <Clock className="h-3.5 w-3.5 text-gold-400 shrink-0" aria-hidden="true" />
               <span>{formattedUpdatedTime}</span>
             </div>
-          </div>
-        </section>
+          </FilterBar>
+        </PageContainer>
 
         {/* Main Content */}
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+        <PageContainer variant="workspace" className="py-8 space-y-8">
           {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {[1, 2, 3, 4].map((item) => (
-                <div
-                  key={item}
-                  className="h-32 rounded-xl bg-navy-900/80 border border-white/10 animate-pulse"
-                />
-              ))}
-            </div>
+            <LoadingState surface="dark" label="Đang tải báo cáo tài chính..." />
           ) : error ? (
-            <div className="rounded-xl bg-navy-900/80 border border-rose-500/30 p-8 text-center text-sm text-rose-200">
-              {error}
-            </div>
+            <ErrorState
+              surface="dark"
+              title="Không thể tải báo cáo tài chính"
+              description={error}
+            />
           ) : !report || !report.hasData ? (
-            <div className="rounded-xl bg-navy-900/80 border border-dashed border-white/15 p-10 text-center space-y-2">
-              <Wallet className="h-8 w-8 text-gold-500/70 mx-auto" />
-              <div className="font-display font-bold uppercase text-base text-white">
-                CHƯA CÓ DỮ LIỆU TÀI CHÍNH TRONG KỲ ĐÃ CHỌN
-              </div>
-              <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto">
-                Hệ thống chưa ghi nhận khoản thu hoặc chi hợp lệ trong khoảng thời gian này.
-              </p>
-            </div>
+            <EmptyState
+              surface="dark"
+              icon={<Wallet className="h-5 w-5" />}
+              title="Chưa có dữ liệu tài chính trong kỳ đã chọn"
+              description="Hệ thống chưa ghi nhận khoản thu hoặc chi hợp lệ trong khoảng thời gian này."
+            />
           ) : (
             <>
               {/* 4 KPI Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="rounded-xl bg-navy-900/90 border border-emerald-500/30 p-5 space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-emerald-300">
-                    <span>Tổng thu</span>
-                    <TrendingUp className="h-4 w-4 text-emerald-400" />
-                  </div>
-                  <div className="font-display font-black text-2xl text-white">
-                    {formatVND(report.summary.totalIncome)}
-                  </div>
-                  <div className="text-xs text-slate-400">
-                    Quỹ trận + Thu khác hợp lệ
-                  </div>
-                </div>
-
-                <div className="rounded-xl bg-navy-900/90 border border-rose-500/30 p-5 space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-rose-300">
-                    <span>Tổng chi</span>
-                    <TrendingDown className="h-4 w-4 text-rose-400" />
-                  </div>
-                  <div className="font-display font-black text-2xl text-white">
-                    {formatVND(report.summary.totalExpense)}
-                  </div>
-                  <div className="text-xs text-slate-400">
-                    Chi phí 6 nhóm hoạt động
-                  </div>
-                </div>
-
-                <div className="rounded-xl bg-navy-900/90 border border-sky-400/35 p-5 space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-sky-300">
-                    <span>
-                      {report.filter.year !== "all" || report.filter.month !== "all"
-                        ? "Số dư hoạt động trong kỳ"
-                        : "Số dư hoạt động"}
-                    </span>
-                    <Wallet className="h-4 w-4 text-sky-400" />
-                  </div>
-                  <div
-                    className={`font-display font-black text-2xl ${
-                      report.summary.currentBalance >= 0
-                        ? "text-white"
-                        : "text-rose-300"
-                    }`}
-                  >
-                    {formatVND(report.summary.currentBalance)}
-                  </div>
-                  <div className="text-xs text-slate-400">
-                    {report.filter.year !== "all" || report.filter.month !== "all"
+                <StatCard
+                  surface="dark"
+                  accent="emerald"
+                  label="Tổng thu"
+                  value={formatVND(report.summary.totalIncome)}
+                  hint="Quỹ trận + Thu khác hợp lệ"
+                  icon={<TrendingUp className="h-4 w-4" />}
+                />
+                <StatCard
+                  surface="dark"
+                  accent="rose"
+                  label="Tổng chi"
+                  value={formatVND(report.summary.totalExpense)}
+                  hint="Chi phí 6 nhóm hoạt động"
+                  icon={<TrendingDown className="h-4 w-4" />}
+                />
+                <StatCard
+                  surface="dark"
+                  accent={report.summary.currentBalance >= 0 ? "sky" : "rose"}
+                  label={
+                    report.filter.year !== "all" || report.filter.month !== "all"
+                      ? "Số dư hoạt động trong kỳ"
+                      : "Số dư hoạt động"
+                  }
+                  value={formatVND(report.summary.currentBalance)}
+                  hint={
+                    report.filter.year !== "all" || report.filter.month !== "all"
                       ? "Tổng thu − Tổng chi trong kỳ"
-                      : "Tổng thu − Tổng chi"}
-                  </div>
-                </div>
-
-                <div className="rounded-xl bg-gradient-to-br from-[#0e2e5c] to-navy-900 border border-gold-500/50 p-5 space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-gold-300">
-                    <span>Quỹ giải (Độc lập)</span>
-                    <Trophy className="h-4 w-4 text-gold-300" />
-                  </div>
-                  <div className="font-display font-black text-2xl text-gold-300">
-                    {formatVND(report.tournamentReserve)}
-                  </div>
-                  <div className="text-xs text-slate-300">
-                    Quỹ giải hiện tại của toàn CLB, được theo dõi độc lập và không thay đổi theo bộ lọc tháng/năm.
-                  </div>
-                </div>
+                      : "Tổng thu − Tổng chi"
+                  }
+                  icon={<Wallet className="h-4 w-4" />}
+                />
+                <StatCard
+                  surface="dark"
+                  accent="gold"
+                  label="Quỹ giải (Độc lập)"
+                  value={formatVND(report.tournamentReserve)}
+                  hint="Theo dõi độc lập toàn CLB, không đổi theo bộ lọc tháng/năm."
+                  icon={<Trophy className="h-4 w-4" />}
+                />
               </div>
 
               {/* Cơ cấu nguồn thu & Cơ cấu chi phí 6 nhóm */}
@@ -459,7 +444,12 @@ export default function PublicFinancialReportPage() {
                     Chưa có chuỗi dữ liệu theo tháng trong khoảng thời gian đã chọn.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto pb-2">
+                  <div
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Biểu đồ thu chi theo tháng"
+                    className="overflow-x-auto pb-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-on-dark"
+                  >
                     <div className="min-w-[420px] grid grid-flow-col auto-cols-fr gap-3 items-end pt-4">
                       {report.monthlyTrend.map((point) => {
                         const incomeHeight = Math.max(
@@ -514,7 +504,7 @@ export default function PublicFinancialReportPage() {
               </div>
             </>
           )}
-        </section>
+        </PageContainer>
       </main>
 
       {/* Footer */}

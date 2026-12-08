@@ -7,7 +7,7 @@ import {
   getAuthSecret,
   getAuthSession,
   getPasswordFingerprint,
-  isDefaultPassword,
+  requiresMandatoryPinChange,
   SESSION_COOKIE_NAME,
   requireManagerSession,
   verifyCsrfOrigin,
@@ -76,7 +76,7 @@ export async function GET(req: NextRequest) {
       pin_code: "",
     };
 
-    const mustChangePassword = isDefaultPassword(playerRow.pin_code);
+    const mustChangePassword = requiresMandatoryPinChange(playerRow);
 
     return NextResponse.json({
       authenticated: true,
@@ -178,6 +178,7 @@ export async function POST(req: NextRequest) {
       const res = NextResponse.json({
         success: true,
         player: safePlayer,
+        mustChangePassword: requiresMandatoryPinChange(playerRow),
         message: `Đã kết nối phiên làm việc: ${playerRow.full_name}`,
       });
 

@@ -3,6 +3,11 @@ import { Redis } from "@upstash/redis";
 import { Ratelimit } from "@upstash/ratelimit";
 import { logAnalyticsEvent } from "./observability";
 import { getActorHashSecret } from "./productEvents";
+import {
+  ANALYTICS_RATE_LIMIT_BASE_PREFIX,
+  buildRateLimitPrefix,
+  getRateLimitNamespaceCacheKey,
+} from "@/lib/rateLimitNamespace";
 
 export const SHARED_RATE_LIMIT_MAX = 60;
 export const SHARED_RATE_LIMIT_WINDOW_MS = 60_000;
@@ -59,6 +64,16 @@ export function hasValidUpstashConfig(
   }
 }
 
+export function __getAnalyticsRateLimitCacheKeyForTest(): string {
+  return cachedDriverKey;
+}
+
+export function getAnalyticsRateLimitPrefix(
+  env: Record<string, string | undefined> = process.env
+): string {
+  return buildRateLimitPrefix(ANALYTICS_RATE_LIMIT_BASE_PREFIX, env);
+}
+
 function getSharedRateLimiter(
   env: Record<string, string | undefined> = process.env
 ): RateLimitDriver | null {
@@ -67,7 +82,12 @@ function getSharedRateLimiter(
 
   const url = env.UPSTASH_REDIS_REST_URL!.trim();
   const token = env.UPSTASH_REDIS_REST_TOKEN!.trim();
-  const cacheKey = `${url}:${token.length}`;
+  const namespaceKey = getRateLimitNamespaceCacheKey(env);
+  const prefix = getAnalyticsRateLimitPrefix(env);
+  const cacheKey = crypto
+    .createHash("sha256")
+    .update(`${url}\n${token}\n${namespaceKey}`)
+    .digest("hex");
   if (cachedDriver && cachedDriverKey === cacheKey) {
     return cachedDriver;
   }
@@ -76,7 +96,7 @@ function getSharedRateLimiter(
   cachedDriver = new Ratelimit({
     redis,
     limiter: Ratelimit.slidingWindow(SHARED_RATE_LIMIT_MAX, "60 s"),
-    prefix: "fcgn:rl:ae",
+    prefix,
     analytics: false,
   });
   cachedDriverKey = cacheKey;

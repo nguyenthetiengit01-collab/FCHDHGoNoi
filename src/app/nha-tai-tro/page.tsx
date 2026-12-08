@@ -23,6 +23,13 @@ import {
   sanitizeExternalUrl,
   splitSponsorsAndPartners,
 } from "@/lib/sponsors";
+import {
+  Badge,
+  ErrorState,
+  LoadingState,
+  PageContainer,
+  SectionHeader,
+} from "@/components/ui";
 
 function SponsorCard({
   sponsor,
@@ -208,44 +215,34 @@ export default function NhaTaiTroPage() {
       </header>
 
       {/* ==================== HERO ==================== */}
-      <section className="relative py-14 sm:py-20 px-4 sm:px-8 bg-gradient-to-b from-navy-900 via-navy-700/70 to-navy-950 border-b border-white/10">
-        <div className="max-w-4xl mx-auto text-center space-y-4">
-          <div className="inline-flex items-center gap-2 rounded-lg bg-gold-500/15 border border-gold-500/40 px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-gold-300">
-            <Award className="h-4 w-4 text-gold-500" />
-            <span>Tri Ân & Kết Nối Đồng Hương</span>
+      <section className="relative py-12 sm:py-16 bg-gradient-to-b from-navy-900 via-navy-950 to-navy-950 border-b border-white/10">
+        <PageContainer variant="workspace">
+          <div className="space-y-3">
+            <Badge variant="gold" surface="dark" size="md">
+              <Award className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Tri Ân &amp; Kết Nối Đồng Hương</span>
+            </Badge>
+            <SectionHeader
+              headingAs="h1"
+              displayFont
+              surface="dark"
+              title="Nhà Tài Trợ & Đối Tác Đồng Hành"
+              description="Ghi nhận và tri ân các đơn vị, tổ chức đồng hương đã đồng hành cùng FC HĐH Gò Nổi tại TP.HCM (Xã Gò Nổi • TP. Đà Nẵng — cội nguồn Điện Quang, Điện Trung, Điện Phong) trong các hoạt động thể thao và gắn kết cộng đồng."
+            />
           </div>
-
-          <h1 className="font-display font-extrabold uppercase text-3xl sm:text-5xl lg:text-6xl text-white tracking-tight leading-tight">
-            Nhà Tài Trợ &{" "}
-            <span className="text-gold-500">Đối Tác Đồng Hành</span>
-          </h1>
-
-          <p className="max-w-2xl mx-auto text-sm sm:text-base text-slate-300 font-light leading-relaxed">
-            Ghi nhận và tri ân các đơn vị, tổ chức đồng hương đã đồng hành cùng{" "}
-            <strong className="text-white font-semibold">
-              FC HĐH Gò Nổi tại TP.HCM
-            </strong>{" "}
-            (Xã Gò Nổi • TP. Đà Nẵng — cội nguồn Điện Quang, Điện Trung, Điện
-            Phong) trong các hoạt động thể thao và gắn kết cộng đồng.
-          </p>
-        </div>
+        </PageContainer>
       </section>
 
       {/* ==================== NỘI DUNG CHÍNH ==================== */}
-      <main id="main-content" className="max-w-6xl mx-auto w-full px-4 sm:px-8 py-12 space-y-14 flex-1">
+      <main id="main-content" className="flex-1">
+        <PageContainer variant="workspace" className="py-12 space-y-14">
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {[1, 2].map((item) => (
-              <div
-                key={item}
-                className="h-40 rounded-xl bg-navy-900/80 border border-white/10 animate-pulse"
-              />
-            ))}
-          </div>
+          <LoadingState surface="dark" label="Đang tải danh sách đơn vị đồng hành..." />
         ) : loadError ? (
-          <EmptyPartnerState
+          <ErrorState
+            surface="dark"
             title="Chưa thể tải danh sách đơn vị đồng hành"
-            message="Hệ thống chưa thể kết nối dữ liệu ở thời điểm hiện tại. Quý anh chị có thể quay lại sau hoặc liên hệ trực tiếp qua Fanpage chính thức của CLB."
+            description="Hệ thống chưa thể kết nối dữ liệu ở thời điểm hiện tại. Quý anh chị có thể quay lại sau hoặc liên hệ trực tiếp qua Fanpage chính thức của CLB."
           />
         ) : (
           <>
@@ -362,6 +359,7 @@ export default function NhaTaiTroPage() {
             </div>
           </div>
         </section>
+        </PageContainer>
       </main>
 
       {/* ==================== FOOTER ==================== */}

@@ -8,21 +8,24 @@ interface FormFieldProps {
   hint?: string;
   error?: string;
   required?: boolean;
+  surface?: "light" | "dark";
   className?: string;
   children: React.ReactNode;
 }
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   hasError?: boolean;
+  surface?: "light" | "dark";
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  function Input({ hasError, className = "", ...rest }, ref) {
+  function Input({ hasError, surface = "light", className = "", ...rest }, ref) {
+    const isDark = surface === "dark";
     return (
       <input
         ref={ref}
         aria-invalid={hasError || undefined}
-        className={`form-input focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-on-light ${
+        className={`form-input ${isDark ? "form-input-dark" : "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-on-light"} ${
           hasError ? "!border-rose-500 focus-visible:!outline-rose-500" : ""
         } ${className}`}
         {...rest}
@@ -34,15 +37,17 @@ Input.displayName = "Input";
 
 interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   hasError?: boolean;
+  surface?: "light" | "dark";
 }
 
 export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
-  function Select({ hasError, className = "", children, ...rest }, ref) {
+  function Select({ hasError, surface = "light", className = "", children, ...rest }, ref) {
+    const isDark = surface === "dark";
     return (
       <select
         ref={ref}
         aria-invalid={hasError || undefined}
-        className={`form-select focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-on-light ${
+        className={`form-select ${isDark ? "form-select-dark" : "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-on-light"} ${
           hasError ? "!border-rose-500 focus-visible:!outline-rose-500" : ""
         } ${className}`}
         {...rest}
@@ -57,15 +62,17 @@ Select.displayName = "Select";
 interface TextareaProps
   extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
   hasError?: boolean;
+  surface?: "light" | "dark";
 }
 
 export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
-  function Textarea({ hasError, className = "", ...rest }, ref) {
+  function Textarea({ hasError, surface = "light", className = "", ...rest }, ref) {
+    const isDark = surface === "dark";
     return (
       <textarea
         ref={ref}
         aria-invalid={hasError || undefined}
-        className={`form-textarea focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-on-light ${
+        className={`form-textarea ${isDark ? "form-textarea-dark" : "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-on-light"} ${
           hasError ? "!border-rose-500 focus-visible:!outline-rose-500" : ""
         } ${className}`}
         {...rest}
@@ -85,6 +92,7 @@ export function FormField({
   hint,
   error,
   required,
+  surface = "light",
   className = "",
   children,
 }: FormFieldProps) {
@@ -129,6 +137,9 @@ export function FormField({
     if (error && isUiFormControl(children.type) && childProps.hasError === undefined) {
       injectedProps.hasError = true;
     }
+    if (surface === "dark" && isUiFormControl(children.type) && childProps.surface === undefined) {
+      injectedProps.surface = "dark";
+    }
     if (Object.keys(injectedProps).length > 0) {
       enhancedChild = React.cloneElement(
         children as React.ReactElement<Record<string, unknown>>,
@@ -137,27 +148,41 @@ export function FormField({
     }
   }
 
+  const isDark = surface === "dark";
+
   return (
     <div className={`space-y-1.5 ${className}`}>
       <label
         htmlFor={resolvedInputId}
-        className="block text-xs font-bold uppercase tracking-wider text-slate-600"
+        className={`block text-xs font-bold uppercase tracking-wider ${
+          isDark ? "text-slate-200" : "text-slate-600"
+        }`}
       >
         {label}
         {required && (
-          <span className="ml-1 text-rose-600" aria-hidden="true">
+          <span
+            className={`ml-1 ${isDark ? "text-rose-400" : "text-rose-600"}`}
+            aria-hidden="true"
+          >
             *
           </span>
         )}
       </label>
       {enhancedChild}
       {error ? (
-        <p id={errorId} className="text-xs font-semibold text-rose-600" role="alert">
+        <p
+          id={errorId}
+          className={`text-xs font-semibold ${isDark ? "text-rose-300" : "text-rose-600"}`}
+          role="alert"
+        >
           {error}
         </p>
       ) : (
         hint && (
-          <p id={hintId} className="text-xs text-slate-500">
+          <p
+            id={hintId}
+            className={`text-xs ${isDark ? "text-slate-400" : "text-slate-500"}`}
+          >
             {hint}
           </p>
         )

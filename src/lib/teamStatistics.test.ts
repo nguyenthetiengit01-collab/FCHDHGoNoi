@@ -300,6 +300,26 @@ describe("Team Statistics – Lifecycle, Attendance & Data Contracts", () => {
   it("omits pin_code completely, enforces role permissions, and keeps statistics consistent across Public, Player, and Manager", async () => {
     const synthetic = buildSyntheticData();
     vi.spyOn(dbModule, "getFullAppData").mockResolvedValue(synthetic);
+    const realDb = dbModule.getAsyncDb();
+    vi.spyOn(dbModule, "getAsyncDb").mockReturnValue({
+      ...realDb,
+      async query<T>(sql: string, params: unknown[] = []): Promise<T[]> {
+        if (sql.includes("FROM players WHERE id = ?")) {
+          const targetId = Number(params[0]);
+          const found = synthetic.players.find((p) => p.id === targetId);
+          return (found ? [found] : []) as T[];
+        }
+        return realDb.query<T>(sql, params);
+      },
+      async queryOne<T>(sql: string, params: unknown[] = []): Promise<T | null> {
+        if (sql.includes("FROM players WHERE id = ?")) {
+          const targetId = Number(params[0]);
+          const found = synthetic.players.find((p) => p.id === targetId) ?? null;
+          return found as T | null;
+        }
+        return realDb.queryOne<T>(sql, params);
+      },
+    });
 
     const expectedStats = getTeamStatistics(synthetic);
 

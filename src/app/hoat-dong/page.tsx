@@ -24,6 +24,13 @@ import {
   type LightboxImage,
 } from "@/components/ImageLightboxModal";
 import {
+  Badge,
+  FilterBar,
+  Input,
+  PageContainer,
+  SectionHeader,
+} from "@/components/ui";
+import {
   Calendar,
   Clock,
   ArrowRight,
@@ -204,70 +211,62 @@ export default function HoatDongPage() {
 
       {/* ==================== HERO TIÊU ĐỀ CHUYÊN TRANG ==================== */}
       <main id="main-content">
-      <section className="relative py-16 sm:py-20 px-4 sm:px-8 overflow-hidden bg-gradient-to-b from-navy-800 via-navy-600 to-navy-950 border-b border-gold-500/20">
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 opacity-10 pointer-events-none"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 50% 25%, #38bdf8 0, transparent 40%), linear-gradient(90deg, transparent 49%, rgba(212,175,55,0.3) 50%, transparent 51%)",
-          }}
-        />
-
-        <div className="max-w-5xl mx-auto text-center relative z-10 space-y-4">
-          <div className="inline-flex items-center gap-2 rounded-full bg-gold-500/20 border border-gold-500/50 px-4 py-1 text-xs font-extrabold text-gold-300 backdrop-blur-md">
-            <Flame className="h-4 w-4 text-gold-500" />
-            <span>Phóng Sự • Tin Tức • Khoảnh Khắc Gò Nổi</span>
+      <section className="relative py-12 sm:py-16 overflow-hidden bg-gradient-to-b from-navy-900 via-navy-950 to-navy-950 border-b border-white/10">
+        <PageContainer variant="broadcast" className="relative z-10 space-y-6">
+          <div className="space-y-3">
+            <Badge variant="gold" surface="dark" size="md">
+              <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Phóng Sự • Tin Tức • Khoảnh Khắc Gò Nổi</span>
+            </Badge>
+            <SectionHeader
+              headingAs="h1"
+              displayFont
+              surface="dark"
+              title="Hoạt Động & Bài Viết CLB"
+              description="Nơi lưu giữ từng nhịp đập, trận cầu rực lửa sân 7, những nghĩa tình đồng hương sâu nặng của những người con xã Gò Nổi (TP. Đà Nẵng) – chung cội nguồn 3 xã Điện Quang, Điện Trung, Điện Phong cũ tại Sài Gòn."
+            />
           </div>
 
-          <h1 className="font-display font-extrabold uppercase text-4xl sm:text-6xl lg:text-7xl text-white tracking-tight leading-tight">
-            Hoạt Động & Bài Viết <span className="text-gold-500">CLB</span>
-          </h1>
-
-          <p className="max-w-2xl mx-auto text-sm sm:text-base text-sky-200 font-light leading-relaxed">
-            Nơi lưu giữ từng nhịp đập, trận cầu rực lửa sân 7, những nghĩa tình đồng hương sâu nặng của những người con xã Gò Nổi (TP. Đà Nẵng) – chung cội nguồn 3 xã Điện Quang, Điện Trung, Điện Phong cũ tại Sài Gòn.
-          </p>
-
-          {/* Ô tìm kiếm nhanh */}
-          <div className="pt-4 max-w-md mx-auto">
-            <div className="relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-              <input
+          <FilterBar surface="dark" className="justify-between">
+            <div className="relative w-full sm:max-w-md">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" aria-hidden="true" />
+              <Input
                 type="text"
+                surface="dark"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Tìm kiếm bài viết, tác giả, giải đấu..."
-                className="w-full bg-navy-900/90 border border-gold-500/40 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark focus:ring-2 focus:ring-gold-500"
+                className="pl-10 pr-12 text-sm"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-white"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-300 hover:text-white ds-focus-dark rounded px-1"
                 >
                   Xóa
                 </button>
               )}
             </div>
-          </div>
 
-          <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5 text-xs font-bold">
-            <a
-              href="#hoat-dong-cong-dong"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 px-3.5 py-2 text-sky-100 transition"
-            >
-              <Flame className="h-3.5 w-3.5 text-gold-500" />
-              <span>Hoạt động cộng đồng ({posts.length})</span>
-            </a>
-            <a
-              href="#thu-vien-hinh-anh"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gold-500/15 hover:bg-gold-500/25 border border-gold-500/40 px-3.5 py-2 text-gold-300 transition"
-            >
-              <Images className="h-3.5 w-3.5 text-gold-500" />
-              <span>Thư viện hình ảnh ({allGalleryPhotos.length} ảnh)</span>
-            </a>
-          </div>
-        </div>
+            <div className="flex flex-wrap items-center gap-2.5 text-xs font-bold">
+              <a
+                href="#hoat-dong-cong-dong"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] bg-white/10 hover:bg-white/15 border border-white/15 px-3.5 py-2 text-slate-100 transition ds-focus-dark"
+              >
+                <Flame className="h-3.5 w-3.5 text-gold-400" aria-hidden="true" />
+                <span>Hoạt động cộng đồng ({posts.length})</span>
+              </a>
+              <a
+                href="#thu-vien-hinh-anh"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] bg-gold-500/15 hover:bg-gold-500/25 border border-gold-500/40 px-3.5 py-2 text-gold-300 transition ds-focus-dark"
+              >
+                <Images className="h-3.5 w-3.5 text-gold-400" aria-hidden="true" />
+                <span>Thư viện hình ảnh ({allGalleryPhotos.length} ảnh)</span>
+              </a>
+            </div>
+          </FilterBar>
+        </PageContainer>
       </section>
 
       {/* ==================== BỘ LỌC DÒNG THỜI GIAN & CHUYÊN MỤC ==================== */}

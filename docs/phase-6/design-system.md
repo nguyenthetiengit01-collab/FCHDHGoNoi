@@ -1,7 +1,7 @@
 # Phase 6.1 — Unified Design System Specification (Delta & Consolidation)
 
 - **Project**: FC HĐH Gò Nổi tại TP.HCM (`FCHDHGoNoi`)
-- **Baseline**: `main` @ `0e17ce9a708634a9af9f9bb99bd75fc20c534402`
+- **Baseline**: `integration/phase-3-premium-uiux` @ `23eecfb29a26ec3935a000c6bff90cd0d68b9479` (evolving Phase 6 baseline `0e17ce9a`)
 - **Source of Truth**: `AGENTS.md`, `src/app/globals.css`, `src/components/ui/`
 - **Principle**: Evolve and consolidate existing `@theme` and `:root` tokens — do **not** create a parallel design system.
 
@@ -49,10 +49,11 @@
 | | `--color-focus-on-dark` | `#ffd700` | `>=3:1` on all navy-950..600 surfaces |
 | | `--color-focus-halo` | `#ffffff` | Outer dual-ring halo (`>=3:1` on dark buttons) |
 
-### 2.2 Phase 6.2 Implemented Tokens (`src/app/globals.css`)
-- `@theme`: `--color-navy-975: #030912`, `--color-navy-850: #071933`, `--color-gold-450: #e6c466`.
-- `:root` aliases: `--brand-navy-deepest: var(--color-navy-975)`, `--brand-navy-dark: var(--color-navy-850)`, `--brand-gold-light: var(--color-gold-450)`.
-- **Export-Safe Exception**: `MatchdayRosterPoster.tsx` (poster capture element `posterRef`) and `BroadcastAthleteCard.tsx` export-safe SVG/canvas layers retain explicit hex constants where required by `html-to-image` / Canvas PNG rendering. Remaining public-page HEX cleanup (`PublicGuestPortal.tsx`, `BroadcastAthleteCard.tsx`) is scoped to Phase 6.4.
+### 2.2 Phase 6.2 & Phase 3.1 Implemented Tokens (`src/app/globals.css`)
+- `@theme` Navy/Gold extensions: `--color-navy-975: #030912`, `--color-navy-850: #071933`, `--color-gold-450: #e6c466`, `--color-emerald-500: #10b981`, `--color-emerald-600: #059669`.
+- `@theme` Dark Broadcast tokens: `--color-surface-dark: #081a33`, `--color-surface-dark-elevated: #0b2447`, `--color-ink-on-dark: #f8fafc`, `--color-ink-on-dark-muted: #94a3b8`, `--color-line-on-dark: rgba(255, 255, 255, 0.12)`.
+- `:root` aliases: `--brand-navy-deepest`, `--brand-navy-dark`, `--brand-gold-light`, `--surface-broadcast-bg`, `--surface-broadcast-card`, `--surface-broadcast-elevated`, `--text-on-dark`, `--text-on-dark-muted`, `--border-on-dark`, `--shadow-dark-card`.
+- **Export-Safe Exception**: `MatchdayRosterPoster.tsx` (poster capture element `posterRef`) and `BroadcastAthleteCard.tsx` export-safe SVG/canvas layers retain explicit hex constants where required by `html-to-image` / Canvas PNG rendering.
 
 ---
 
@@ -85,18 +86,46 @@
 
 ---
 
-## 5. Component Standards (`src/components/ui/`)
+## 5. Component Inventory & Standards (`src/components/ui/`)
 
-| Component | Contract & Variants | Phase 6 Evolution Required |
+| Component | Contract, Variants & States | Surface & Accessibility |
 | :--- | :--- | :--- |
-| **`Button`** | `primary \| secondary \| gold \| outline \| ghost \| danger`; `sm \| md \| lg`; `loading` (`aria-busy`); `leftIcon`/`rightIcon`. | Enforce `min-h-11` (`44px`) on mobile for all interactive buttons (including `sm` on `<640px`: `min-h-11 sm:min-h-9`). Add `surface="dark"` variant or dark-surface focus ring support. |
-| **`Card` / `StatCard`** | `default \| navy \| subtle` (`rounded-xl`); `StatCard` with `navy \| emerald \| rose \| amber \| gold \| sky` left accent + `tabular-nums`. | Adopt in `ClubPostsTab`, `SponsorsTab`, `PlayerPersonalTab` where raw card divs remain. |
-| **`Badge` / `PositionBadge`** | `neutral \| navy \| gold \| success \| warning \| danger \| info \| purple`; `surface="light \| dark"`. `GK` Emerald, `DF` Blue, `MF` Amber, `FW` Rose, `ĐN` Purple. | Adopt `PositionBadge` consistently in `BroadcastAthleteCard` and `PlayersTab`. |
-| **`Input`, `Select`, `Textarea`, `FormField`** | `min-h-11` (`44px`), `hasError`, auto `id`, `aria-describedby`, `aria-invalid`. | Adopt across `LoginModal`, `ScheduleTab`, `ClubPostsTab`, `SponsorsTab`, `PlayerPersonalTab`. |
-| **`Table` (`.ds-table-wrap` / `.matrix-table`)** | Horizontal scroll containment (`overscroll-behavior-x: contain`), sticky first column on Matrix, `md:hidden` card view for wide ledgers (`FinanceTab`). | Add reusable `<DataTable>` / mobile card pattern guidance so `PlayersTab` and `CollectionTab` stay consistent. |
-| **`Dialog` / `Modal` (`ModalDialog` + `useDialogA11y`)** | Native `<dialog showModal()>`, `aria-labelledby`, `closedby="any"`, `useDialogA11y` focus-trap/restore, `12px` (`rounded-xl`) radius. | Migrate `MatchdayRosterPoster` and `PublicGuestPortal` mobile drawer to `useDialogA11y` / `<dialog>`; promote `ModalDialog` into `@/components/ui`. |
-| **`Toast` (New UI Primitive)** | `status` (`aria-live="polite"`) for success/info, `alert` (`aria-live="assertive"`) for errors, `min-h-11 min-w-11` close button. | Extract from `TeamManagerApp.tsx:652-678` into `src/components/ui/Toast.tsx`; fix missing `"error"` variant calls at `TeamManagerApp.tsx:344,353,361`. |
-| **`LoadingState` / `EmptyState` / `ErrorState` / `ConfirmDialog`** | Unified state views in `ui/StateViews.tsx`. | Adopt `LoadingState` / `ErrorState` uniformly across `ClubPostsTab`, `SponsorsTab`, `PlayerPersonalTab`, and import error summary. |
+| **`Button`** | `primary \| secondary \| gold \| outline \| ghost \| danger`; `sm \| md \| lg`; `loading` (`aria-busy`); `leftIcon`/`rightIcon`; `disabled`. | `surface="light \| dark"`; `min-h-11` (`44px`) on mobile (`sm`: `min-h-11 md:min-h-9`); `focus-visible:outline-focus-on-light` or `focus-visible:outline-focus-on-dark`. |
+| **`Card` / `StatCard`** | `Card` (`default \| navy \| subtle`, `rounded-xl`); `CardHeader`, `CardTitle`; `StatCard` with `navy \| emerald \| rose \| amber \| gold \| sky` left accent + `tabular-nums`. | `CardHeader`, `CardTitle`, and `StatCard` support `surface="light \| dark"`. |
+| **`Badge` / `PositionBadge`** | `neutral \| navy \| gold \| success \| warning \| danger \| info \| purple`; `sm \| md`. `GK` Emerald, `DF` Blue, `MF` Amber, `FW` Rose, `ĐN` Purple. | `surface="light \| dark"`; compact `rounded-md` (`6px`) badge exception. |
+| **`Input`, `Select`, `Textarea`, `FormField`** | `min-h-11` (`44px`), `hasError`, auto `id`, `aria-describedby`, `aria-invalid`, `required` indicator. | `surface="light \| dark"` (`.form-input-dark` etc.) with WCAG AA contrast on dark navy. |
+| **`LoadingState` / `EmptyState` / `ErrorState` / `ConfirmDialog`** | Unified async & empty state views in `ui/StateViews.tsx`; `ConfirmDialog` replaces native `window.confirm`. | `surface="light \| dark"` on `LoadingState`, `EmptyState`, `ErrorState`; `role="status"` / `role="alert"`. |
+| **`Toast`** | `success \| error \| warning \| info` with semantic Lucide icons. | `role="status"` (`aria-live="polite"`) for `success`/`info`, `role="alert"` (`aria-live="assertive"`) for `error`/`warning`, `min-h-11 min-w-11` close button. |
+| **`ModalDialog`** | Native `<dialog showModal()>`, `size="sm \| md \| lg \| xl"`, `aria-labelledby`, `closedby="any"`, `useDialogA11y` focus-trap/restore, `12px` (`rounded-xl`) radius. | `surface="light \| dark"` (`ds-dialog-dark`), `min-h-11 min-w-11` close button. |
+| **`PageContainer` / `SectionHeader` / `Toolbar` / `FilterBar`** | Layout foundations (`ui/Layout.tsx`): `variant="workspace \| broadcast"`, `headingAs="h1 \| h2 \| h3"`, `displayFont`. | `surface="light \| dark"`; standardizes `max-w-7xl` (Workspace) and `max-w-[1600px]` (Broadcast). |
+| **`Table` (`.ds-table-wrap` / `.matrix-table`)** | Horizontal scroll containment (`overscroll-behavior-x: contain`), sticky first column on Matrix, `md:hidden` card view for wide ledgers. | Preserves `tabular-nums` and mobile touch ergonomics. |
+
+### 5.1 Usage Examples
+
+```tsx
+import {
+  PageContainer,
+  SectionHeader,
+  Toolbar,
+  Button,
+  Badge,
+  FormField,
+  Input,
+  ModalDialog,
+  Toast,
+} from "@/components/ui";
+
+<PageContainer variant="workspace">
+  <SectionHeader
+    eyebrow="Quản lý đội bóng"
+    title="Danh sách cầu thủ"
+    actions={<Button variant="primary" size="md">Thêm cầu thủ</Button>}
+  />
+  <Toolbar className="mt-4">
+    <Badge variant="gold">Xã Gò Nổi • TP. Đà Nẵng</Badge>
+  </Toolbar>
+</PageContainer>;
+```
 
 ---
 

@@ -130,6 +130,54 @@ export function initSyntheticQaDatabase(): SyntheticFixtureCounts {
         "[]"
       );
 
+      insertPlayer.run(
+        3,
+        3,
+        "Lê Văn QA Quản Lý",
+        "QA Manager",
+        1,
+        "Thủ môn",
+        "0900000003",
+        "1990",
+        "/images/hinhanh-webp/01.webp",
+        "/images/hinhanh-webp/01.webp",
+        "Tài khoản Quản lý tổng hợp chỉ dùng cho Playwright E2E cô lập.",
+        "Ban Quản Lý",
+        "manager",
+        "qamanager",
+        "0000",
+        "Đang sinh hoạt",
+        "",
+        "Xã Điện Phong",
+        "QA Manager",
+        "Synthetic QA manager",
+        "[]"
+      );
+
+      insertPlayer.run(
+        4,
+        4,
+        "Phạm Văn QA Phó QL",
+        "QA Manager 2",
+        2,
+        "Hậu vệ",
+        "0900000004",
+        "1991",
+        "/images/hinhanh-webp/02.webp",
+        "/images/hinhanh-webp/02.webp",
+        "Tài khoản Quản lý thứ hai phục vụ kiểm thử đa quản lý cô lập.",
+        "Ban Quản Lý",
+        "manager",
+        "qamanager2",
+        "0000",
+        "Đang sinh hoạt",
+        "",
+        "Xã Điện Trung",
+        "QA Manager 2",
+        "Synthetic QA co-manager",
+        "[]"
+      );
+
       const insertMatch = db.prepare(
         `INSERT INTO matches (
           id, match_number, label, match_date, kickoff_time, venue, opponent,
@@ -204,7 +252,7 @@ export function initSyntheticQaDatabase(): SyntheticFixtureCounts {
         1,
         "Đơn Vị Đồng Hành QA",
         "title",
-        "/images/hinhanh-webp/01.webp",
+        "/images/logo.jpg",
         "/images/hinhanh-webp/02.webp",
         "https://example.invalid/sponsor-qa",
         "Nhà tài trợ tổng hợp phục vụ kiểm thử banner và footer.",
@@ -213,6 +261,30 @@ export function initSyntheticQaDatabase(): SyntheticFixtureCounts {
         1,
         ""
       );
+
+      db.prepare(
+        `INSERT INTO match_attendances (
+          id, match_id, player_id, rsvp_status, walk_in, attended, paid, amount, collected_by, note
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(1, 2, 1, "going", 0, 1, 1, 100000, "QA Manager", "");
+
+      db.prepare(
+        `INSERT INTO match_attendances (
+          id, match_id, player_id, rsvp_status, walk_in, attended, paid, amount, collected_by, note
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(2, 2, 2, "going", 0, 1, 0, 0, "", "");
+
+      db.prepare(
+        `INSERT INTO expenses (
+          id, expense_date, category, description, amount, payer, match_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(1, "2026-12-02", "Tiền sân", "Thuê sân giao hữu QA", 900000, "QA Manager", 2);
+
+      db.prepare(
+        `INSERT INTO other_incomes (
+          id, income_date, contributor, amount, fund_type, note
+        ) VALUES (?, ?, ?, ?, ?, ?)`
+      ).run(1, "2026-12-02", "Đơn Vị Đồng Hành QA", 1500000, "Quỹ sinh hoạt", "Tài trợ QA tổng hợp");
 
       db.exec("COMMIT;");
     } catch (err) {

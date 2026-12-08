@@ -22,6 +22,7 @@ import {
   ImageLightboxModal,
   type LightboxImage,
 } from "./ImageLightboxModal";
+import { Button } from "@/components/ui";
 
 interface PlayerProfileClientProps {
   player: Player;
@@ -124,19 +125,23 @@ export function PlayerProfileClient({
 
           {/* Share Buttons */}
           <div className="flex items-center gap-2">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
+              surface="dark"
               onClick={handleCopyLink}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white transition cursor-pointer"
               title="Sao chép liên kết"
+              leftIcon={
+                copiedLink ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 text-gold-400" />
+                )
+              }
             >
-              {copiedLink ? (
-                <Check className="h-3.5 w-3.5 text-emerald-400" />
-              ) : (
-                <Copy className="h-3.5 w-3.5 text-gold-400" />
-              )}
               <span className="hidden sm:inline">{copiedLink ? "Đã chép!" : "Copy Link"}</span>
-            </button>
+            </Button>
 
             <button
               type="button"

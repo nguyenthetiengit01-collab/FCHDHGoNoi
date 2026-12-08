@@ -376,19 +376,13 @@ describe("Phase 6.3 – Accessibility & Mobile UX Remediation", () => {
         /aria-label="Đóng hộp thoại"[\s\S]*?min-h-11 min-w-11/
       );
 
-      // 8. TeamManagerApp security banner targets (reduce only at md:)
-      const appSrc = readSrc("src/components/TeamManagerApp.tsx");
-      expect(appSrc).toMatch(
-        /onClick=\{\(\) => setActiveTab\("personal"\)\}[\s\S]*?min-h-11 md:min-h-9[\s\S]*?Đổi mật khẩu ngay/
-      );
-      expect(appSrc).toMatch(
-        /aria-label="Đóng cảnh báo bảo mật"[\s\S]*?min-h-11 min-w-11 md:min-h-9 md:min-w-9/
-      );
+      // 8. ForceChangePinModal targets meet >=44px touch target requirement
+      const forcePinSrc = readSrc("src/components/ForceChangePinModal.tsx");
+      expect(forcePinSrc).toMatch(/type="submit"[\s\S]*?min-h-11/);
+      expect(forcePinSrc).toMatch(/onClick=\{onLogout\}[\s\S]*?min-h-11/);
       for (const vw of [320, 375, 639, 640, 767]) {
-        expect(resolveMinPxAtViewport("min-h-11 md:min-h-9", "h", vw)).toBe(44);
-        expect(resolveMinPxAtViewport("min-h-11 min-w-11 md:min-h-9 md:min-w-9", "w", vw)).toBe(44);
+        expect(resolveMinPxAtViewport("min-h-11", "h", vw)).toBe(44);
       }
-      expect(resolveMinPxAtViewport("min-h-11 md:min-h-9", "h", 768)).toBe(36);
     });
 
     it("PlayerPersonalTab & ScheduleTab PIN visibility buttons are keyboard-reachable, labeled, and >=44px below 768px", () => {

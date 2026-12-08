@@ -30,14 +30,21 @@ export function Card({
   );
 }
 
+interface CardHeaderProps extends React.HTMLAttributes<HTMLDivElement> {
+  surface?: "light" | "dark";
+}
+
 export function CardHeader({
+  surface = "light",
   className = "",
   children,
   ...rest
-}: React.HTMLAttributes<HTMLDivElement>) {
+}: CardHeaderProps) {
+  const borderClass =
+    surface === "dark" ? "border-white/15" : "border-slate-200/80";
   return (
     <div
-      className={`flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-slate-200/80 ${className}`}
+      className={`flex flex-wrap items-start justify-between gap-3 pb-3 border-b ${borderClass} ${className}`}
       {...rest}
     >
       {children}
@@ -45,14 +52,21 @@ export function CardHeader({
   );
 }
 
+interface CardTitleProps extends React.HTMLAttributes<HTMLHeadingElement> {
+  surface?: "light" | "dark";
+}
+
 export function CardTitle({
+  surface = "light",
   className = "",
   children,
   ...rest
-}: React.HTMLAttributes<HTMLHeadingElement>) {
+}: CardTitleProps) {
+  const textClass =
+    surface === "dark" ? "text-ink-on-dark" : "text-ink-primary";
   return (
     <h3
-      className={`text-base sm:text-lg font-bold tracking-tight text-ink-primary ${className}`}
+      className={`text-base sm:text-lg font-bold tracking-tight ${textClass} ${className}`}
       {...rest}
     >
       {children}
@@ -66,6 +80,7 @@ interface StatCardProps {
   hint?: string;
   icon?: React.ReactNode;
   accent?: "navy" | "emerald" | "rose" | "amber" | "gold" | "sky";
+  surface?: "light" | "dark";
   className?: string;
 }
 
@@ -111,30 +126,50 @@ export function StatCard({
   hint,
   icon,
   accent = "navy",
+  surface = "light",
   className = "",
 }: StatCardProps) {
   const styles = ACCENT_MAP[accent];
+  const isDark = surface === "dark";
+  const shellClass = isDark
+    ? "bg-surface-dark border border-white/10 text-ink-on-dark shadow-sm"
+    : "bg-white border border-slate-200/90 shadow-xs";
+  const labelClass = isDark ? "text-ink-on-dark-muted" : "text-slate-500";
+  const hintClass = isDark ? "text-slate-300" : "text-slate-500";
+  const valueClass = isDark
+    ? accent === "gold"
+      ? "text-gold-300"
+      : accent === "emerald"
+        ? "text-emerald-400"
+        : accent === "rose"
+          ? "text-rose-300"
+          : accent === "amber"
+            ? "text-amber-300"
+            : accent === "sky"
+              ? "text-sky-300"
+              : "text-white"
+    : styles.valueText;
+  const iconClass = isDark ? "bg-white/10 text-gold-300" : styles.iconBg;
+
   return (
-    <div
-      className={`rounded-xl bg-white border border-slate-200/90 p-4 shadow-xs ${styles.border} ${className}`}
-    >
+    <div className={`rounded-xl p-4 ${shellClass} ${styles.border} ${className}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <p className={`text-xs font-semibold uppercase tracking-wider ${labelClass}`}>
             {label}
           </p>
           <p
-            className={`mt-1.5 text-xl sm:text-2xl font-extrabold tracking-tight tabular-nums ${styles.valueText}`}
+            className={`mt-1.5 text-xl sm:text-2xl font-extrabold tracking-tight tabular-nums ${valueClass}`}
           >
             {value}
           </p>
           {hint && (
-            <p className="mt-1 text-xs text-slate-500 leading-snug">{hint}</p>
+            <p className={`mt-1 text-xs leading-snug ${hintClass}`}>{hint}</p>
           )}
         </div>
         {icon && (
           <div
-            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${styles.iconBg}`}
+            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${iconClass}`}
             aria-hidden="true"
           >
             {icon}
