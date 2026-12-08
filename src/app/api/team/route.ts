@@ -16,7 +16,6 @@ import {
   verifyPassword,
   validatePasswordStrength,
   createSessionToken,
-  PIN_CHANGE_REQUIRED_ERROR_CODE,
   requiresMandatoryPinChange,
   SESSION_COOKIE_NAME,
   requireManagerSession,
@@ -205,43 +204,59 @@ function parseMatchFeeFlagsAndAmount(params: {
 
 export async function GET(req: NextRequest) {
   try {
-    const session = getAuthSession(req);
-    if (session) {
-      const db = getAsyncDb();
-      const playerRow = await db.queryOne<Player>(
-        `SELECT ${AUTH_PLAYER_PROFILE_COLUMNS} FROM players WHERE id = ? LIMIT 1`,
-        [session.playerId]
-      );
+    const rawSession = getAuthSession(req);
+    let validatedAuth: Awaited<ReturnType<typeof requirePlayerSession>> | null = null;
+
+    if (rawSession) {
+      const auth = await requirePlayerSession(req);
+      if (!auth.authorized) {
+        return NextResponse.json(
+          {
+            error: auth.error,
+            ...(auth.errorCode ? { code: auth.errorCode } : {}),
+          },
+          { status: auth.status, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+
+      // Từ chối ngay token cũ mang claim manager nếu DB đã hạ quyền khỏi manager
       if (
-        playerRow &&
-        playerRow.status !== "inactive" &&
-        requiresMandatoryPinChange(playerRow)
+        auth.session?.accessRole === "manager" &&
+        auth.player?.access_role !== "manager"
       ) {
         return NextResponse.json(
           {
             error:
-              "Tài khoản bắt buộc đổi mã PIN trước khi truy cập dữ liệu nội bộ.",
-            code: PIN_CHANGE_REQUIRED_ERROR_CODE,
+              "Phiên đăng nhập không còn hợp lệ do vai trò tài khoản đã thay đổi. Vui lòng đăng nhập lại.",
           },
-          { status: 403, headers: { "Cache-Control": "no-store" } }
+          { status: 401, headers: { "Cache-Control": "no-store" } }
         );
       }
+
+      validatedAuth = auth;
     }
 
     const data = await getFullAppData();
     // Tính thống kê từ nguồn canonical trước khi sanitize theo vai trò
     const statistics = getTeamStatistics(data);
 
+    const validatedPlayer = validatedAuth?.player;
+    const isValidatedManager = Boolean(
+      validatedPlayer &&
+        validatedPlayer.access_role === "manager" &&
+        validatedAuth?.session?.accessRole === "manager"
+    );
+
     let sanitizedData: FullAppData;
-    if (session && session.accessRole === "manager") {
-      // Ban Quản Lý: Được xem toàn bộ dữ liệu (loại bỏ hoàn toàn pin_code khỏi JSON)
+    if (isValidatedManager) {
+      // Ban Quản Lý đã xác thực DB: Được xem toàn bộ dữ liệu (loại bỏ hoàn toàn pin_code khỏi JSON)
       sanitizedData = {
         ...data,
         players: data.players.map((p) => ({ ...p, pin_code: "" })),
       };
-    } else if (session) {
-      // Cầu thủ đăng nhập: Xem số liệu chung và hồ sơ của mình, ẩn SĐT/ghi chú riêng tư của người khác
-      sanitizedData = sanitizeDataForPlayer(data, session.playerId);
+    } else if (validatedPlayer) {
+      // Cầu thủ đăng nhập hợp lệ: Xem số liệu chung và hồ sơ của mình, ẩn SĐT/ghi chú riêng tư của người khác
+      sanitizedData = sanitizeDataForPlayer(data, validatedPlayer.id);
     } else {
       // Khách (Guest): Chỉ nhận thông tin công khai (ẩn liên hệ, ghi chú, sổ hóa đơn chi tiết)
       sanitizedData = sanitizeDataForPublic(data);

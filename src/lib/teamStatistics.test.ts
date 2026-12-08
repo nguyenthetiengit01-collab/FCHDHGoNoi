@@ -303,6 +303,14 @@ describe("Team Statistics – Lifecycle, Attendance & Data Contracts", () => {
     const realDb = dbModule.getAsyncDb();
     vi.spyOn(dbModule, "getAsyncDb").mockReturnValue({
       ...realDb,
+      async query<T>(sql: string, params: unknown[] = []): Promise<T[]> {
+        if (sql.includes("FROM players WHERE id = ?")) {
+          const targetId = Number(params[0]);
+          const found = synthetic.players.find((p) => p.id === targetId);
+          return (found ? [found] : []) as T[];
+        }
+        return realDb.query<T>(sql, params);
+      },
       async queryOne<T>(sql: string, params: unknown[] = []): Promise<T | null> {
         if (sql.includes("FROM players WHERE id = ?")) {
           const targetId = Number(params[0]);
