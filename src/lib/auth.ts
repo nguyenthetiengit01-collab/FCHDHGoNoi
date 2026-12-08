@@ -541,15 +541,6 @@ export function requiresMandatoryPinChange(
 }
 
 /**
- * Kiểm tra cờ persistent `must_change_pin=1` trong DB để chặn truy cập API server-side.
- */
-export function hasPendingMustChangePinFlag(
-  player: Pick<Player, "must_change_pin">
-): boolean {
-  return Number(player.must_change_pin || 0) === 1;
-}
-
-/**
  * Xác thực thông tin đăng nhập từ Server Database với chuẩn chống Brute-force, Anti-Enumeration & Auto Re-hash
  */
 export async function verifyCredentials(
@@ -805,7 +796,7 @@ async function validateActivePlayerSession(
     }
   }
 
-  if (!options.allowPendingPinChange && hasPendingMustChangePinFlag(player)) {
+  if (!options.allowPendingPinChange && requiresMandatoryPinChange(player)) {
     return {
       authorized: false,
       status: 403,

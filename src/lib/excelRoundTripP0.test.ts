@@ -15,7 +15,7 @@ import * as XLSX from "xlsx";
 import { POST as importPost } from "@/app/api/import/route";
 import { GET as exportGet } from "@/app/api/export/route";
 import { getAsyncDb, getAuditLogs, getFullAppData, TursoDbAdapter } from "@/lib/db";
-import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
+import { createSessionToken, hashPassword, SESSION_COOKIE_NAME } from "@/lib/auth";
 import type { Client } from "@libsql/client";
 import type { Player } from "@/types/app";
 
@@ -119,6 +119,12 @@ describe("Phase 5.2 P0: Import Transaction Atomicity & Excel Round-Trip Integrit
     if (!foundManager) {
       throw new Error("Expected a manager in seeded test DB");
     }
+    const mgrHash = hashPassword("MgrExcelPin#2026");
+    await db.run(
+      "UPDATE players SET pin_code = ?, must_change_pin = 0 WHERE id = ?",
+      [mgrHash, foundManager.id]
+    );
+    foundManager.pin_code = mgrHash;
     manager = foundManager;
     managerToken = createSessionToken(manager, 1);
   });

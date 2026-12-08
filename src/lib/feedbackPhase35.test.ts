@@ -66,7 +66,7 @@ function createTempFeedbackDb(): { sqlitePath: string } {
         phone, birth_year, avatar_url, role, access_role, pin_code, status, notes
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(1, "Nguyễn Văn Một", "Một", 7, "MF", "0901111111", "1992", "", "Thành viên", "player", "1234", "Đang sinh hoạt", "Ghi chú nội bộ 1");
+    .run(1, "Nguyễn Văn Một", "Một", 7, "MF", "0901111111", "1992", "", "Thành viên", "player", "8899", "Đang sinh hoạt", "Ghi chú nội bộ 1");
 
   raw
     .prepare(
@@ -434,7 +434,7 @@ describe("Phase 3.5 — /api/feedback Integration Tests", () => {
       position: "MF",
       role: "Thành viên",
       access_role: "player",
-      pin_code: "1234",
+      pin_code: "8899",
     });
 
     const p2Cookie = makeCookie({
@@ -842,7 +842,7 @@ describe("Phase 3.5 — /api/feedback Integration Tests", () => {
       position: "MF",
       role: "Thành viên",
       access_role: "player",
-      pin_code: "1234",
+      pin_code: "8899",
     });
 
     const mgrCookie = makeCookie({

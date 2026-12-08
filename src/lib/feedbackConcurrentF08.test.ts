@@ -62,7 +62,7 @@ function createConcurrentTestDb(): { sqlitePath: string } {
         phone, birth_year, role, access_role, username, pin_code, status, notes
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(1, 1, "Nguyễn Văn Cầu Thủ", "Cầu Thủ", 7, "MF", "0901111111", "1992", "Thành viên", "player", "p1", "1234", "Đang sinh hoạt", "");
+    .run(1, 1, "Nguyễn Văn Cầu Thủ", "Cầu Thủ", 7, "MF", "0901111111", "1992", "Thành viên", "player", "p1", "8899", "Đang sinh hoạt", "");
 
   raw
     .prepare(
@@ -146,7 +146,7 @@ describe("PR #31 F-08 — Concurrent Feedback PATCH Integrity", () => {
       position: "MF",
       role: "Thành viên",
       access_role: "player",
-      pin_code: "1234",
+      pin_code: "8899",
     });
     const mgrACookie = makeCookie({
       id: 3,
@@ -330,7 +330,7 @@ describe("PR #31 F-08 — Concurrent Feedback PATCH Integrity", () => {
       position: "MF",
       role: "Thành viên",
       access_role: "player",
-      pin_code: "1234",
+      pin_code: "8899",
     });
     const mgrACookie = makeCookie({
       id: 3,

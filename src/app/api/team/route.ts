@@ -12,12 +12,12 @@ import {
 import {
   AUTH_PLAYER_PROFILE_COLUMNS,
   getAuthSession,
-  hasPendingMustChangePinFlag,
   hashPassword,
   verifyPassword,
   validatePasswordStrength,
   createSessionToken,
   PIN_CHANGE_REQUIRED_ERROR_CODE,
+  requiresMandatoryPinChange,
   SESSION_COOKIE_NAME,
   requireManagerSession,
   requirePlayerSession,
@@ -215,7 +215,7 @@ export async function GET(req: NextRequest) {
       if (
         playerRow &&
         playerRow.status !== "inactive" &&
-        hasPendingMustChangePinFlag(playerRow)
+        requiresMandatoryPinChange(playerRow)
       ) {
         return NextResponse.json(
           {
@@ -347,7 +347,7 @@ export async function POST(req: NextRequest) {
       const pendingPinSelfOnly =
         action === "change_own_password" &&
         auth.player &&
-        hasPendingMustChangePinFlag(auth.player);
+        requiresMandatoryPinChange(auth.player);
       if (
         (pendingPinSelfOnly || auth.player?.access_role !== "manager") &&
         targetPlayerId !== auth.player?.id

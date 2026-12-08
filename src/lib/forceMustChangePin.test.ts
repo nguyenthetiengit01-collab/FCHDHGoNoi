@@ -728,4 +728,76 @@ describe("Force must_change_pin Enforcement & Atomic PIN Change", () => {
     );
     expect(unlockedExportRes.status).toBe(200);
   });
+
+  it("2. Blocks protected APIs with 403 PIN_CHANGE_REQUIRED when account has default PIN 1234 even if must_change_pin=0", async () => {
+    vi.stubEnv("AUTH_SECRET", TEST_SECRET);
+    const { raw, db } = createIsolatedDb();
+    seedPlayer(raw, {
+      id: 1,
+      username: "LEGACY_DEFAULT_MGR",
+      pin_code: hashPassword("1234"),
+      must_change_pin: 0,
+      access_role: "manager",
+      status: "active",
+    });
+    vi.spyOn(dbModule, "getAsyncDb").mockReturnValue(db);
+
+    const mgrRow = raw.prepare("SELECT * FROM players WHERE id = 1").get() as unknown as Player;
+    const sessionToken = createSessionToken(mgrRow, 24);
+    const headers = {
+      "content-type": "application/json",
+      origin: "http://localhost:3000",
+      host: "localhost:3000",
+      cookie: `${SESSION_COOKIE_NAME}=${sessionToken}`,
+    };
+
+    const teamGet = await getTeamRoute(
+      new NextRequest("http://localhost:3000/api/team", {
+        method: "GET",
+        headers: { cookie: headers.cookie },
+      })
+    );
+    expect(teamGet.status).toBe(403);
+    expect((await teamGet.json()).code).toBe(PIN_CHANGE_REQUIRED_ERROR_CODE);
+
+    const financePost = await postTeamRoute(
+      new NextRequest("http://localhost:3000/api/team", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          action: "upsert_expense",
+          payload: { category: "Tiền sân", description: "Legacy bypass", amount: 50000 },
+        }),
+      })
+    );
+    expect(financePost.status).toBe(403);
+    expect((await financePost.json()).code).toBe(PIN_CHANGE_REQUIRED_ERROR_CODE);
+
+    const exportGet = await getExportRoute(
+      new NextRequest("http://localhost:3000/api/export", {
+        method: "GET",
+        headers: { cookie: headers.cookie },
+      })
+    );
+    expect(exportGet.status).toBe(403);
+
+    // GET /api/auth and logout remain permitted
+    const authGet = await getAuthRoute(
+      new NextRequest("http://localhost:3000/api/auth", {
+        method: "GET",
+        headers: { cookie: headers.cookie },
+      })
+    );
+    expect(authGet.status).toBe(200);
+    expect((await authGet.json()).mustChangePassword).toBe(true);
+
+    const logoutPost = await postAuthRoute(
+      new NextRequest("http://localhost:3000/api/auth", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action: "logout" }),
+      })
+    );
+    expect(logoutPost.status).toBe(200);
+  });
 });

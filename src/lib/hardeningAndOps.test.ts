@@ -62,8 +62,8 @@ describe("Phase 5 Hardening, Audit Logs & Security Matrix", () => {
   });
 
   it("enforces RBAC (401 Guest, 403 Player, 200 Manager) on /api/audit-logs, /api/export, /api/import, and /api/team mutations", async () => {
-    const { getAuditLogs, getFullAppData, recordAuditLog } = await import("./db");
-    const { createSessionToken, SESSION_COOKIE_NAME } = await import("./auth");
+    const { getAsyncDb, getAuditLogs, getFullAppData, recordAuditLog } = await import("./db");
+    const { createSessionToken, hashPassword, SESSION_COOKIE_NAME } = await import("./auth");
     const { GET: getAuditLogsRoute } = await import("../app/api/audit-logs/route");
     const { GET: getExportRoute } = await import("../app/api/export/route");
     const { POST: postImportRoute } = await import("../app/api/import/route");
@@ -74,6 +74,14 @@ describe("Phase 5 Hardening, Audit Logs & Security Matrix", () => {
     const realPlayer = appData.players.find((p) => p.access_role === "player");
     expect(realManager).toBeTruthy();
     expect(realPlayer).toBeTruthy();
+
+    const db = getAsyncDb();
+    const mgrHash = hashPassword("MgrTestPin#2026");
+    const plrHash = hashPassword("PlrTestPin#2026");
+    await db.run("UPDATE players SET pin_code = ?, must_change_pin = 0 WHERE id = ?", [mgrHash, realManager!.id]);
+    await db.run("UPDATE players SET pin_code = ?, must_change_pin = 0 WHERE id = ?", [plrHash, realPlayer!.id]);
+    realManager!.pin_code = mgrHash;
+    realPlayer!.pin_code = plrHash;
 
     const playerToken = createSessionToken(realPlayer!);
     const managerToken = createSessionToken(realManager!);

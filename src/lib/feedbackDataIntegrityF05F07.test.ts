@@ -187,7 +187,7 @@ function createFullSchemaTestDb(options?: { withLegacyCascade?: boolean }): {
         phone, birth_year, role, access_role, username, pin_code, status, notes
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(1, "Nguyễn Văn Một", "Một", 7, "MF", "0901111111", "1992", "Thành viên", "player", "p1", "1234", "Đang sinh hoạt", "");
+    .run(1, "Nguyễn Văn Một", "Một", 7, "MF", "0901111111", "1992", "Thành viên", "player", "p1", "8899", "Đang sinh hoạt", "");
 
   raw
     .prepare(
@@ -365,7 +365,7 @@ describe("PR #31 F-05 & F-07 — Feedback History Preservation & Atomic Audit Lo
       position: "MF",
       role: "Thành viên",
       access_role: "player",
-      pin_code: "1234",
+      pin_code: "8899",
     });
     const mgrOldCookie = makeCookieForPlayer({
       id: 3,
@@ -485,7 +485,7 @@ describe("PR #31 F-05 & F-07 — Feedback History Preservation & Atomic Audit Lo
       position: remappedP1!.position,
       role: remappedP1!.role,
       access_role: "player",
-      pin_code: "1234",
+      pin_code: "8899",
     });
     const p1AfterImportRes = await getFeedback(
       new NextRequest("http://localhost:3000/api/feedback", {
@@ -598,7 +598,7 @@ describe("PR #31 F-05 & F-07 — Feedback History Preservation & Atomic Audit Lo
       position: "MF",
       role: "Thành viên",
       access_role: "player",
-      pin_code: "1234",
+      pin_code: "8899",
     });
     const mgrOldCookie = makeCookieForPlayer({
       id: 3,
@@ -748,7 +748,7 @@ describe("PR #31 F-05 & F-07 — Feedback History Preservation & Atomic Audit Lo
       position: "MF",
       role: "Thành viên",
       access_role: "player",
-      pin_code: "1234",
+      pin_code: "8899",
     });
     const mgrCookie = makeCookieForPlayer({
       id: 3,
