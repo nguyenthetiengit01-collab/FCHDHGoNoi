@@ -541,6 +541,15 @@ export function requiresMandatoryPinChange(
 }
 
 /**
+ * Kiểm tra cờ persistent `must_change_pin=1` trong DB để chặn truy cập API server-side.
+ */
+export function hasPendingMustChangePinFlag(
+  player: Pick<Player, "must_change_pin">
+): boolean {
+  return Number(player.must_change_pin || 0) === 1;
+}
+
+/**
  * Xác thực thông tin đăng nhập từ Server Database với chuẩn chống Brute-force, Anti-Enumeration & Auto Re-hash
  */
 export async function verifyCredentials(
@@ -700,9 +709,12 @@ export async function verifyCredentials(
 // 4. KIỂM SOÁT PHÂN QUYỀN (SERVER-SIDE AUTHORIZATION & CSRF)
 // =========================================================================
 
+export const PIN_CHANGE_REQUIRED_ERROR_CODE = "PIN_CHANGE_REQUIRED";
+
 export interface AuthCheckResult {
   authorized: boolean;
   status: 200 | 401 | 403;
+  errorCode?: string;
   error?: string;
   session?: SessionPayload;
   player?: Player;
@@ -742,20 +754,18 @@ export function verifyCsrfOrigin(req: NextRequest): boolean {
   }
 }
 
-/**
- * Xác thực bắt buộc quyền Ban Quản Lý (Manager).
- * Kiểm tra trực tiếp trạng thái và vai trò hiện hành trong Cơ Sở Dữ Liệu,
- * không chỉ tin tưởng vào claim trong session token cũ.
- */
-export async function requireManagerSession(
-  req: NextRequest
+async function validateActivePlayerSession(
+  req: NextRequest,
+  options: { requireManager: boolean; allowPendingPinChange?: boolean }
 ): Promise<AuthCheckResult> {
   const session = getAuthSession(req);
   if (!session) {
     return {
       authorized: false,
       status: 401,
-      error: "Yêu cầu đăng nhập tài khoản Ban Quản Lý.",
+      error: options.requireManager
+        ? "Yêu cầu đăng nhập tài khoản Ban Quản Lý."
+        : "Yêu cầu đăng nhập tài khoản.",
     };
   }
 
@@ -774,7 +784,7 @@ export async function requireManagerSession(
     };
   }
 
-  if (player.access_role !== "manager") {
+  if (options.requireManager && player.access_role !== "manager") {
     return {
       authorized: false,
       status: 403,
@@ -795,53 +805,42 @@ export async function requireManagerSession(
     }
   }
 
+  if (!options.allowPendingPinChange && hasPendingMustChangePinFlag(player)) {
+    return {
+      authorized: false,
+      status: 403,
+      errorCode: PIN_CHANGE_REQUIRED_ERROR_CODE,
+      error: "Tài khoản bắt buộc đổi mã PIN trước khi thực hiện thao tác này.",
+    };
+  }
+
   return { authorized: true, status: 200, session, player };
+}
+
+/**
+ * Xác thực bắt buộc quyền Ban Quản Lý (Manager).
+ * Kiểm tra trực tiếp trạng thái, vai trò và cờ must_change_pin trong Cơ Sở Dữ Liệu.
+ */
+export async function requireManagerSession(
+  req: NextRequest
+): Promise<AuthCheckResult> {
+  return validateActivePlayerSession(req, {
+    requireManager: true,
+    allowPendingPinChange: false,
+  });
 }
 
 /**
  * Xác thực bắt buộc thành viên / cầu thủ đã đăng nhập vào hệ thống
  */
 export async function requirePlayerSession(
-  req: NextRequest
+  req: NextRequest,
+  options?: { allowPendingPinChange?: boolean }
 ): Promise<AuthCheckResult> {
-  const session = getAuthSession(req);
-  if (!session) {
-    return {
-      authorized: false,
-      status: 401,
-      error: "Yêu cầu đăng nhập tài khoản.",
-    };
-  }
-
-  const db = getAsyncDb();
-  const players = await db.query<Player>(
-    `SELECT ${AUTH_PLAYER_PROFILE_COLUMNS} FROM players WHERE id = ? LIMIT 1`,
-    [session.playerId]
-  );
-  const player = players[0];
-
-  if (!player || (player as unknown as { status?: string }).status === "inactive") {
-    return {
-      authorized: false,
-      status: 401,
-      error: "Tài khoản không tồn tại hoặc đã bị ngừng hoạt động.",
-    };
-  }
-
-  // Thu hồi phiên làm việc tức thì nếu mật khẩu đã bị đổi
-  if (session.pwdFingerprint) {
-    const currentFingerprint = getPasswordFingerprint(player.pin_code || "1234");
-    if (session.pwdFingerprint !== currentFingerprint) {
-      return {
-        authorized: false,
-        status: 401,
-        error:
-          "Phiên đăng nhập đã hết hạn do mật khẩu đã thay đổi. Vui lòng đăng nhập lại.",
-      };
-    }
-  }
-
-  return { authorized: true, status: 200, session, player };
+  return validateActivePlayerSession(req, {
+    requireManager: false,
+    allowPendingPinChange: options?.allowPendingPinChange,
+  });
 }
 
 // =========================================================================

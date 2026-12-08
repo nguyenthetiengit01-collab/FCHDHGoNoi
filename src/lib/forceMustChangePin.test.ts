@@ -5,10 +5,15 @@ import { DatabaseSync } from "node:sqlite";
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET as getAuthRoute, POST as postAuthRoute } from "@/app/api/auth/route";
-import { POST as postTeamRoute } from "@/app/api/team/route";
+import { GET as getTeamRoute, POST as postTeamRoute } from "@/app/api/team/route";
+import { GET as getExportRoute } from "@/app/api/export/route";
+import { GET as getAuditLogsRoute } from "@/app/api/audit-logs/route";
+import { GET as getFeedbackRoute, PATCH as patchFeedbackRoute } from "@/app/api/feedback/route";
+import { POST as postImportRoute } from "@/app/api/import/route";
 import {
   createSessionToken,
   hashPassword,
+  PIN_CHANGE_REQUIRED_ERROR_CODE,
   requiresMandatoryPinChange,
   SESSION_COOKIE_NAME,
   verifyCredentials,
@@ -514,5 +519,213 @@ describe("Force must_change_pin Enforcement & Atomic PIN Change", () => {
       cnt: number;
     };
     expect(audits.cnt).toBe(0);
+  });
+
+  it("1-7, 11-12. Blocks all protected APIs for Manager with must_change_pin=1, allows GET /api/auth, logout, and own-PIN change, then restores normal session", async () => {
+    vi.stubEnv("AUTH_SECRET", TEST_SECRET);
+    const { raw, db } = createIsolatedDb();
+    const tempPin = "739104825619";
+    seedPlayer(raw, {
+      id: 1,
+      username: "QA_MANAGER_363B",
+      pin_code: hashPassword(tempPin),
+      must_change_pin: 1,
+      access_role: "manager",
+      status: "active",
+    });
+    seedPlayer(raw, {
+      id: 2,
+      username: "PLAYER_TWO",
+      pin_code: hashPassword("PlayerTwo#2026"),
+      must_change_pin: 0,
+      access_role: "player",
+      status: "active",
+    });
+    vi.spyOn(dbModule, "getAsyncDb").mockReturnValue(db);
+
+    const mgrRow = raw.prepare("SELECT * FROM players WHERE id = 1").get() as unknown as Player;
+    const sessionToken = createSessionToken(mgrRow, 24);
+    const authHeaders = {
+      "content-type": "application/json",
+      origin: "http://localhost:3000",
+      host: "localhost:3000",
+      cookie: `${SESSION_COOKIE_NAME}=${sessionToken}`,
+    };
+
+    // 1. Finance API blocked
+    const financeRes = await postTeamRoute(
+      new NextRequest("http://localhost:3000/api/team", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({
+          action: "upsert_expense",
+          payload: { category: "Tiền sân", description: "Bypass", amount: 100000 },
+        }),
+      })
+    );
+    expect(financeRes.status).toBe(403);
+    expect((await financeRes.json()).code).toBe(PIN_CHANGE_REQUIRED_ERROR_CODE);
+
+    // 2. Player management API blocked
+    const playerRes = await postTeamRoute(
+      new NextRequest("http://localhost:3000/api/team", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({
+          action: "upsert_player",
+          payload: { full_name: "Bypass Player", short_name: "BP" },
+        }),
+      })
+    );
+    expect(playerRes.status).toBe(403);
+    expect((await playerRes.json()).code).toBe(PIN_CHANGE_REQUIRED_ERROR_CODE);
+
+    // 3. Export API blocked
+    const exportRes = await getExportRoute(
+      new NextRequest("http://localhost:3000/api/export", {
+        method: "GET",
+        headers: { cookie: authHeaders.cookie },
+      })
+    );
+    expect(exportRes.status).toBe(403);
+    expect((await exportRes.json()).code).toBe(PIN_CHANGE_REQUIRED_ERROR_CODE);
+
+    // 4. Match management API blocked
+    const matchRes = await postTeamRoute(
+      new NextRequest("http://localhost:3000/api/team", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({
+          action: "upsert_match",
+          payload: { label: "Bypass Match", match_date: "2026-12-09" },
+        }),
+      })
+    );
+    expect(matchRes.status).toBe(403);
+    expect((await matchRes.json()).code).toBe(PIN_CHANGE_REQUIRED_ERROR_CODE);
+
+    // 5a. Feedback management APIs blocked
+    const fbGetRes = await getFeedbackRoute(
+      new NextRequest("http://localhost:3000/api/feedback", {
+        method: "GET",
+        headers: { cookie: authHeaders.cookie },
+      })
+    );
+    expect(fbGetRes.status).toBe(403);
+
+    const fbPatchRes = await patchFeedbackRoute(
+      new NextRequest("http://localhost:3000/api/feedback", {
+        method: "PATCH",
+        headers: authHeaders,
+        body: JSON.stringify({ id: "fb-1", status: "reviewed" }),
+      })
+    );
+    expect(fbPatchRes.status).toBe(403);
+
+    // 5b. Audit logs, Import, GET /api/team, and update_own_profile blocked
+    const auditRes = await getAuditLogsRoute(
+      new NextRequest("http://localhost:3000/api/audit-logs", {
+        method: "GET",
+        headers: { cookie: authHeaders.cookie },
+      })
+    );
+    expect(auditRes.status).toBe(403);
+    expect((await auditRes.json()).code).toBe(PIN_CHANGE_REQUIRED_ERROR_CODE);
+
+    const importRes = await postImportRoute(
+      new NextRequest("http://localhost:3000/api/import", {
+        method: "POST",
+        headers: {
+          origin: "http://localhost:3000",
+          host: "localhost:3000",
+          cookie: authHeaders.cookie,
+        },
+      })
+    );
+    expect(importRes.status).toBe(403);
+
+    const getTeamRes = await getTeamRoute(
+      new NextRequest("http://localhost:3000/api/team", {
+        method: "GET",
+        headers: { cookie: authHeaders.cookie },
+      })
+    );
+    expect(getTeamRes.status).toBe(403);
+    expect((await getTeamRes.json()).code).toBe(PIN_CHANGE_REQUIRED_ERROR_CODE);
+
+    // 11. Manager with must_change_pin=1 cannot change another player's PIN via change_own_password
+    const otherPinRes = await postTeamRoute(
+      new NextRequest("http://localhost:3000/api/team", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({
+          action: "change_own_password",
+          payload: { player_id: 2, old_pin: tempPin, new_pin: "GoNoi2026#Other" },
+        }),
+      })
+    );
+    expect(otherPinRes.status).toBe(403);
+
+    // 6. GET /api/auth still reports mandatory change
+    const authStatusRes = await getAuthRoute(
+      new NextRequest("http://localhost:3000/api/auth", {
+        method: "GET",
+        headers: { cookie: authHeaders.cookie },
+      })
+    );
+    expect(authStatusRes.status).toBe(200);
+    expect((await authStatusRes.json()).mustChangePassword).toBe(true);
+
+    // 7. Logout remains available
+    const logoutRes = await postAuthRoute(
+      new NextRequest("http://localhost:3000/api/auth", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({ action: "logout" }),
+      })
+    );
+    expect(logoutRes.status).toBe(200);
+
+    // 8 & 12. Own-PIN change succeeds and unlocks all protected APIs with new session cookie
+    const newStrongPin = "GoNoi2026#Unlocked";
+    const changeRes = await postTeamRoute(
+      new NextRequest("http://localhost:3000/api/team", {
+        method: "POST",
+        headers: authHeaders,
+        body: JSON.stringify({
+          action: "change_own_password",
+          payload: { player_id: 1, old_pin: tempPin, new_pin: newStrongPin },
+        }),
+      })
+    );
+    expect(changeRes.status).toBe(200);
+    const setCookie = changeRes.headers.get("set-cookie") || "";
+    const match = setCookie.match(new RegExp(`${SESSION_COOKIE_NAME}=([^;]+)`));
+    expect(match).not.toBeNull();
+    const unlockedCookie = `${SESSION_COOKIE_NAME}=${match![1]}`;
+
+    const unlockedTeamRes = await getTeamRoute(
+      new NextRequest("http://localhost:3000/api/team", {
+        method: "GET",
+        headers: { cookie: unlockedCookie },
+      })
+    );
+    expect(unlockedTeamRes.status).toBe(200);
+
+    const unlockedAuditRes = await getAuditLogsRoute(
+      new NextRequest("http://localhost:3000/api/audit-logs", {
+        method: "GET",
+        headers: { cookie: unlockedCookie },
+      })
+    );
+    expect(unlockedAuditRes.status).toBe(200);
+
+    const unlockedExportRes = await getExportRoute(
+      new NextRequest("http://localhost:3000/api/export", {
+        method: "GET",
+        headers: { cookie: unlockedCookie },
+      })
+    );
+    expect(unlockedExportRes.status).toBe(200);
   });
 });

@@ -12,10 +12,12 @@ import {
 import {
   AUTH_PLAYER_PROFILE_COLUMNS,
   getAuthSession,
+  hasPendingMustChangePinFlag,
   hashPassword,
   verifyPassword,
   validatePasswordStrength,
   createSessionToken,
+  PIN_CHANGE_REQUIRED_ERROR_CODE,
   SESSION_COOKIE_NAME,
   requireManagerSession,
   requirePlayerSession,
@@ -203,8 +205,30 @@ function parseMatchFeeFlagsAndAmount(params: {
 
 export async function GET(req: NextRequest) {
   try {
-    const data = await getFullAppData();
     const session = getAuthSession(req);
+    if (session) {
+      const db = getAsyncDb();
+      const playerRow = await db.queryOne<Player>(
+        `SELECT ${AUTH_PLAYER_PROFILE_COLUMNS} FROM players WHERE id = ? LIMIT 1`,
+        [session.playerId]
+      );
+      if (
+        playerRow &&
+        playerRow.status !== "inactive" &&
+        hasPendingMustChangePinFlag(playerRow)
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Tài khoản bắt buộc đổi mã PIN trước khi truy cập dữ liệu nội bộ.",
+            code: PIN_CHANGE_REQUIRED_ERROR_CODE,
+          },
+          { status: 403, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+    }
+
+    const data = await getFullAppData();
     // Tính thống kê từ nguồn canonical trước khi sanitize theo vai trò
     const statistics = getTeamStatistics(data);
 
@@ -298,6 +322,7 @@ export async function POST(req: NextRequest) {
             error:
               auth.error ||
               "Thao tác yêu cầu quyền Ban Quản Lý (Manager). Vui lòng đăng nhập với tài khoản Ban Quản Lý.",
+            ...(auth.errorCode ? { code: auth.errorCode } : {}),
           },
           { status: auth.status, headers: { "Cache-Control": "no-store" } }
         );
@@ -306,16 +331,25 @@ export async function POST(req: NextRequest) {
 
     // Các hành động yêu cầu cầu thủ đã đăng nhập vào hệ thống
     if (action === "update_own_profile" || action === "change_own_password") {
-      const auth = await requirePlayerSession(req);
+      const auth = await requirePlayerSession(req, {
+        allowPendingPinChange: action === "change_own_password",
+      });
       if (!auth.authorized) {
         return NextResponse.json(
-          { error: auth.error || "Vui lòng đăng nhập để cập nhật hồ sơ cá nhân" },
+          {
+            error: auth.error || "Vui lòng đăng nhập để cập nhật hồ sơ cá nhân",
+            ...(auth.errorCode ? { code: auth.errorCode } : {}),
+          },
           { status: auth.status, headers: { "Cache-Control": "no-store" } }
         );
       }
       const targetPlayerId = Number(payload?.player_id ?? payload?.id);
+      const pendingPinSelfOnly =
+        action === "change_own_password" &&
+        auth.player &&
+        hasPendingMustChangePinFlag(auth.player);
       if (
-        auth.player?.access_role !== "manager" &&
+        (pendingPinSelfOnly || auth.player?.access_role !== "manager") &&
         targetPlayerId !== auth.player?.id
       ) {
         return NextResponse.json(
@@ -332,7 +366,10 @@ export async function POST(req: NextRequest) {
       const auth = await requirePlayerSession(req);
       if (!auth.authorized) {
         return NextResponse.json(
-          { error: auth.error || "Vui lòng đăng nhập để điểm danh" },
+          {
+            error: auth.error || "Vui lòng đăng nhập để điểm danh",
+            ...(auth.errorCode ? { code: auth.errorCode } : {}),
+          },
           { status: auth.status, headers: { "Cache-Control": "no-store" } }
         );
       }

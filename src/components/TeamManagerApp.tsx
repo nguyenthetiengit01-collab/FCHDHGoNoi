@@ -228,7 +228,11 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
             res.player,
             res.mustChangePassword
           );
-          void hydrateForSession(restoredSession, "public");
+          if (res.mustChangePassword) {
+            setSession(restoredSession);
+          } else {
+            void hydrateForSession(restoredSession, "public");
+          }
         }
       })
       .catch(() => {});
@@ -1282,6 +1286,11 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
         onSuccess={async (player, mustChangePassword) => {
           const newSession = buildSessionFromPlayer(player, mustChangePassword);
           setLoginModalOpen(false);
+          if (mustChangePassword) {
+            setSession(newSession);
+            setActiveTab("schedule");
+            return;
+          }
           const ok = await hydrateForSession(newSession, "schedule");
           if (ok) {
             showToast(

@@ -8,7 +8,10 @@ export async function GET(req: NextRequest) {
     const auth = await requireManagerSession(req);
     if (!auth.authorized) {
       return NextResponse.json(
-        { error: auth.error || "Thao tác yêu cầu quyền Ban Quản Lý (Manager)" },
+        {
+          error: auth.error || "Thao tác yêu cầu quyền Ban Quản Lý (Manager)",
+          ...(auth.errorCode ? { code: auth.errorCode } : {}),
+        },
         {
           status: auth.status,
           headers: {
