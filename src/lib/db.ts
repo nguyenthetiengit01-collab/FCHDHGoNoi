@@ -517,6 +517,7 @@ export function initQaDatabaseSchema(db: DatabaseSyncType) {
     ["nickname", "TEXT NOT NULL DEFAULT ''"],
     ["playing_style", "TEXT NOT NULL DEFAULT ''"],
     ["gallery_urls_json", "TEXT NOT NULL DEFAULT '[]'"],
+    ["must_change_pin", "INTEGER NOT NULL DEFAULT 0"],
   ] as const) {
     if (!hasColumn(db, "players", col)) {
       db.exec(`ALTER TABLE players ADD COLUMN ${col} ${def};`);
@@ -556,6 +557,7 @@ function initSchema(db: DatabaseSyncType) {
       access_role TEXT NOT NULL DEFAULT 'player',
       username TEXT NOT NULL DEFAULT '',
       pin_code TEXT NOT NULL DEFAULT '1234',
+      must_change_pin INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'Đang sinh hoạt',
       notes TEXT NOT NULL DEFAULT ''
     );
@@ -1568,6 +1570,11 @@ export async function ensureClubPostsReady(db: AsyncDb): Promise<void> {
     }
     try {
       await db.exec("ALTER TABLE players ADD COLUMN gallery_urls_json TEXT NOT NULL DEFAULT '[]';");
+    } catch {
+      // đã tồn tại
+    }
+    try {
+      await db.exec("ALTER TABLE players ADD COLUMN must_change_pin INTEGER NOT NULL DEFAULT 0;");
     } catch {
       // đã tồn tại
     }

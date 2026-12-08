@@ -35,6 +35,7 @@ function createConcurrentTestDb(): { sqlitePath: string } {
       access_role TEXT NOT NULL DEFAULT 'player',
       username TEXT NOT NULL DEFAULT '',
       pin_code TEXT NOT NULL DEFAULT '1234',
+      must_change_pin INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'Đang sinh hoạt',
       notes TEXT NOT NULL DEFAULT '',
       hometown TEXT NOT NULL DEFAULT '',

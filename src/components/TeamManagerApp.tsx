@@ -41,6 +41,7 @@ import {
   type MobilePrimaryTabId,
 } from "@/lib/mobileNav";
 import { PublicGuestPortal } from "./PublicGuestPortal";
+import { ForceChangePinModal } from "./ForceChangePinModal";
 import { useDialogA11y } from "./useDialogA11y";
 import { Button, ModalDialog, Toast, type ToastVariant } from "./ui";
 
@@ -149,8 +150,9 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
   // Login modal & session hydration states
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [dismissSecurityBanner, setDismissSecurityBanner] = useState(false);
   const [isHydratingSession, setIsHydratingSession] = useState(false);
+  const mustEnforcePinChange =
+    session.role !== "guest" && Boolean(session.mustChangePassword);
   const [hydrationError, setHydrationError] = useState<string | null>(null);
   const [importErrorMessage, setImportErrorMessage] = useState<string | null>(null);
   const [importErrorFileName, setImportErrorFileName] = useState<string | null>(null);
@@ -250,10 +252,10 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
     }, variant === "error" ? 4500 : 2800);
   };
 
-  const handleMutate = async (
+  const executeMutation = async (
     action: string,
     payload?: unknown
-  ) => {
+  ): Promise<{ ok: boolean; error?: string }> => {
     setIsSaving(true);
     try {
       const res = await fetch("/api/team", {
@@ -263,13 +265,24 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
       });
       const json = await res.json();
       if (!res.ok) {
-        showToast(json.error || "Có lỗi xảy ra", "error");
-        return;
+        const errMsg = json.error || "Có lỗi xảy ra";
+        showToast(errMsg, "error");
+        return { ok: false, error: errMsg };
       }
       setData(json);
       if (action === "change_own_password") {
-        setSession((prev) => ({ ...prev, mustChangePassword: false }));
-        showToast("Đã cập nhật mật khẩu mới thành công!");
+        const hasNewPin = Boolean(
+          payload &&
+            typeof payload === "object" &&
+            "new_pin" in payload &&
+            String((payload as { new_pin?: string }).new_pin || "").trim()
+        );
+        if (hasNewPin) {
+          setSession((prev) => ({ ...prev, mustChangePassword: false }));
+          showToast("Đã cập nhật mật khẩu mới thành công!");
+        } else {
+          showToast("Đã cập nhật tên đăng nhập thành công!");
+        }
       } else if (action === "reset_player_password") {
         showToast("Đã reset mật khẩu cầu thủ về mặc định (1234)!");
       } else if (action === "upsert_club_post") {
@@ -288,12 +301,22 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
       ) {
         showToast("Đã lưu thay đổi vào Cơ sở dữ liệu Cloud!");
       }
+      return { ok: true };
     } catch (err) {
       console.error(err);
-      showToast("Không thể kết nối máy chủ", "error");
+      const errMsg = "Không thể kết nối máy chủ";
+      showToast(errMsg, "error");
+      return { ok: false, error: errMsg };
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleMutate = async (
+    action: string,
+    payload?: unknown
+  ): Promise<void> => {
+    await executeMutation(action, payload);
   };
 
   const handleUploadExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -702,49 +725,6 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
         />
       )}
 
-      {/* Cảnh báo bảo mật tài khoản nếu đang dùng mật khẩu mặc định */}
-      {session.role !== "guest" &&
-        session.mustChangePassword &&
-        !dismissSecurityBanner && (
-          <div className="mx-auto w-full max-w-7xl px-3 sm:px-6 pt-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl bg-amber-50 border border-amber-300 shadow-xs">
-              <div className="flex items-start sm:items-center gap-3">
-                <div className="p-2 rounded-lg bg-amber-100 text-amber-700 border border-amber-200 shrink-0">
-                  <ShieldAlert className="h-5 w-5" />
-                </div>
-                <div className="text-xs sm:text-sm">
-                  <p className="font-bold text-amber-950">
-                    Cảnh báo bảo mật tài khoản
-                  </p>
-                  <p className="text-amber-800 text-xs mt-0.5">
-                    Tài khoản của bạn đang dùng mật khẩu mặc định (1234). Vui
-                    lòng đổi mật khẩu cá nhân mới để bảo vệ thông tin.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("personal")}
-                  className="inline-flex items-center gap-1.5 min-h-11 md:min-h-9 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-xs transition"
-                >
-                  <KeyRound className="h-3.5 w-3.5" />
-                  <span>Đổi mật khẩu ngay</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDismissSecurityBanner(true)}
-                  aria-label="Đóng cảnh báo bảo mật"
-                  className="inline-flex items-center justify-center min-h-11 min-w-11 md:min-h-9 md:min-w-9 rounded-lg text-amber-700 hover:text-amber-950 hover:bg-amber-200/60 transition"
-                  title="Bỏ qua nhắc nhở"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
       {/* Persistent Excel Import Error Summary Banner (when modal dismissed) */}
       {session.role === "manager" &&
         importErrorMessage &&
@@ -839,6 +819,20 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                 Đăng xuất về Trang Khách
               </button>
             </div>
+          </div>
+        ) : mustEnforcePinChange ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mx-auto my-12 max-w-md rounded-xl border border-amber-300 bg-amber-50 p-6 text-center shadow-sm space-y-2"
+          >
+            <ShieldAlert className="mx-auto h-8 w-8 text-amber-700" aria-hidden="true" />
+            <h2 className="text-base font-extrabold text-amber-950">
+              Yêu cầu đổi mã PIN bảo mật
+            </h2>
+            <p className="text-xs text-amber-800">
+              Quyền truy cập các tính năng nội bộ đang tạm khóa cho đến khi bạn hoàn tất đổi mã PIN mới.
+            </p>
           </div>
         ) : (
           <>
@@ -951,7 +945,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
       </main>
 
       {/* Mobile Bottom Navigation Bar — Thiết kế hiện đại, khoa học, ưu tiên Điểm danh & Góp ý trực tiếp */}
-      {session.role !== "guest" && (
+      {session.role !== "guest" && !mustEnforcePinChange && (
         <nav
           aria-label="Điều hướng di động"
           className="md:hidden safe-bottom fixed bottom-0 inset-x-0 z-40 bg-navy-800 text-white border-t border-royal-500/60 grid grid-cols-5 shadow-2xl backdrop-blur-lg"
@@ -1264,6 +1258,22 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
           </div>
         </div>
       </ModalDialog>
+
+      <ForceChangePinModal
+        isOpen={mustEnforcePinChange}
+        playerName={session.fullName}
+        username={
+          data.players.find((p) => p.id === session.playerId)?.username
+        }
+        onSubmit={(oldPin, newPin) =>
+          executeMutation("change_own_password", {
+            player_id: session.playerId,
+            old_pin: oldPin,
+            new_pin: newPin,
+          })
+        }
+        onLogout={() => void handleQuickSwitchRole(null)}
+      />
 
       {/* Modal Đăng Nhập Thành Viên & Ban Quản Lý Chuyên Nghiệp */}
       <LoginModal

@@ -40,6 +40,7 @@ function createTempFeedbackDb(): { sqlitePath: string } {
       role TEXT,
       access_role TEXT,
       pin_code TEXT,
+      must_change_pin INTEGER NOT NULL DEFAULT 0,
       status TEXT,
       notes TEXT,
       hometown TEXT,

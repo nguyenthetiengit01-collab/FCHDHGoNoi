@@ -527,8 +527,18 @@ function runDummyScryptVerification(
 export const AUTH_PLAYER_PROFILE_COLUMNS = `
   id, code_order, full_name, short_name, username, jersey_number,
   position, phone, birth_year, avatar_url, profile_image_url,
-  bio, role, access_role, pin_code, status, notes
+  bio, role, access_role, pin_code, must_change_pin, status, notes
 `;
+
+/**
+ * Xác định người dùng có bắt buộc đổi PIN/mật khẩu trước khi dùng ứng dụng hay không.
+ * Ưu tiên cờ persistent `must_change_pin` trong DB, kết hợp kiểm tra mật khẩu mặc định kế thừa.
+ */
+export function requiresMandatoryPinChange(
+  player: Pick<Player, "pin_code" | "must_change_pin">
+): boolean {
+  return Boolean(player.must_change_pin) || isDefaultPassword(player.pin_code);
+}
 
 /**
  * Xác thực thông tin đăng nhập từ Server Database với chuẩn chống Brute-force, Anti-Enumeration & Auto Re-hash
@@ -676,13 +686,13 @@ export async function verifyCredentials(
   }
 
   hydratedPlayer.pin_code = finalPinCode;
-  const isDefault = isDefaultPassword(finalPinCode);
+  const mustChangePassword = requiresMandatoryPinChange(hydratedPlayer);
 
   return {
     success: true,
     status: 200,
     player: hydratedPlayer,
-    mustChangePassword: isDefault,
+    mustChangePassword,
   };
 }
 

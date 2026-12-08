@@ -1,3 +1,4 @@
+import type { Player } from "@/types/app";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getAsyncDb,
@@ -9,6 +10,7 @@ import {
   recordAuditLog,
 } from "@/lib/db";
 import {
+  AUTH_PLAYER_PROFILE_COLUMNS,
   getAuthSession,
   hashPassword,
   verifyPassword,
@@ -262,6 +264,7 @@ export async function POST(req: NextRequest) {
     const { action, payload } = body;
     const db = getAsyncDb();
     const session = getAuthSession(req);
+    let auditRecordedInTx = false;
 
     // Danh sách các hành động nhạy cảm yêu cầu quyền Ban Quản Lý (Manager)
     const MANAGER_ONLY_ACTIONS = new Set([
@@ -705,10 +708,12 @@ export async function POST(req: NextRequest) {
               { status: 400 }
             );
           }
-          await db.run(
-            "UPDATE players SET username = ? WHERE id = ?",
-            [cleanNewUser, Number(player_id)]
-          );
+          if (!cleanNewPin) {
+            await db.run(
+              "UPDATE players SET username = ? WHERE id = ?",
+              [cleanNewUser, Number(player_id)]
+            );
+          }
         }
 
         if (cleanNewPin) {
@@ -720,10 +725,32 @@ export async function POST(req: NextRequest) {
             );
           }
           const hashedPin = hashPassword(cleanNewPin);
-          await db.run(
-            "UPDATE players SET pin_code = ? WHERE id = ?",
-            [hashedPin, Number(player_id)]
-          );
+          const targetId = Number(player_id);
+          await db.transaction(async (tx) => {
+            const upd = cleanNewUser
+              ? await tx.run(
+                  "UPDATE players SET username = ?, pin_code = ?, must_change_pin = 0 WHERE id = ?",
+                  [cleanNewUser, hashedPin, targetId]
+                )
+              : await tx.run(
+                  "UPDATE players SET pin_code = ?, must_change_pin = 0 WHERE id = ?",
+                  [hashedPin, targetId]
+                );
+            if (upd.changes !== 1) {
+              throw new Error(`Expected 1 updated player row during PIN change, got ${upd.changes}`);
+            }
+            if (session) {
+              await recordAuditLog({
+                actorId: session.playerId,
+                actorName: session.fullName,
+                actorRole: session.accessRole,
+                action,
+                summary: `Đổi mã PIN cá nhân cho player_id=${targetId} và hoàn tất must_change_pin=0`,
+                tx,
+              });
+            }
+          });
+          auditRecordedInTx = Boolean(session);
         }
         break;
       }
@@ -734,7 +761,7 @@ export async function POST(req: NextRequest) {
         const cleanPin = String(new_pin || "1234").trim() || "1234";
         const hashedPin = hashPassword(cleanPin);
         await db.run(
-          "UPDATE players SET pin_code = ? WHERE id = ?",
+          "UPDATE players SET pin_code = ?, must_change_pin = 1 WHERE id = ?",
           [hashedPin, Number(player_id)]
         );
         break;
@@ -1975,7 +2002,7 @@ export async function POST(req: NextRequest) {
         );
     }
 
-    if (session) {
+    if (session && !auditRecordedInTx) {
       await recordAuditLog({
         actorId: session.playerId,
         actorName: session.fullName,
@@ -1988,9 +2015,12 @@ export async function POST(req: NextRequest) {
     const updated = await getFullAppData();
     const res = NextResponse.json(updated);
 
-    // Nếu vừa đổi mật khẩu của chính mình, cấp lại session token mới với vân tay mật khẩu mới
+    // Nếu vừa đổi mật khẩu của chính mình, cấp lại session token mới với vân tay mật khẩu mới từ DB
     if (action === "change_own_password" && session) {
-      const updatedPlayer = updated.players.find((p) => p.id === session.playerId);
+      const updatedPlayer = await db.queryOne<Player>(
+        `SELECT ${AUTH_PLAYER_PROFILE_COLUMNS} FROM players WHERE id = ? LIMIT 1`,
+        [session.playerId]
+      );
       if (updatedPlayer) {
         const token = createSessionToken(updatedPlayer, 24 * 7);
         res.cookies.set({
