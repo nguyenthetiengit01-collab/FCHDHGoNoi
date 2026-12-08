@@ -517,6 +517,7 @@ export function initQaDatabaseSchema(db: DatabaseSyncType) {
     ["nickname", "TEXT NOT NULL DEFAULT ''"],
     ["playing_style", "TEXT NOT NULL DEFAULT ''"],
     ["gallery_urls_json", "TEXT NOT NULL DEFAULT '[]'"],
+    ["must_change_pin", "INTEGER NOT NULL DEFAULT 0"],
   ] as const) {
     if (!hasColumn(db, "players", col)) {
       db.exec(`ALTER TABLE players ADD COLUMN ${col} ${def};`);
@@ -556,6 +557,7 @@ function initSchema(db: DatabaseSyncType) {
       access_role TEXT NOT NULL DEFAULT 'player',
       username TEXT NOT NULL DEFAULT '',
       pin_code TEXT NOT NULL DEFAULT '1234',
+      must_change_pin INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'Đang sinh hoạt',
       notes TEXT NOT NULL DEFAULT ''
     );
@@ -654,6 +656,32 @@ function initSchema(db: DatabaseSyncType) {
       summary TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS player_feedback (
+      id TEXT PRIMARY KEY,
+      player_id INTEGER,
+      category TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      message TEXT NOT NULL,
+      page_path TEXT NOT NULL DEFAULT '/',
+      status TEXT NOT NULL DEFAULT 'new',
+      manager_reply TEXT NOT NULL DEFAULT '',
+      replied_by_player_id INTEGER,
+      replied_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      player_name_snapshot TEXT NOT NULL DEFAULT '',
+      player_short_name_snapshot TEXT NOT NULL DEFAULT '',
+      jersey_number_snapshot INTEGER,
+      position_snapshot TEXT NOT NULL DEFAULT '',
+      replied_by_name_snapshot TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_player_feedback_player_created
+      ON player_feedback(player_id, created_at DESC);
+
+    CREATE INDEX IF NOT EXISTS idx_player_feedback_status_created
+      ON player_feedback(status, created_at DESC);
   `);
 }
 
@@ -1545,6 +1573,11 @@ export async function ensureClubPostsReady(db: AsyncDb): Promise<void> {
     } catch {
       // đã tồn tại
     }
+    try {
+      await db.exec("ALTER TABLE players ADD COLUMN must_change_pin INTEGER NOT NULL DEFAULT 0;");
+    } catch {
+      // đã tồn tại
+    }
 
     // Chuẩn hoá năm sinh trong database: loại bỏ triệt để hậu tố .0
     try {
@@ -1858,6 +1891,178 @@ export async function ensureAuditLogsReady(): Promise<void> {
     });
   }
   return auditTableInitPromise;
+}
+
+let feedbackTableInitPromise: Promise<void> | null = null;
+
+export async function ensureFeedbackTableReady(): Promise<void> {
+  if (!feedbackTableInitPromise) {
+    feedbackTableInitPromise = (async () => {
+      const db = getAsyncDb();
+      await db.run(`
+        CREATE TABLE IF NOT EXISTS player_feedback (
+          id TEXT PRIMARY KEY,
+          player_id INTEGER,
+          category TEXT NOT NULL,
+          subject TEXT NOT NULL,
+          message TEXT NOT NULL,
+          page_path TEXT NOT NULL DEFAULT '/',
+          status TEXT NOT NULL DEFAULT 'new',
+          manager_reply TEXT NOT NULL DEFAULT '',
+          replied_by_player_id INTEGER,
+          replied_at TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          player_name_snapshot TEXT NOT NULL DEFAULT '',
+          player_short_name_snapshot TEXT NOT NULL DEFAULT '',
+          jersey_number_snapshot INTEGER,
+          position_snapshot TEXT NOT NULL DEFAULT '',
+          replied_by_name_snapshot TEXT NOT NULL DEFAULT ''
+        )
+      `);
+
+      const tableMeta = await db.queryOne<{ sql: string | null }>(
+        `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'player_feedback' LIMIT 1`
+      );
+      const existingCols = await db.query<{ name: string }>(
+        `PRAGMA table_info(player_feedback)`
+      );
+      const existingColNames = new Set(existingCols.map((c) => c.name));
+      const hasCascadeDdl = Boolean(
+        tableMeta?.sql && /ON\s+DELETE\s+CASCADE/i.test(tableMeta.sql)
+      );
+
+      if (hasCascadeDdl) {
+        const selectPlayerName = existingColNames.has("player_name_snapshot")
+          ? `COALESCE(NULLIF(f.player_name_snapshot, ''), p.full_name, '')`
+          : `COALESCE(p.full_name, '')`;
+        const selectPlayerShort = existingColNames.has("player_short_name_snapshot")
+          ? `COALESCE(NULLIF(f.player_short_name_snapshot, ''), p.short_name, '')`
+          : `COALESCE(p.short_name, '')`;
+        const selectJersey = existingColNames.has("jersey_number_snapshot")
+          ? `COALESCE(f.jersey_number_snapshot, p.jersey_number)`
+          : `p.jersey_number`;
+        const selectPosition = existingColNames.has("position_snapshot")
+          ? `COALESCE(NULLIF(f.position_snapshot, ''), p.position, '')`
+          : `COALESCE(p.position, '')`;
+        const selectReplierName = existingColNames.has("replied_by_name_snapshot")
+          ? `COALESCE(NULLIF(f.replied_by_name_snapshot, ''), rp.full_name, '')`
+          : `COALESCE(rp.full_name, '')`;
+
+        await db.transaction(async (tx) => {
+          await tx.run(`DROP TABLE IF EXISTS player_feedback_migrated`);
+          await tx.run(`
+            CREATE TABLE player_feedback_migrated (
+              id TEXT PRIMARY KEY,
+              player_id INTEGER,
+              category TEXT NOT NULL,
+              subject TEXT NOT NULL,
+              message TEXT NOT NULL,
+              page_path TEXT NOT NULL DEFAULT '/',
+              status TEXT NOT NULL DEFAULT 'new',
+              manager_reply TEXT NOT NULL DEFAULT '',
+              replied_by_player_id INTEGER,
+              replied_at TEXT,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              player_name_snapshot TEXT NOT NULL DEFAULT '',
+              player_short_name_snapshot TEXT NOT NULL DEFAULT '',
+              jersey_number_snapshot INTEGER,
+              position_snapshot TEXT NOT NULL DEFAULT '',
+              replied_by_name_snapshot TEXT NOT NULL DEFAULT ''
+            )
+          `);
+          await tx.run(`
+            INSERT INTO player_feedback_migrated (
+              id,
+              player_id,
+              category,
+              subject,
+              message,
+              page_path,
+              status,
+              manager_reply,
+              replied_by_player_id,
+              replied_at,
+              created_at,
+              updated_at,
+              player_name_snapshot,
+              player_short_name_snapshot,
+              jersey_number_snapshot,
+              position_snapshot,
+              replied_by_name_snapshot
+            )
+            SELECT
+              f.id,
+              f.player_id,
+              f.category,
+              f.subject,
+              f.message,
+              f.page_path,
+              f.status,
+              f.manager_reply,
+              f.replied_by_player_id,
+              f.replied_at,
+              f.created_at,
+              f.updated_at,
+              ${selectPlayerName},
+              ${selectPlayerShort},
+              ${selectJersey},
+              ${selectPosition},
+              ${selectReplierName}
+            FROM player_feedback f
+            LEFT JOIN players p ON p.id = f.player_id
+            LEFT JOIN players rp ON rp.id = f.replied_by_player_id
+          `);
+          await tx.run(`DROP TABLE player_feedback`);
+          await tx.run(
+            `ALTER TABLE player_feedback_migrated RENAME TO player_feedback`
+          );
+        });
+      } else {
+        const snapshotColumns: Array<{ name: string; ddl: string }> = [
+          {
+            name: "player_name_snapshot",
+            ddl: "ALTER TABLE player_feedback ADD COLUMN player_name_snapshot TEXT NOT NULL DEFAULT ''",
+          },
+          {
+            name: "player_short_name_snapshot",
+            ddl: "ALTER TABLE player_feedback ADD COLUMN player_short_name_snapshot TEXT NOT NULL DEFAULT ''",
+          },
+          {
+            name: "jersey_number_snapshot",
+            ddl: "ALTER TABLE player_feedback ADD COLUMN jersey_number_snapshot INTEGER",
+          },
+          {
+            name: "position_snapshot",
+            ddl: "ALTER TABLE player_feedback ADD COLUMN position_snapshot TEXT NOT NULL DEFAULT ''",
+          },
+          {
+            name: "replied_by_name_snapshot",
+            ddl: "ALTER TABLE player_feedback ADD COLUMN replied_by_name_snapshot TEXT NOT NULL DEFAULT ''",
+          },
+        ];
+        for (const col of snapshotColumns) {
+          if (!existingColNames.has(col.name)) {
+            await db.run(col.ddl);
+          }
+        }
+      }
+
+      await db.run(`
+        CREATE INDEX IF NOT EXISTS idx_player_feedback_player_created
+          ON player_feedback(player_id, created_at DESC)
+      `);
+      await db.run(`
+        CREATE INDEX IF NOT EXISTS idx_player_feedback_status_created
+          ON player_feedback(status, created_at DESC)
+      `);
+    })().catch((err) => {
+      feedbackTableInitPromise = null;
+      throw err;
+    });
+  }
+  return feedbackTableInitPromise;
 }
 
 export async function recordAuditLog(params: {

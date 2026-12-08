@@ -1,10 +1,12 @@
 import crypto from "node:crypto";
 import type { AsyncDb } from "@/lib/db";
+import { getAuthSecret } from "@/lib/auth";
 import { ANALYTICS_RAW_RETENTION_DAYS } from "./config";
 import type { ProductEventInput } from "./types";
 import { toVNDateKey } from "./metrics";
 
 export const ANALYTICS_ACTOR_SECRET_MIN_LENGTH = 32;
+export const ANALYTICS_ACTOR_DERIVATION_CONTEXT = "fc-hdhgonoi:analytics-actor:v1";
 
 export class AnalyticsSecretError extends Error {
   readonly code = "ANALYTICS_SECRET_INVALID" as const;
@@ -15,19 +17,48 @@ export class AnalyticsSecretError extends Error {
 }
 
 /**
- * Resolves the dedicated ANALYTICS_ACTOR_SECRET for actor_key_hash.
- * Fails closed when absent, blank, or shorter than 32 characters after trimming.
+ * Resolves the HMAC key for `actor_key_hash`:
+ * 1. Prefers an explicitly configured `ANALYTICS_ACTOR_SECRET` (>= 32 chars).
+ * 2. Otherwise derives a dedicated domain-separated HMAC-SHA256 key from `getAuthSecret(env)`.
+ * Fails closed if an explicit secret is too short or if the root auth secret is invalid.
  */
 export function getActorHashSecret(
   env: Record<string, string | undefined> = process.env
 ): string {
-  const raw = typeof env.ANALYTICS_ACTOR_SECRET === "string" ? env.ANALYTICS_ACTOR_SECRET.trim() : "";
-  if (raw.length < ANALYTICS_ACTOR_SECRET_MIN_LENGTH) {
+  const raw =
+    typeof env.ANALYTICS_ACTOR_SECRET === "string"
+      ? env.ANALYTICS_ACTOR_SECRET.trim()
+      : "";
+  if (raw.length > 0) {
+    if (raw.length < ANALYTICS_ACTOR_SECRET_MIN_LENGTH) {
+      throw new AnalyticsSecretError(
+        `ANALYTICS_ACTOR_SECRET phải có tối thiểu ${ANALYTICS_ACTOR_SECRET_MIN_LENGTH} ký tự.`
+      );
+    }
+    return raw;
+  }
+
+  let rootSecret: string;
+  try {
+    rootSecret = getAuthSecret(env);
+  } catch (err) {
     throw new AnalyticsSecretError(
-      `ANALYTICS_ACTOR_SECRET phải có tối thiểu ${ANALYTICS_ACTOR_SECRET_MIN_LENGTH} ký tự.`
+      err instanceof Error
+        ? err.message
+        : "Root auth secret không hợp lệ để suy xuất analytics actor secret."
     );
   }
-  return raw;
+
+  if (!rootSecret || rootSecret.trim().length < ANALYTICS_ACTOR_SECRET_MIN_LENGTH) {
+    throw new AnalyticsSecretError(
+      "Root auth secret không hợp lệ để suy xuất analytics actor secret."
+    );
+  }
+
+  return crypto
+    .createHmac("sha256", rootSecret.trim())
+    .update(ANALYTICS_ACTOR_DERIVATION_CONTEXT)
+    .digest("hex");
 }
 
 export function hasValidActorHashSecret(

@@ -154,6 +154,30 @@ export function initSyntheticQaDatabase(): SyntheticFixtureCounts {
         "[]"
       );
 
+      insertPlayer.run(
+        4,
+        4,
+        "Phạm Văn QA Phó QL",
+        "QA Manager 2",
+        2,
+        "Hậu vệ",
+        "0900000004",
+        "1991",
+        "/images/hinhanh-webp/02.webp",
+        "/images/hinhanh-webp/02.webp",
+        "Tài khoản Quản lý thứ hai phục vụ kiểm thử đa quản lý cô lập.",
+        "Ban Quản Lý",
+        "manager",
+        "qamanager2",
+        "0000",
+        "Đang sinh hoạt",
+        "",
+        "Xã Điện Trung",
+        "QA Manager 2",
+        "Synthetic QA co-manager",
+        "[]"
+      );
+
       const insertMatch = db.prepare(
         `INSERT INTO matches (
           id, match_number, label, match_date, kickoff_time, venue, opponent,

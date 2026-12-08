@@ -26,6 +26,7 @@ import {
   ChevronRight,
   Loader2,
   BarChart3,
+  MessageSquare,
 } from "lucide-react";
 import type { FullAppData, AuthSession, Player } from "@/types/app";
 import { FANPAGE_URL, OFFICIAL_LOGO_URL } from "@/types/app";
@@ -34,7 +35,13 @@ import {
   createTransitionSafeData,
   executeSessionHydration,
 } from "@/lib/sessionHydration";
+import {
+  getMobileBottomPrimaryTabs,
+  isMobileMoreTabActive,
+  type MobilePrimaryTabId,
+} from "@/lib/mobileNav";
 import { PublicGuestPortal } from "./PublicGuestPortal";
+import { ForceChangePinModal } from "./ForceChangePinModal";
 import { useDialogA11y } from "./useDialogA11y";
 import { Button, ModalDialog, Toast, type ToastVariant } from "./ui";
 
@@ -75,6 +82,10 @@ const SponsorsTab = dynamic(
   () => import("./SponsorsTab").then((m) => m.SponsorsTab),
   { ssr: false }
 );
+const FeedbackCenterTab = dynamic(
+  () => import("./FeedbackCenterTab").then((m) => m.FeedbackCenterTab),
+  { ssr: false }
+);
 const LoginModal = dynamic(
   () => import("./LoginModal").then((m) => m.LoginModal),
   { ssr: false }
@@ -91,7 +102,8 @@ type ActiveTab =
   | "players"
   | "finance"
   | "posts"
-  | "sponsors";
+  | "sponsors"
+  | "feedback";
 
 interface TeamManagerAppProps {
   initialData: FullAppData;
@@ -138,8 +150,9 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
   // Login modal & session hydration states
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [dismissSecurityBanner, setDismissSecurityBanner] = useState(false);
   const [isHydratingSession, setIsHydratingSession] = useState(false);
+  const mustEnforcePinChange =
+    session.role !== "guest" && Boolean(session.mustChangePassword);
   const [hydrationError, setHydrationError] = useState<string | null>(null);
   const [importErrorMessage, setImportErrorMessage] = useState<string | null>(null);
   const [importErrorFileName, setImportErrorFileName] = useState<string | null>(null);
@@ -215,7 +228,11 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
             res.player,
             res.mustChangePassword
           );
-          void hydrateForSession(restoredSession, "public");
+          if (res.mustChangePassword) {
+            setSession(restoredSession);
+          } else {
+            void hydrateForSession(restoredSession, "public");
+          }
         }
       })
       .catch(() => {});
@@ -239,10 +256,10 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
     }, variant === "error" ? 4500 : 2800);
   };
 
-  const handleMutate = async (
+  const executeMutation = async (
     action: string,
     payload?: unknown
-  ) => {
+  ): Promise<{ ok: boolean; error?: string }> => {
     setIsSaving(true);
     try {
       const res = await fetch("/api/team", {
@@ -252,13 +269,24 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
       });
       const json = await res.json();
       if (!res.ok) {
-        showToast(json.error || "Có lỗi xảy ra", "error");
-        return;
+        const errMsg = json.error || "Có lỗi xảy ra";
+        showToast(errMsg, "error");
+        return { ok: false, error: errMsg };
       }
       setData(json);
       if (action === "change_own_password") {
-        setSession((prev) => ({ ...prev, mustChangePassword: false }));
-        showToast("Đã cập nhật mật khẩu mới thành công!");
+        const hasNewPin = Boolean(
+          payload &&
+            typeof payload === "object" &&
+            "new_pin" in payload &&
+            String((payload as { new_pin?: string }).new_pin || "").trim()
+        );
+        if (hasNewPin) {
+          setSession((prev) => ({ ...prev, mustChangePassword: false }));
+          showToast("Đã cập nhật mật khẩu mới thành công!");
+        } else {
+          showToast("Đã cập nhật tên đăng nhập thành công!");
+        }
       } else if (action === "reset_player_password") {
         showToast("Đã reset mật khẩu cầu thủ về mặc định (1234)!");
       } else if (action === "upsert_club_post") {
@@ -277,12 +305,22 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
       ) {
         showToast("Đã lưu thay đổi vào Cơ sở dữ liệu Cloud!");
       }
+      return { ok: true };
     } catch (err) {
       console.error(err);
-      showToast("Không thể kết nối máy chủ", "error");
+      const errMsg = "Không thể kết nối máy chủ";
+      showToast(errMsg, "error");
+      return { ok: false, error: errMsg };
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleMutate = async (
+    action: string,
+    payload?: unknown
+  ): Promise<void> => {
+    await executeMutation(action, payload);
   };
 
   const handleUploadExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -435,6 +473,12 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
           shortLabel: "Bài viết",
           icon: Newspaper,
         },
+        {
+          id: "feedback" as ActiveTab,
+          label: "Góp Ý & Báo Lỗi",
+          shortLabel: "Góp ý",
+          icon: MessageSquare,
+        },
       ];
     }
 
@@ -499,6 +543,12 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
         label: "Cá Nhân",
         shortLabel: "Cá nhân",
         icon: UserCircle2,
+      },
+      {
+        id: "feedback" as ActiveTab,
+        label: "Hộp Thư Góp Ý",
+        shortLabel: "Góp ý",
+        icon: MessageSquare,
       },
     ];
   };
@@ -679,49 +729,6 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
         />
       )}
 
-      {/* Cảnh báo bảo mật tài khoản nếu đang dùng mật khẩu mặc định */}
-      {session.role !== "guest" &&
-        session.mustChangePassword &&
-        !dismissSecurityBanner && (
-          <div className="mx-auto w-full max-w-7xl px-3 sm:px-6 pt-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl bg-amber-50 border border-amber-300 shadow-xs">
-              <div className="flex items-start sm:items-center gap-3">
-                <div className="p-2 rounded-lg bg-amber-100 text-amber-700 border border-amber-200 shrink-0">
-                  <ShieldAlert className="h-5 w-5" />
-                </div>
-                <div className="text-xs sm:text-sm">
-                  <p className="font-bold text-amber-950">
-                    Cảnh báo bảo mật tài khoản
-                  </p>
-                  <p className="text-amber-800 text-xs mt-0.5">
-                    Tài khoản của bạn đang dùng mật khẩu mặc định (1234). Vui
-                    lòng đổi mật khẩu cá nhân mới để bảo vệ thông tin.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("personal")}
-                  className="inline-flex items-center gap-1.5 min-h-11 md:min-h-9 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-xs transition"
-                >
-                  <KeyRound className="h-3.5 w-3.5" />
-                  <span>Đổi mật khẩu ngay</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDismissSecurityBanner(true)}
-                  aria-label="Đóng cảnh báo bảo mật"
-                  className="inline-flex items-center justify-center min-h-11 min-w-11 md:min-h-9 md:min-w-9 rounded-lg text-amber-700 hover:text-amber-950 hover:bg-amber-200/60 transition"
-                  title="Bỏ qua nhắc nhở"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
       {/* Persistent Excel Import Error Summary Banner (when modal dismissed) */}
       {session.role === "manager" &&
         importErrorMessage &&
@@ -816,6 +823,20 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                 Đăng xuất về Trang Khách
               </button>
             </div>
+          </div>
+        ) : mustEnforcePinChange ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mx-auto my-12 max-w-md rounded-xl border border-amber-300 bg-amber-50 p-6 text-center shadow-sm space-y-2"
+          >
+            <ShieldAlert className="mx-auto h-8 w-8 text-amber-700" aria-hidden="true" />
+            <h2 className="text-base font-extrabold text-amber-950">
+              Yêu cầu đổi mã PIN bảo mật
+            </h2>
+            <p className="text-xs text-amber-800">
+              Quyền truy cập các tính năng nội bộ đang tạm khóa cho đến khi bạn hoàn tất đổi mã PIN mới.
+            </p>
           </div>
         ) : (
           <>
@@ -919,43 +940,40 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
             isSaving={isSaving}
           />
         )}
+
+        {session.role !== "guest" && activeTab === "feedback" && (
+          <FeedbackCenterTab session={session} currentPath="/" />
+        )}
           </>
         )}
       </main>
 
-      {/* Mobile Bottom Navigation Bar — Thiết kế hiện đại, khoa học, ưu tiên Điểm danh */}
-      {session.role !== "guest" && (
+      {/* Mobile Bottom Navigation Bar — Thiết kế hiện đại, khoa học, ưu tiên Điểm danh & Góp ý trực tiếp */}
+      {session.role !== "guest" && !mustEnforcePinChange && (
         <nav
           aria-label="Điều hướng di động"
           className="md:hidden safe-bottom fixed bottom-0 inset-x-0 z-40 bg-navy-800 text-white border-t border-royal-500/60 grid grid-cols-5 shadow-2xl backdrop-blur-lg"
         >
           {(() => {
-            const isManager = session.role === "manager";
-            const primaryTabs: Array<{
-              id: ActiveTab;
-              label: string;
-              icon: React.ComponentType<{ className?: string }>;
-            }> = isManager
-              ? [
-                  { id: "schedule", label: "Điểm danh", icon: CalendarDays },
-                  { id: "collection", label: "Thu tiền", icon: HandCoins },
-                  { id: "players", label: "Đội hình", icon: Users },
-                  { id: "finance", label: "Sổ quỹ", icon: Wallet },
-                ]
-              : [
-                  { id: "schedule", label: "Điểm danh", icon: CalendarDays },
-                  { id: "players", label: "Đội hình", icon: Users },
-                  { id: "personal", label: "Cá nhân", icon: UserCircle2 },
-                  { id: "dashboard", label: "Quỹ đội", icon: LayoutDashboard },
-                ];
-
-            const isMoreActive =
-              !primaryTabs.some((t) => t.id === activeTab) && activeTab !== "public";
+            const role = session.role === "manager" ? "manager" : "player";
+            const iconMap: Record<
+              MobilePrimaryTabId,
+              React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>
+            > = {
+              schedule: CalendarDays,
+              collection: HandCoins,
+              players: Users,
+              personal: UserCircle2,
+              finance: Wallet,
+              feedback: MessageSquare,
+            };
+            const primaryTabs = getMobileBottomPrimaryTabs(role);
+            const isMoreActive = isMobileMoreTabActive(role, activeTab);
 
             return (
               <>
                 {primaryTabs.map((tab) => {
-                  const Icon = tab.icon;
+                  const Icon = iconMap[tab.id];
                   const isActive = activeTab === tab.id;
                   return (
                     <button
@@ -966,14 +984,14 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                         setMobileMenuOpen(false);
                       }}
                       aria-current={isActive ? "page" : undefined}
-                      className={`flex flex-col items-center justify-center py-2 px-1 text-[11px] font-bold transition cursor-pointer ${
+                      className={`min-h-14 min-w-0 flex flex-col items-center justify-center py-2 px-1 text-[11px] font-bold transition cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-on-dark ${
                         isActive
                           ? "text-gold-400 bg-navy-500/80 border-t-2 border-gold-400"
-                          : "text-sky-200/80 hover:text-white"
+                          : "text-slate-200 hover:text-white"
                       }`}
                     >
-                      <Icon className="h-5 w-5 mb-0.5" />
-                      <span className="truncate max-w-full">{tab.label}</span>
+                      <Icon className="h-5 w-5 mb-0.5 shrink-0" aria-hidden={true} />
+                      <span className="truncate max-w-full leading-tight">{tab.label}</span>
                     </button>
                   );
                 })}
@@ -981,17 +999,21 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(true)}
+                  aria-haspopup="dialog"
                   aria-expanded={mobileMenuOpen}
-                  className={`flex flex-col items-center justify-center py-2 px-1 text-[11px] font-bold transition cursor-pointer relative ${
+                  className={`min-h-14 min-w-0 flex flex-col items-center justify-center py-2 px-1 text-[11px] font-bold transition cursor-pointer relative focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-on-dark ${
                     isMoreActive
                       ? "text-gold-400 bg-navy-500/80 border-t-2 border-gold-400"
-                      : "text-sky-200/80 hover:text-white"
+                      : "text-slate-200 hover:text-white"
                   }`}
                 >
-                  <MoreHorizontal className="h-5 w-5 mb-0.5" />
-                  <span className="truncate max-w-full">Thêm</span>
+                  <MoreHorizontal className="h-5 w-5 mb-0.5 shrink-0" aria-hidden={true} />
+                  <span className="truncate max-w-full leading-tight">Thêm</span>
                   {isMoreActive && (
-                    <span className="absolute top-1.5 right-4 h-2 w-2 rounded-full bg-gold-400" />
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-1.5 right-3 h-2 w-2 rounded-full bg-gold-400"
+                    />
                   )}
                 </button>
               </>
@@ -1075,7 +1097,8 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                         setActiveTab(item.id);
                         setMobileMenuOpen(false);
                       }}
-                      className={`flex items-center justify-between p-3 rounded-xl border transition cursor-pointer text-left ${
+                      aria-current={isActive ? "page" : undefined}
+                      className={`min-h-11 flex items-center justify-between p-3 rounded-xl border transition cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark ${
                         isActive
                           ? "bg-navy-500 border-gold-400 text-gold-400 shadow-md"
                           : "bg-navy-800/70 hover:bg-navy-500 border-white/10 text-white"
@@ -1089,11 +1112,11 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                               : "bg-navy-900 text-gold-400"
                           }`}
                         >
-                          <Icon className="h-4 w-4" />
+                          <Icon className="h-4 w-4" aria-hidden="true" />
                         </div>
                         <span className="font-bold text-sm">{item.label}</span>
                       </div>
-                      <ChevronRight className="h-4 w-4 opacity-60" />
+                      <ChevronRight className="h-4 w-4 opacity-60" aria-hidden="true" />
                     </button>
                   );
                 })}
@@ -1240,6 +1263,22 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
         </div>
       </ModalDialog>
 
+      <ForceChangePinModal
+        isOpen={mustEnforcePinChange}
+        playerName={session.fullName}
+        username={
+          data.players.find((p) => p.id === session.playerId)?.username
+        }
+        onSubmit={(oldPin, newPin) =>
+          executeMutation("change_own_password", {
+            player_id: session.playerId,
+            old_pin: oldPin,
+            new_pin: newPin,
+          })
+        }
+        onLogout={() => void handleQuickSwitchRole(null)}
+      />
+
       {/* Modal Đăng Nhập Thành Viên & Ban Quản Lý Chuyên Nghiệp */}
       <LoginModal
         isOpen={loginModalOpen}
@@ -1247,6 +1286,11 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
         onSuccess={async (player, mustChangePassword) => {
           const newSession = buildSessionFromPlayer(player, mustChangePassword);
           setLoginModalOpen(false);
+          if (mustChangePassword) {
+            setSession(newSession);
+            setActiveTab("schedule");
+            return;
+          }
           const ok = await hydrateForSession(newSession, "schedule");
           if (ok) {
             showToast(

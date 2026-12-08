@@ -129,17 +129,20 @@ afterEach(() => {
 });
 
 describe("Workstream A — Dedicated HMAC Secret & Fail-Closed", () => {
-  it("rejects missing, empty, whitespace, and short secrets even when AUTH_SECRET/APP_SECRET exist", () => {
+  it("prefers explicit ANALYTICS_ACTOR_SECRET, derives from getAuthSecret when absent, and rejects short/invalid secrets", () => {
     const authEnv = { AUTH_SECRET: VALID_ACTOR_SECRET, APP_SECRET: VALID_ACTOR_SECRET };
-    expect(() => getActorHashSecret({ ...authEnv })).toThrow(AnalyticsSecretError);
-    expect(() => getActorHashSecret({ ...authEnv, ANALYTICS_ACTOR_SECRET: "" })).toThrow(
-      AnalyticsSecretError
+    expect(getActorHashSecret({ ...authEnv })).toMatch(/^[0-9a-f]{64}$/);
+    expect(getActorHashSecret({ ...authEnv, ANALYTICS_ACTOR_SECRET: "" })).toMatch(
+      /^[0-9a-f]{64}$/
     );
-    expect(() => getActorHashSecret({ ...authEnv, ANALYTICS_ACTOR_SECRET: "   " })).toThrow(
-      AnalyticsSecretError
+    expect(getActorHashSecret({ ...authEnv, ANALYTICS_ACTOR_SECRET: "   " })).toMatch(
+      /^[0-9a-f]{64}$/
     );
     expect(() =>
       getActorHashSecret({ ...authEnv, ANALYTICS_ACTOR_SECRET: "too-short-31-chars-12345678901" })
+    ).toThrow(AnalyticsSecretError);
+    expect(() =>
+      getActorHashSecret({ VERCEL_ENV: "production" })
     ).toThrow(AnalyticsSecretError);
   });
 

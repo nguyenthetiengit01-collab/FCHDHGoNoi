@@ -168,3 +168,83 @@ export function topoSortTables(tableNames, fkEdges) {
 
   return ordered;
 }
+
+/**
+ * Scans a parsed backup payload for sensitive credential material without ever
+ * exposing credential values in findings or serialized output.
+ * Treats every non-empty `players.pin_code` (plaintext or salted `scrypt$...`)
+ * as sensitive credential material, and checks for leaked runtime tokens/secrets.
+ *
+ * @param {unknown} backup
+ * @param {{ forbiddenSecrets?: string[] }} [options]
+ * @returns {{ containsSecret: boolean, findings: Array<{ kind: string, table?: string, column?: string, classification?: string, count?: number }> }}
+ */
+export function scanBackupForSecrets(backup, options = {}) {
+  const findings = [];
+  if (!backup || typeof backup !== "object" || Array.isArray(backup)) {
+    return { containsSecret: false, findings };
+  }
+
+  const playersRows = Array.isArray(backup.tables?.players) ? backup.tables.players : [];
+  let scryptPinCount = 0;
+  let plaintextPinCount = 0;
+
+  for (const row of playersRows) {
+    if (!row || typeof row !== "object") continue;
+    const rawPin = row.pin_code;
+    if (typeof rawPin !== "string") continue;
+    const trimmed = rawPin.trim();
+    if (!trimmed) continue;
+
+    if (trimmed.startsWith("scrypt$")) {
+      scryptPinCount += 1;
+    } else {
+      plaintextPinCount += 1;
+    }
+  }
+
+  if (scryptPinCount > 0) {
+    findings.push({
+      kind: "credential_column",
+      table: "players",
+      column: "pin_code",
+      classification: "scrypt_hash",
+      count: scryptPinCount,
+    });
+  }
+  if (plaintextPinCount > 0) {
+    findings.push({
+      kind: "credential_column",
+      table: "players",
+      column: "pin_code",
+      classification: "plaintext",
+      count: plaintextPinCount,
+    });
+  }
+
+  const forbiddenSecrets = Array.isArray(options.forbiddenSecrets)
+    ? options.forbiddenSecrets.filter((s) => typeof s === "string" && s.trim().length > 4)
+    : [];
+
+  if (forbiddenSecrets.length > 0) {
+    const serialized = JSON.stringify(backup);
+    let matchedCount = 0;
+    for (const secret of forbiddenSecrets) {
+      if (serialized.includes(secret.trim())) {
+        matchedCount += 1;
+      }
+    }
+    if (matchedCount > 0) {
+      findings.push({
+        kind: "runtime_secret_leak",
+        classification: "forbidden_token_or_url",
+        count: matchedCount,
+      });
+    }
+  }
+
+  return {
+    containsSecret: findings.length > 0,
+    findings,
+  };
+}

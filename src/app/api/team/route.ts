@@ -1,18 +1,22 @@
+import type { Player } from "@/types/app";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getAsyncDb,
   getFullAppData,
   seedAsyncInitialDataIfNeeded,
   ensureClubPostsReady,
+  ensureFeedbackTableReady,
   ensureSponsorsReady,
   recordAuditLog,
 } from "@/lib/db";
 import {
+  AUTH_PLAYER_PROFILE_COLUMNS,
   getAuthSession,
   hashPassword,
   verifyPassword,
   validatePasswordStrength,
   createSessionToken,
+  requiresMandatoryPinChange,
   SESSION_COOKIE_NAME,
   requireManagerSession,
   requirePlayerSession,
@@ -200,21 +204,59 @@ function parseMatchFeeFlagsAndAmount(params: {
 
 export async function GET(req: NextRequest) {
   try {
+    const rawSession = getAuthSession(req);
+    let validatedAuth: Awaited<ReturnType<typeof requirePlayerSession>> | null = null;
+
+    if (rawSession) {
+      const auth = await requirePlayerSession(req);
+      if (!auth.authorized) {
+        return NextResponse.json(
+          {
+            error: auth.error,
+            ...(auth.errorCode ? { code: auth.errorCode } : {}),
+          },
+          { status: auth.status, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+
+      // Từ chối ngay token cũ mang claim manager nếu DB đã hạ quyền khỏi manager
+      if (
+        auth.session?.accessRole === "manager" &&
+        auth.player?.access_role !== "manager"
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Phiên đăng nhập không còn hợp lệ do vai trò tài khoản đã thay đổi. Vui lòng đăng nhập lại.",
+          },
+          { status: 401, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+
+      validatedAuth = auth;
+    }
+
     const data = await getFullAppData();
-    const session = getAuthSession(req);
     // Tính thống kê từ nguồn canonical trước khi sanitize theo vai trò
     const statistics = getTeamStatistics(data);
 
+    const validatedPlayer = validatedAuth?.player;
+    const isValidatedManager = Boolean(
+      validatedPlayer &&
+        validatedPlayer.access_role === "manager" &&
+        validatedAuth?.session?.accessRole === "manager"
+    );
+
     let sanitizedData: FullAppData;
-    if (session && session.accessRole === "manager") {
-      // Ban Quản Lý: Được xem toàn bộ dữ liệu (loại bỏ hoàn toàn pin_code khỏi JSON)
+    if (isValidatedManager) {
+      // Ban Quản Lý đã xác thực DB: Được xem toàn bộ dữ liệu (loại bỏ hoàn toàn pin_code khỏi JSON)
       sanitizedData = {
         ...data,
         players: data.players.map((p) => ({ ...p, pin_code: "" })),
       };
-    } else if (session) {
-      // Cầu thủ đăng nhập: Xem số liệu chung và hồ sơ của mình, ẩn SĐT/ghi chú riêng tư của người khác
-      sanitizedData = sanitizeDataForPlayer(data, session.playerId);
+    } else if (validatedPlayer) {
+      // Cầu thủ đăng nhập hợp lệ: Xem số liệu chung và hồ sơ của mình, ẩn SĐT/ghi chú riêng tư của người khác
+      sanitizedData = sanitizeDataForPlayer(data, validatedPlayer.id);
     } else {
       // Khách (Guest): Chỉ nhận thông tin công khai (ẩn liên hệ, ghi chú, sổ hóa đơn chi tiết)
       sanitizedData = sanitizeDataForPublic(data);
@@ -261,6 +303,7 @@ export async function POST(req: NextRequest) {
     const { action, payload } = body;
     const db = getAsyncDb();
     const session = getAuthSession(req);
+    let auditRecordedInTx = false;
 
     // Danh sách các hành động nhạy cảm yêu cầu quyền Ban Quản Lý (Manager)
     const MANAGER_ONLY_ACTIONS = new Set([
@@ -294,6 +337,7 @@ export async function POST(req: NextRequest) {
             error:
               auth.error ||
               "Thao tác yêu cầu quyền Ban Quản Lý (Manager). Vui lòng đăng nhập với tài khoản Ban Quản Lý.",
+            ...(auth.errorCode ? { code: auth.errorCode } : {}),
           },
           { status: auth.status, headers: { "Cache-Control": "no-store" } }
         );
@@ -302,16 +346,25 @@ export async function POST(req: NextRequest) {
 
     // Các hành động yêu cầu cầu thủ đã đăng nhập vào hệ thống
     if (action === "update_own_profile" || action === "change_own_password") {
-      const auth = await requirePlayerSession(req);
+      const auth = await requirePlayerSession(req, {
+        allowPendingPinChange: action === "change_own_password",
+      });
       if (!auth.authorized) {
         return NextResponse.json(
-          { error: auth.error || "Vui lòng đăng nhập để cập nhật hồ sơ cá nhân" },
+          {
+            error: auth.error || "Vui lòng đăng nhập để cập nhật hồ sơ cá nhân",
+            ...(auth.errorCode ? { code: auth.errorCode } : {}),
+          },
           { status: auth.status, headers: { "Cache-Control": "no-store" } }
         );
       }
       const targetPlayerId = Number(payload?.player_id ?? payload?.id);
+      const pendingPinSelfOnly =
+        action === "change_own_password" &&
+        auth.player &&
+        requiresMandatoryPinChange(auth.player);
       if (
-        auth.player?.access_role !== "manager" &&
+        (pendingPinSelfOnly || auth.player?.access_role !== "manager") &&
         targetPlayerId !== auth.player?.id
       ) {
         return NextResponse.json(
@@ -328,7 +381,10 @@ export async function POST(req: NextRequest) {
       const auth = await requirePlayerSession(req);
       if (!auth.authorized) {
         return NextResponse.json(
-          { error: auth.error || "Vui lòng đăng nhập để điểm danh" },
+          {
+            error: auth.error || "Vui lòng đăng nhập để điểm danh",
+            ...(auth.errorCode ? { code: auth.errorCode } : {}),
+          },
           { status: auth.status, headers: { "Cache-Control": "no-store" } }
         );
       }
@@ -704,10 +760,12 @@ export async function POST(req: NextRequest) {
               { status: 400 }
             );
           }
-          await db.run(
-            "UPDATE players SET username = ? WHERE id = ?",
-            [cleanNewUser, Number(player_id)]
-          );
+          if (!cleanNewPin) {
+            await db.run(
+              "UPDATE players SET username = ? WHERE id = ?",
+              [cleanNewUser, Number(player_id)]
+            );
+          }
         }
 
         if (cleanNewPin) {
@@ -719,10 +777,32 @@ export async function POST(req: NextRequest) {
             );
           }
           const hashedPin = hashPassword(cleanNewPin);
-          await db.run(
-            "UPDATE players SET pin_code = ? WHERE id = ?",
-            [hashedPin, Number(player_id)]
-          );
+          const targetId = Number(player_id);
+          await db.transaction(async (tx) => {
+            const upd = cleanNewUser
+              ? await tx.run(
+                  "UPDATE players SET username = ?, pin_code = ?, must_change_pin = 0 WHERE id = ?",
+                  [cleanNewUser, hashedPin, targetId]
+                )
+              : await tx.run(
+                  "UPDATE players SET pin_code = ?, must_change_pin = 0 WHERE id = ?",
+                  [hashedPin, targetId]
+                );
+            if (upd.changes !== 1) {
+              throw new Error(`Expected 1 updated player row during PIN change, got ${upd.changes}`);
+            }
+            if (session) {
+              await recordAuditLog({
+                actorId: session.playerId,
+                actorName: session.fullName,
+                actorRole: session.accessRole,
+                action,
+                summary: `Đổi mã PIN cá nhân cho player_id=${targetId} và hoàn tất must_change_pin=0`,
+                tx,
+              });
+            }
+          });
+          auditRecordedInTx = Boolean(session);
         }
         break;
       }
@@ -733,15 +813,55 @@ export async function POST(req: NextRequest) {
         const cleanPin = String(new_pin || "1234").trim() || "1234";
         const hashedPin = hashPassword(cleanPin);
         await db.run(
-          "UPDATE players SET pin_code = ? WHERE id = ?",
+          "UPDATE players SET pin_code = ?, must_change_pin = 1 WHERE id = ?",
           [hashedPin, Number(player_id)]
         );
         break;
       }
 
       case "delete_player": {
-        const { id } = payload;
-        await db.run("DELETE FROM players WHERE id = ?", [Number(id)]);
+        const playerId = Number(payload.id);
+        await ensureFeedbackTableReady();
+        await db.transaction(async (tx) => {
+          const targetPlayer = await tx.queryOne<{
+            id: number;
+            full_name: string | null;
+            short_name: string | null;
+            jersey_number: number | null;
+            position: string | null;
+          }>(
+            `SELECT id, full_name, short_name, jersey_number, position FROM players WHERE id = ? LIMIT 1`,
+            [playerId]
+          );
+
+          if (targetPlayer) {
+            await tx.run(
+              `UPDATE player_feedback
+               SET player_id = NULL,
+                   player_name_snapshot = CASE WHEN player_name_snapshot = '' THEN ? ELSE player_name_snapshot END,
+                   player_short_name_snapshot = CASE WHEN player_short_name_snapshot = '' THEN ? ELSE player_short_name_snapshot END,
+                   jersey_number_snapshot = COALESCE(jersey_number_snapshot, ?),
+                   position_snapshot = CASE WHEN position_snapshot = '' THEN ? ELSE position_snapshot END
+               WHERE player_id = ?`,
+              [
+                targetPlayer.full_name || "",
+                targetPlayer.short_name || "",
+                targetPlayer.jersey_number ?? null,
+                targetPlayer.position || "",
+                playerId,
+              ]
+            );
+            await tx.run(
+              `UPDATE player_feedback
+               SET replied_by_player_id = NULL,
+                   replied_by_name_snapshot = CASE WHEN replied_by_name_snapshot = '' THEN ? ELSE replied_by_name_snapshot END
+               WHERE replied_by_player_id = ?`,
+              [targetPlayer.full_name || "", playerId]
+            );
+          }
+
+          await tx.run("DELETE FROM players WHERE id = ?", [playerId]);
+        });
         break;
       }
 
@@ -1934,7 +2054,7 @@ export async function POST(req: NextRequest) {
         );
     }
 
-    if (session) {
+    if (session && !auditRecordedInTx) {
       await recordAuditLog({
         actorId: session.playerId,
         actorName: session.fullName,
@@ -1947,9 +2067,12 @@ export async function POST(req: NextRequest) {
     const updated = await getFullAppData();
     const res = NextResponse.json(updated);
 
-    // Nếu vừa đổi mật khẩu của chính mình, cấp lại session token mới với vân tay mật khẩu mới
+    // Nếu vừa đổi mật khẩu của chính mình, cấp lại session token mới với vân tay mật khẩu mới từ DB
     if (action === "change_own_password" && session) {
-      const updatedPlayer = updated.players.find((p) => p.id === session.playerId);
+      const updatedPlayer = await db.queryOne<Player>(
+        `SELECT ${AUTH_PLAYER_PROFILE_COLUMNS} FROM players WHERE id = ? LIMIT 1`,
+        [session.playerId]
+      );
       if (updatedPlayer) {
         const token = createSessionToken(updatedPlayer, 24 * 7);
         res.cookies.set({

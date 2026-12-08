@@ -13,6 +13,7 @@ import { validateStagingTarget } from "./lib/turso-preflight.mjs";
 import {
   encodeRow,
   isValidIdentifier,
+  scanBackupForSecrets,
   topoSortTables,
   validateBackupPayload,
 } from "./lib/backup-format.mjs";
@@ -251,6 +252,15 @@ async function main() {
 
   validateBackupPayload(payload);
 
+  const secretScan = scanBackupForSecrets(payload, {
+    forbiddenSecrets: [
+      process.env.TURSO_AUTH_TOKEN,
+      process.env.TURSO_STAGING_AUTH_TOKEN,
+      process.env.TURSO_DATABASE_URL,
+      process.env.TURSO_STAGING_DATABASE_URL,
+    ],
+  });
+
   const resolvedOut = path.resolve(outPath);
   fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });
   fs.writeFileSync(resolvedOut, JSON.stringify(payload, null, 2), "utf8");
@@ -260,6 +270,8 @@ async function main() {
         status: "ok",
         version: 3,
         out: resolvedOut,
+        containsSecret: secretScan.containsSecret,
+        secretFindings: secretScan.findings,
         objectCounts: {
           tables: objects.tables.length,
           indexes: objects.indexes.length,

@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET as getAuthRoute, POST as postAuthRoute } from "@/app/api/auth/route";
+import { getRateLimitNamespaceCacheKey } from "./rateLimitNamespace";
 import {
   __setDummyScryptHookForTest,
   AuthSecretError,
@@ -68,6 +69,7 @@ function createTempPlayersDb() {
       access_role TEXT NOT NULL DEFAULT 'player',
       username TEXT NOT NULL DEFAULT '',
       pin_code TEXT NOT NULL DEFAULT '1234',
+      must_change_pin INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'Đang sinh hoạt',
       notes TEXT NOT NULL DEFAULT ''
     );
@@ -521,10 +523,11 @@ describe("Phase 5.1 – C & E. Distributed Rate Limiting, Fail-Closed Redis, CSR
     }
     expect(__getLocalAuthRateLimitBucketCountForTest()).toBe(0);
 
-    // Cache key detects same-length token rotation and URL rotation
-    const key1 = getUpstashConfigCacheKey("https://redis-a.upstash.io", "token-1111-aaaa");
-    const key2 = getUpstashConfigCacheKey("https://redis-a.upstash.io", "token-2222-bbbb");
-    const key3 = getUpstashConfigCacheKey("https://redis-b.upstash.io", "token-1111-aaaa");
+    // Cache key detects same-length token rotation and URL rotation (and includes Preview namespace)
+    const previewNs = getRateLimitNamespaceCacheKey({ VERCEL_ENV: "preview" });
+    const key1 = getUpstashConfigCacheKey("https://redis-a.upstash.io", "token-1111-aaaa", previewNs);
+    const key2 = getUpstashConfigCacheKey("https://redis-a.upstash.io", "token-2222-bbbb", previewNs);
+    const key3 = getUpstashConfigCacheKey("https://redis-b.upstash.io", "token-1111-aaaa", previewNs);
     expect(key1).not.toBe(key2);
     expect(key1).not.toBe(key3);
     expect(key1).not.toContain("token-1111-aaaa");
