@@ -26,6 +26,13 @@ export interface ProductionTargetValidation {
   safeHost: string;
 }
 
+const PRODUCTION_TURSO_HOSTS = new Set([
+  "fchdhgonoi.turso.io",
+  "fchdhgonoi.aws-ap-northeast-1.turso.io",
+  "fchdhgonoi-nguyenthetiengit01-collab.turso.io",
+  "fchdhgonoi-nguyenthetiengit01-collab.aws-ap-northeast-1.turso.io",
+]);
+
 export function validateProductionCleanupTarget(
   env: Record<string, string | undefined> = process.env
 ): ProductionTargetValidation {
@@ -47,28 +54,22 @@ export function validateProductionCleanupTarget(
   }
 
   const hostname = parsed.hostname.toLowerCase();
-  const dbName = hostname.split(".")[0] || "";
-  if (!dbName || dbName.startsWith("fchdhgonoi-staging")) {
-    throw new CleanupTargetError("Target database is not an allowed Production database.");
-  }
-
-  const isAllowedProd =
-    dbName === "fchdhgonoi" || dbName.startsWith("fchdhgonoi-nguyenthetiengit01");
-  if (!isAllowedProd) {
+  if (!PRODUCTION_TURSO_HOSTS.has(hostname)) {
     throw new CleanupTargetError("Target database is outside Production allowlist.");
   }
 
-  const stagingUrls = [
-    env.TURSO_STAGING_DATABASE_URL,
-    env.TURSO_STAGING_RESTORE_DATABASE_URL,
-  ];
-  for (const sUrl of stagingUrls) {
-    if (typeof sUrl === "string" && sUrl.trim() && sUrl.trim() === url) {
-      throw new CleanupTargetError("Production URL overlaps with Staging URL.");
-    }
+  if (
+    parsed.username ||
+    parsed.password ||
+    (parsed.port && parsed.port !== "443") ||
+    (parsed.pathname && parsed.pathname !== "/") ||
+    parsed.search ||
+    parsed.hash
+  ) {
+    throw new CleanupTargetError("Production database URL must point directly to an allowed Turso host.");
   }
 
-  return { dbName, safeHost: `${parsed.protocol}//${hostname}` };
+  return { dbName: hostname.split(".")[0], safeHost: `${parsed.protocol}//${hostname}` };
 }
 
 export interface BoundedCleanupResult {
