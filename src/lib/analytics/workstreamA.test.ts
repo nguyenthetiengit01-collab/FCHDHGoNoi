@@ -10,6 +10,7 @@ import {
   POST as postCronCleanupRoute,
 } from "@/app/api/cron/analytics-cleanup/route";
 import type { AsyncDb } from "@/lib/db";
+import * as database from "@/lib/db";
 import { runPhase4Migration } from "../../../scripts/migrations/phase4-analytics-v1.mjs";
 import { validateProductionTarget } from "../../../scripts/lib/turso-preflight.mjs";
 import {
@@ -352,15 +353,24 @@ describe("Workstream A — Protected Cron Cleanup, Target Safety & Batch Retenti
     expect(nonProdRes.status).toBe(503);
 
     process.env.VERCEL_ENV = "production";
-    process.env.TURSO_DATABASE_URL =
-      "libsql://fchdhgonoi-staging-restore-nguyenthetiengit01-collab.aws-ap-northeast-1.turso.io";
     process.env.TURSO_AUTH_TOKEN = "dummy-token";
-    const stagingBlockedRes = await getCronCleanupRoute(
-      new NextRequest("http://localhost/api/cron/analytics-cleanup", {
-        headers: { Authorization: `Bearer ${VALID_CRON_SECRET}` },
-      })
-    );
-    expect(stagingBlockedRes.status).toBe(503);
+    const getDb = vi.spyOn(database, "getAsyncDb").mockImplementation(() => {
+      throw new Error("Unexpected database access");
+    });
+    for (const dbName of ["fchdhgonoi-staging", "fchdhgonoi-staging-restore"]) {
+      process.env.TURSO_DATABASE_URL =
+        `libsql://${dbName}-nguyenthetiengit01-collab.aws-ap-northeast-1.turso.io`;
+      const stagingBlockedRes = await getCronCleanupRoute(
+        new NextRequest("http://localhost/api/cron/analytics-cleanup", {
+          headers: { Authorization: `Bearer ${VALID_CRON_SECRET}` },
+        })
+      );
+      expect(stagingBlockedRes.status).toBe(503);
+      expect(await stagingBlockedRes.json()).toEqual({
+        error: "Production database target validation failed",
+      });
+    }
+    expect(getDb).not.toHaveBeenCalled();
 
     expect(() =>
       validateProductionTarget({
@@ -368,13 +378,30 @@ describe("Workstream A — Protected Cron Cleanup, Target Safety & Batch Retenti
         token: "tok",
       })
     ).toThrow(/Staging/);
-    expect(() =>
-      validateProductionCleanupTarget({
-        TURSO_DATABASE_URL:
-          "libsql://fchdhgonoi-nguyenthetiengit01-collab.aws-ap-northeast-1.turso.io",
-        TURSO_AUTH_TOKEN: "tok",
-      })
-    ).not.toThrow();
+  });
+
+  it.each([
+    "libsql://fchdhgonoi-nguyenthetiengit01-collab.aws-ap-northeast-1.turso.io",
+    "https://fchdhgonoi.turso.io/",
+  ])("accepts the Production endpoint %s without any Staging settings", (url) => {
+    expect(() => validateProductionCleanupTarget({
+      TURSO_DATABASE_URL: url,
+      TURSO_AUTH_TOKEN: "tok",
+    })).not.toThrow();
+  });
+
+  it.each([
+    "libsql://fchdhgonoi-staging.turso.io",
+    "libsql://fchdhgonoi-staging-restore.turso.io",
+    "libsql://fchdhgonoi-nguyenthetiengit01-collab-staging.turso.io",
+    "libsql://fchdhgonoi.turso.io.example.com",
+    "libsql://fchdhgonoi.turso.io:8080",
+    "libsql://fchdhgonoi.turso.io?tls=0",
+  ])("rejects the unapproved endpoint %s without any Staging settings", (url) => {
+    expect(() => validateProductionCleanupTarget({
+      TURSO_DATABASE_URL: url,
+      TURSO_AUTH_TOKEN: "tok",
+    })).toThrow();
   });
 
   it("performs bounded 90-day batch deletion, preserves rollups/business data, supports dry-run, and reports partial completion", async () => {

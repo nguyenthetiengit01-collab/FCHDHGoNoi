@@ -1,5 +1,10 @@
 {
   "framework": "nextjs",
-  "regions": ["hnd1"]
+  "regions": ["hnd1"],
+  "git": {
+    "deploymentEnabled": {
+      "fix-analytics-cron-production-target": false
+    }
+  }
 }
 
