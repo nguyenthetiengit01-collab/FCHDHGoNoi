@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { NextRequest } from "next/server";
 import * as dbModule from "@/lib/db";
 import {
@@ -397,5 +397,119 @@ describe("Phase 1 – Security Hardening Suite", () => {
       expect(data.expenses).toEqual([]);
       expect(data.otherIncomes).toEqual([]);
     }, 15000);
+  });
+});
+
+describe("POST /api/team response permissions", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  function postMutation(actor: Player, cookiePlayer: Player, action: string, payload: object) {
+    vi.stubEnv("AUTH_SECRET", "team-response-permissions-test-secret-32-chars");
+    const tx = {
+      query: vi.fn().mockResolvedValue([actor]),
+      queryOne: vi.fn().mockResolvedValue(actor),
+      run: vi.fn().mockResolvedValue({ lastInsertRowid: 0, changes: 1 }),
+      exec: vi.fn(),
+    };
+    vi.spyOn(dbModule, "getAsyncDb").mockReturnValue({
+      ...tx,
+      batch: vi.fn(),
+      transaction: (callback) => callback(tx),
+    });
+    vi.spyOn(dbModule, "recordAuditLog").mockResolvedValue(undefined);
+    vi.spyOn(dbModule, "getFullAppData").mockResolvedValue({
+      ...mockFullAppData,
+      players: mockFullAppData.players.map((player) => ({ ...player, pin_code: "" })),
+    });
+
+    const origin = "http://localhost:3000";
+    return handleTeamPost(new NextRequest(`${origin}/api/team`, {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        origin,
+        cookie: `${SESSION_COOKIE_NAME}=${createSessionToken(cookiePlayer)}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ action, payload }),
+    }));
+  }
+
+  it.each([
+    {
+      name: "RSVP",
+      action: "set_rsvp",
+      fields: { match_id: 1, rsvp_status: "registered" },
+    },
+    {
+      name: "profile update",
+      action: "update_own_profile",
+      fields: { full_name: "Hồ sơ kiểm thử" },
+    },
+    {
+      name: "mandatory PIN change",
+      action: "change_own_password",
+      fields: { old_pin: "player_pin_456", new_pin: "QaPinChange#5739" },
+    },
+    {
+      name: "RSVP with a stale Manager cookie",
+      action: "set_rsvp",
+      fields: { match_id: 1, rsvp_status: "registered" },
+      staleManagerCookie: true,
+    },
+  ])("returns only Player-visible data after $name", async ({ action, fields, staleManagerCookie }) => {
+    const actor = { ...mockPlayer, must_change_pin: action === "change_own_password" ? 1 : 0 };
+    const res = await postMutation(
+      actor,
+      staleManagerCookie ? { ...actor, access_role: "manager" } : actor,
+      action,
+      { player_id: actor.id, ...fields },
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const data: FullAppData = await res.json();
+    expect(data.players.find((player) => player.id === actor.id)).toMatchObject({
+      phone: mockPlayer.phone,
+      username: mockPlayer.username,
+      notes: mockPlayer.notes,
+      pin_code: "",
+    });
+    for (const other of [mockManager, mockOtherPlayer]) {
+      expect(data.players.find((player) => player.id === other.id)).toMatchObject({
+        full_name: other.full_name,
+        phone: "",
+        username: "",
+        notes: "",
+        pin_code: "",
+        access_role: "player",
+      });
+    }
+    expect(data.settings.tournament_fund_note).toBe("");
+    expect(data.matches).toEqual(mockFullAppData.matches);
+    expect(data.attendances).toEqual(mockFullAppData.attendances);
+    if (action === "change_own_password") {
+      expect(res.cookies.get(SESSION_COOKIE_NAME)).toBeDefined();
+    }
+  });
+
+  it("retains Manager-visible data after a Manager records RSVP", async () => {
+    const res = await postMutation(mockManager, mockManager, "set_rsvp", {
+      match_id: 1,
+      player_id: mockPlayer.id,
+      rsvp_status: "registered",
+    });
+
+    expect(res.status).toBe(200);
+    const data: FullAppData = await res.json();
+    expect(data.players.find((player) => player.id === mockPlayer.id)).toMatchObject({
+      phone: mockPlayer.phone,
+      username: mockPlayer.username,
+      notes: mockPlayer.notes,
+    });
+    expect(data.settings.tournament_fund_note).toBe(mockFullAppData.settings.tournament_fund_note);
   });
 });
