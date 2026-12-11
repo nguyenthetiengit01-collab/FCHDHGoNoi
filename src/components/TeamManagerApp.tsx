@@ -31,6 +31,7 @@ import {
 import type { FullAppData, AuthSession, Player } from "@/types/app";
 import { FANPAGE_URL, OFFICIAL_LOGO_URL } from "@/types/app";
 import { formatVND } from "@/lib/format";
+import { trackProductEvent } from "@/lib/analytics/clientTracker";
 import {
   createTransitionSafeData,
   executeSessionHydration,
@@ -300,6 +301,9 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
       } else if (action === "collect_match_fees_batch") {
         showToast("Đã lưu phiếu thu trận thành công!");
       } else if (action === "set_rsvp") {
+        if (session.role === "player") {
+          trackProductEvent({ eventName: "rsvp_submit_success", routeKey: "/workspace" });
+        }
         showToast("Đã lưu phản hồi điểm danh.");
       } else if (action !== "collect_match_fee") {
         showToast("Đã lưu thay đổi vào Cơ sở dữ liệu Cloud!");

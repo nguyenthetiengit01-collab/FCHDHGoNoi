@@ -36,6 +36,7 @@ import type {
 } from "@/types/app";
 import { FANPAGE_URL, OFFICIAL_LOGO_URL } from "@/types/app";
 import { formatVND, formatDateVN } from "@/lib/format";
+import { useRsvpFlowOpen } from "@/lib/analytics/clientTracker";
 import {
   convertMultipleFilesToWebp,
 } from "@/lib/imageToWebp";
@@ -125,6 +126,11 @@ export function ScheduleTab({
   const activeMatch =
     upcomingMatches.find((m) => m.id === selectedUpcomingId) ||
     upcomingMatches[upcomingMatches.length - 1];
+  useRsvpFlowOpen(
+    session.role === "player" && session.playerId && spaceMode === "upcoming"
+      ? activeMatch?.id
+      : undefined
+  );
 
   const [quickVenue, setQuickVenue] = useState<string>(
     activeMatch?.venue || "Sân Vĩnh Lộc"

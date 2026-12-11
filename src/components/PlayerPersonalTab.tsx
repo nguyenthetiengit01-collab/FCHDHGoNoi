@@ -23,6 +23,7 @@ import type {
 } from "@/types/app";
 import { OFFICIAL_QR_URL } from "@/types/app";
 import { formatVND, formatDateVN } from "@/lib/format";
+import { useRsvpFlowOpen } from "@/lib/analytics/clientTracker";
 import { isUpcomingMatch } from "@/lib/teamStatistics";
 import {
   convertMultipleFilesToWebp,
@@ -66,6 +67,8 @@ export function PlayerPersonalTab({
 }: PlayerPersonalTabProps) {
   const { players, matches, attendances } = data;
   const me = players.find((p) => p.id === session.playerId);
+  const latestMatch = matches.filter(isUpcomingMatch).at(-1);
+  useRsvpFlowOpen(me && session.role === "player" ? latestMatch?.id : undefined);
 
   // State cho Modal sửa thông tin & ảnh hồ sơ cá nhân
   const [profileModalOpen, setProfileModalOpen] = useState(false);
@@ -273,7 +276,6 @@ export function PlayerPersonalTab({
     .filter((a) => a.paid === 1)
     .reduce((s, a) => s + a.amount, 0);
 
-  const latestMatch = matches.filter(isUpcomingMatch).at(-1);
   const latestAtt = myAtts.find((a) => a.match_id === latestMatch?.id);
 
   const handleSetRsvp = async (rsvpStatus: RsvpStatus) => {

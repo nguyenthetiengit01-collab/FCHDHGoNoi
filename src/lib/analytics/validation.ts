@@ -263,6 +263,14 @@ export function validateProductEventBatch(
       metadata = Object.keys(cleanMeta).length > 0 ? cleanMeta : null;
     }
 
+    if (
+      (eventName === "rsvp_flow_open" || eventName === "rsvp_submit_success") &&
+      (routeKey !== "/workspace" || contentType !== null || contentId !== null ||
+        sponsorId !== null || metadata !== null)
+    ) {
+      return { ok: false, error: "Sự kiện RSVP chỉ chấp nhận routeKey /workspace." };
+    }
+
     validated.push({
       eventUuid,
       eventName: eventName as ProductEventName,
