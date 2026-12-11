@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import type { ProductEventInput, ProductEventName } from "./types";
 
 const MAX_BATCH = 20;
@@ -98,6 +99,17 @@ export function trackProductEvent(input: {
   if (!flushTimer) {
     flushTimer = setTimeout(() => flushProductEvents(false), FLUSH_DELAY_MS);
   }
+}
+
+export function useRsvpFlowOpen(matchId: number | undefined): void {
+  const lastMatchId = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (lastMatchId.current === matchId) return;
+    lastMatchId.current = matchId;
+    if (matchId !== undefined) {
+      trackProductEvent({ eventName: "rsvp_flow_open", routeKey: "/workspace" });
+    }
+  }, [matchId]);
 }
 
 const impressedOnPage = new Set<string>();

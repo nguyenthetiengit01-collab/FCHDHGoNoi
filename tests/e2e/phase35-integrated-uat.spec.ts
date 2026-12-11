@@ -115,6 +115,79 @@ test.describe("Phase 3.5 Integrated UAT", () => {
     await assertAxeClean(page, "not-found /cau-thu/999999 @ 390px");
   });
 
+  test("Player RSVP Analytics records both surfaces and only successful saves", async ({ page }) => {
+    await loginAs(page, "qaplayer1", "0000");
+    const rsvpEvents: Array<Record<string, unknown>> = [];
+    await page.route("**/api/analytics/events", async (route) => {
+      const { events } = route.request().postDataJSON() as { events: Array<Record<string, unknown>> };
+      rsvpEvents.push(...events.filter(({ eventName }) =>
+        eventName === "rsvp_flow_open" || eventName === "rsvp_submit_success"
+      ));
+      await route.fulfill({ json: { ok: true, enabled: false, accepted: 0, deduped: 0 } });
+    });
+
+    await openAppTab(page, /Lịch, Thông Báo & Điểm Danh/i);
+    const rsvpButton = page.getByRole("button", { name: /Có Mặt Ra Sân/i });
+    await expect(rsvpButton).toBeVisible();
+    await page.route("**/api/team", (route) => {
+      const request = route.request();
+      if (request.method() === "POST" && request.postDataJSON()?.action === "set_rsvp") {
+        return route.fulfill({ status: 503, json: { error: "QA RSVP chưa lưu" } });
+      }
+      return route.fallback();
+    });
+    await rsvpButton.click();
+    await expect(page.getByText("QA RSVP chưa lưu", { exact: true }).first()).toBeVisible();
+    await page.unroute("**/api/team");
+
+    const savedRsvp = page.waitForResponse((response) =>
+      response.url().endsWith("/api/team") && response.request().method() === "POST" &&
+      response.request().postDataJSON()?.action === "set_rsvp" && response.ok()
+    );
+    await rsvpButton.click();
+    await savedRsvp;
+    await expect(rsvpButton).toHaveAttribute("aria-pressed", "true");
+
+    await openAppTab(page, /Cá Nhân & Đổi Mật Khẩu/i);
+    const quickRsvp = page.locator("section").filter({
+      has: page.getByRole("heading", { name: /Trận QA Sắp Tới/ }),
+    });
+    await expect(quickRsvp.getByRole("button", { name: "Có Mặt", exact: true })).toHaveAttribute(
+      "aria-pressed", "true"
+    );
+    await expect.poll(() => rsvpEvents.map(({ eventName }) => eventName)).toEqual([
+      "rsvp_flow_open", "rsvp_submit_success", "rsvp_flow_open",
+    ]);
+    for (const event of rsvpEvents) {
+      expect(event).toEqual({
+        eventUuid: expect.any(String),
+        eventName: expect.any(String),
+        routeKey: "/workspace",
+        contentType: null,
+        contentId: null,
+        sponsorId: null,
+        metadata: null,
+      });
+    }
+  });
+
+  test("Manager login authorizes the Analytics finance route with Analytics disabled", async ({ page }) => {
+    await loginAs(page, "qamanager", "0000");
+    await openAppTab(page, /Hộp Thư Góp Ý/i);
+    await expect(
+      page.getByRole("heading", { name: "Trung Tâm Góp Ý & Báo Lỗi" })
+    ).toBeVisible();
+
+    const finance = await page.request.get("/api/analytics?section=finance");
+    expect(finance.status()).toBe(200);
+    expect(finance.headers()["cache-control"]).toContain("no-store");
+    expect(await finance.json()).toMatchObject({
+      enabled: false,
+      section: "finance",
+      data: null,
+    });
+  });
+
   test("2. Full Integrated Player -> Manager -> Player UAT Journey (390px & 1440px)", async ({
     browser,
   }: {
@@ -504,12 +577,26 @@ test.describe("Phase 3.5 Integrated UAT", () => {
 
       // Click 'Góp ý' directly on mobile bottom bar at 360px
       await playerPage.setViewportSize({ width: 360, height: 800 });
+      const feedbackLoad = Promise.withResolvers<void>();
+      await playerPage.route("**/api/feedback", async (route) => {
+        await feedbackLoad.promise;
+        await route.continue();
+      });
       const feedbackBtn = bottomNav.getByRole("button", { name: "Góp ý" });
-      await feedbackBtn.click();
-      await expect(feedbackBtn).toHaveAttribute("aria-current", "page");
-      await expect(
-        playerPage.getByRole("heading", { name: /Góp Ý & Báo Lỗi/i }).first()
-      ).toBeVisible({ timeout: 15_000 });
+      const refreshFeedback = playerPage.getByRole("button", { name: "Làm mới", exact: true });
+      try {
+        await feedbackBtn.click();
+        await expect(feedbackBtn).toHaveAttribute("aria-current", "page");
+        await expect(
+          playerPage.getByRole("heading", { name: /Góp Ý & Báo Lỗi/i }).first()
+        ).toBeVisible({ timeout: 15_000 });
+        await expect(refreshFeedback).toBeDisabled();
+        await assertAxeClean(playerPage, "Player Mobile Bottom Nav Feedback while loading @ 360px");
+      } finally {
+        feedbackLoad.resolve();
+      }
+      await expect(refreshFeedback).toBeEnabled();
+      await playerPage.unroute("**/api/feedback");
       await assertAxeClean(playerPage, "Player Mobile Bottom Nav Feedback @ 360px");
 
       // Open 'Thêm' drawer and navigate to 'Quỹ & Thông Tin Chung'

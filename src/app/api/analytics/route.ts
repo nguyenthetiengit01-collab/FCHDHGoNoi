@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuthSession } from "@/lib/auth";
+import { requirePlayerSession } from "@/lib/auth";
 import { getAsyncDb, recordAuditLog } from "@/lib/db";
 import { ANALYTICS_TIMEZONE, isAnalyticsEnabled } from "@/lib/analytics/config";
 import { queryAnalyticsSection } from "@/lib/analytics/queries";
@@ -23,13 +23,18 @@ const MANAGER_ONLY_SECTIONS = new Set([
 
 export async function GET(req: NextRequest) {
   try {
-    const session = getAuthSession(req);
-    if (!session) {
+    const auth = await requirePlayerSession(req);
+    if (!auth.authorized || !auth.session || !auth.player) {
       return NextResponse.json(
-        { error: "Vui lòng đăng nhập để truy cập dữ liệu phân tích" },
-        { status: 401, headers: NO_STORE_HEADERS }
+        {
+          error: auth.error ?? "Vui lòng đăng nhập để truy cập dữ liệu phân tích",
+          ...(auth.errorCode ? { code: auth.errorCode } : {}),
+        },
+        { status: auth.status === 403 ? 403 : 401, headers: NO_STORE_HEADERS }
       );
     }
+    const { player, session } = auth;
+    const isManager = player.access_role === "manager" && session.accessRole === "manager";
 
     const searchParams = req.nextUrl.searchParams;
     const section = parseSection(searchParams.get("section"));
@@ -40,7 +45,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    if (session.accessRole !== "manager" && MANAGER_ONLY_SECTIONS.has(section)) {
+    if (!isManager && MANAGER_ONLY_SECTIONS.has(section)) {
       return NextResponse.json(
         { error: "Chỉ Ban Quản Lý mới có quyền xem phân hệ phân tích này" },
         { status: 403, headers: NO_STORE_HEADERS }
@@ -49,10 +54,10 @@ export async function GET(req: NextRequest) {
 
     const requestedPlayerIdRaw = searchParams.get("playerId");
     if (
-      session.accessRole !== "manager" &&
+      !isManager &&
       requestedPlayerIdRaw !== null &&
       requestedPlayerIdRaw !== "" &&
-      Number(requestedPlayerIdRaw) !== session.playerId
+      Number(requestedPlayerIdRaw) !== player.id
     ) {
       return NextResponse.json(
         { error: "Không được phép truy cập thống kê cá nhân của cầu thủ khác" },
@@ -98,20 +103,20 @@ export async function GET(req: NextRequest) {
 
     const targetPlayerId =
       section === "my-insights"
-        ? session.accessRole === "manager" && requestedPlayerIdRaw
+        ? isManager && requestedPlayerIdRaw
           ? Number(requestedPlayerIdRaw)
-          : session.playerId
-        : session.playerId;
+          : player.id
+        : player.id;
 
     if (
       section === "my-insights" &&
-      session.accessRole === "manager" &&
+      isManager &&
       requestedPlayerIdRaw &&
-      Number(requestedPlayerIdRaw) !== session.playerId
+      Number(requestedPlayerIdRaw) !== player.id
     ) {
       await recordAuditLog({
-        actorId: session.playerId,
-        actorName: session.fullName,
+        actorId: player.id,
+        actorName: player.full_name,
         actorRole: "manager",
         action: "view_player_insights",
         summary: `Xem thống kê cá nhân cầu thủ #${Number(requestedPlayerIdRaw)}`,

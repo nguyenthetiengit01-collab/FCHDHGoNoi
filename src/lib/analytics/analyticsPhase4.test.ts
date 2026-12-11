@@ -3,8 +3,11 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { NextRequest } from "next/server";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createSessionToken, hashPassword, SESSION_COOKIE_NAME } from "@/lib/auth";
+import * as database from "@/lib/db";
+import * as productEvents from "./productEvents";
+import type { Player } from "@/types/app";
 import { runPhase4Migration } from "../../../scripts/migrations/phase4-analytics-v1.mjs";
 import {
   computeClubHealthMetrics,
@@ -39,7 +42,7 @@ import type { AsyncDb } from "@/lib/db";
 
 const tempDirs: string[] = [];
 
-function createTempSqliteAsyncDb(): { sqlitePath: string; db: AsyncDb; raw: DatabaseSync } {
+function createTempSqliteAsyncDb(): { db: AsyncDb; raw: DatabaseSync } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gonoi-p4-"));
   tempDirs.push(dir);
   const sqlitePath = path.join(dir, "test.sqlite");
@@ -47,7 +50,7 @@ function createTempSqliteAsyncDb(): { sqlitePath: string; db: AsyncDb; raw: Data
 
   raw.exec(`
     CREATE TABLE team_settings (id INTEGER PRIMARY KEY, team_name TEXT, short_name TEXT, default_match_fee INTEGER, bank_bin TEXT, bank_name TEXT, bank_account_no TEXT, bank_account_name TEXT, tournament_fund_reserve INTEGER, tournament_fund_note TEXT, fanpage_url TEXT);
-    CREATE TABLE players (id INTEGER PRIMARY KEY AUTOINCREMENT, code_order INTEGER, full_name TEXT, short_name TEXT, jersey_number INTEGER, position TEXT, phone TEXT, birth_year TEXT, avatar_url TEXT, profile_image_url TEXT, bio TEXT, role TEXT, access_role TEXT, pin_code TEXT, status TEXT, notes TEXT, hometown TEXT, nickname TEXT, playing_style TEXT, gallery_urls_json TEXT);
+    CREATE TABLE players (id INTEGER PRIMARY KEY AUTOINCREMENT, code_order INTEGER, full_name TEXT, short_name TEXT, username TEXT, jersey_number INTEGER, position TEXT, phone TEXT, birth_year TEXT, avatar_url TEXT, profile_image_url TEXT, bio TEXT, role TEXT, access_role TEXT, pin_code TEXT, must_change_pin INTEGER DEFAULT 0, status TEXT, notes TEXT, hometown TEXT, nickname TEXT, playing_style TEXT, gallery_urls_json TEXT);
     CREATE TABLE matches (id INTEGER PRIMARY KEY AUTOINCREMENT, match_number INTEGER, label TEXT, match_date TEXT, kickoff_time TEXT, venue TEXT, opponent TEXT, fee_per_player INTEGER, pitch_cost INTEGER, payer_name TEXT, team_score INTEGER, opponent_score INTEGER, status TEXT, notes TEXT);
     CREATE TABLE match_attendances (id INTEGER PRIMARY KEY AUTOINCREMENT, match_id INTEGER, player_id INTEGER, rsvp_status TEXT, walk_in INTEGER, attended INTEGER, paid INTEGER, amount INTEGER, collected_by TEXT, note TEXT, UNIQUE(match_id, player_id));
     CREATE TABLE other_incomes (id INTEGER PRIMARY KEY AUTOINCREMENT, income_date TEXT, contributor TEXT, amount INTEGER, fund_type TEXT, note TEXT);
@@ -99,7 +102,7 @@ function createTempSqliteAsyncDb(): { sqlitePath: string; db: AsyncDb; raw: Data
     },
   };
 
-  return { sqlitePath, db, raw };
+  return { db, raw };
 }
 
 beforeEach(() => {
@@ -110,8 +113,7 @@ beforeEach(() => {
 afterEach(() => {
   delete process.env.ANALYTICS_ENABLED;
   delete process.env.ANALYTICS_ACTOR_SECRET;
-  delete process.env.USE_LOCAL_SQLITE;
-  delete process.env.SQLITE_DB_PATH;
+  vi.restoreAllMocks();
   __resetRateLimitStateForTest();
   for (const dir of tempDirs.splice(0)) {
     try {
@@ -396,18 +398,17 @@ describe("Phase 4 — Migration, Rollup, Retention & API Security", () => {
   });
 
   it("enforces strict RBAC, CSRF, PII rejection, and no-store on /api/analytics routes", async () => {
-    const { sqlitePath, db, raw } = createTempSqliteAsyncDb();
+    const { db, raw } = createTempSqliteAsyncDb();
     try {
-      raw.prepare("INSERT INTO players (code_order, full_name, short_name, access_role, status) VALUES (?, ?, ?, ?, ?)").run(1, "Player One", "One", "player", "Đang sinh hoạt");
-      raw.prepare("INSERT INTO players (code_order, full_name, short_name, access_role, status) VALUES (?, ?, ?, ?, ?)").run(2, "Manager One", "Mgr", "manager", "Đang sinh hoạt");
+      const pinHash = hashPassword("QaAnalytics#2026");
+      const insert = raw.prepare("INSERT INTO players (code_order, full_name, short_name, access_role, status, pin_code) VALUES (?, ?, ?, ?, ?, ?)");
+      insert.run(1, "Player One", "One", "player", "Đang sinh hoạt", pinHash);
+      insert.run(2, "Manager One", "Mgr", "manager", "Đang sinh hoạt", pinHash);
       await runPhase4Migration({
         execute: (sql: string, args: unknown[] = []) => db.run(sql, args),
         query: (sql: string, args: unknown[] = []) => db.query(sql, args),
       });
-      raw.close();
-
-      process.env.USE_LOCAL_SQLITE = "true";
-      process.env.SQLITE_DB_PATH = sqlitePath;
+      vi.spyOn(database, "getAsyncDb").mockReturnValue(db);
       process.env.ANALYTICS_ENABLED = "true";
 
       const playerCookie = createSessionToken({
@@ -423,7 +424,7 @@ describe("Phase 4 — Migration, Rollup, Retention & API Security", () => {
         status: "Đang sinh hoạt",
         avatar_url: "",
         access_role: "player",
-        pin_code: "1234",
+        pin_code: pinHash,
         notes: "",
       });
       const managerCookie = createSessionToken({
@@ -439,7 +440,7 @@ describe("Phase 4 — Migration, Rollup, Retention & API Security", () => {
         status: "Đang sinh hoạt",
         avatar_url: "",
         access_role: "manager",
-        pin_code: "1234",
+        pin_code: pinHash,
         notes: "",
       });
 
@@ -543,11 +544,83 @@ describe("Phase 4 — Migration, Rollup, Retention & API Security", () => {
       const okEventJson = await okEventRes.json();
       expect(okEventJson).toEqual({ ok: true, enabled: true, accepted: 1, deduped: 0 });
     } finally {
-      try {
-        raw.close();
-      } catch {
-        // Already closed
+      raw.close();
+    }
+  });
+
+  it("uses DB-verified Analytics sessions and only ingests RSVP events for Players", async () => {
+    const { db, raw } = createTempSqliteAsyncDb();
+    try {
+      const pinHash = hashPassword("QaAnalytics#2026");
+      raw.prepare("INSERT INTO players (id, access_role, status, pin_code) VALUES (?, ?, ?, ?)")
+        .run(1, "manager", "Đang sinh hoạt", pinHash);
+      const account = raw.prepare("SELECT * FROM players WHERE id = 1").get() as unknown as Player;
+      const managerCookie = `${SESSION_COOKIE_NAME}=${createSessionToken(account)}`;
+      const playerCookie = `${SESSION_COOKIE_NAME}=${createSessionToken({ ...account, access_role: "player" })}`;
+
+      vi.spyOn(database, "getAsyncDb").mockReturnValue(db);
+      const ingest = vi.spyOn(productEvents, "ingestProductEvents")
+        .mockImplementation(async ({ events }) => ({ accepted: events.length, deduped: 0 }));
+      process.env.ANALYTICS_ENABLED = "true";
+
+      const events = [
+        { eventUuid: "11111111-2222-4333-8444-555555555555", eventName: "page_view", routeKey: "/" },
+        { eventUuid: "22222222-2222-4333-8444-555555555555", eventName: "rsvp_flow_open", routeKey: "/workspace" },
+        { eventUuid: "33333333-2222-4333-8444-555555555555", eventName: "rsvp_submit_success", routeKey: "/workspace" },
+      ];
+      const getFinance = (cookie: string) => getAnalyticsRoute(
+        new NextRequest("http://localhost/api/analytics?section=finance", { headers: { cookie } })
+      );
+      const postEvents = (cookie?: string, batch: unknown[] = events) => postAnalyticsEventsRoute(
+        new NextRequest("http://localhost/api/analytics/events", {
+          method: "POST",
+          headers: { host: "localhost", origin: "http://localhost", ...(cookie ? { cookie } : {}) },
+          body: JSON.stringify({ events: batch }),
+        })
+      );
+
+      expect((await getFinance(playerCookie)).status).toBe(403);
+      expect((await postEvents(managerCookie)).status).toBe(200);
+      expect(ingest).toHaveBeenLastCalledWith(expect.objectContaining({
+        actorRole: "manager",
+        playerId: 1,
+        events: [expect.objectContaining({ eventName: "page_view" })],
+      }));
+
+      raw.exec("UPDATE players SET access_role = 'player' WHERE id = 1");
+      expect((await getFinance(managerCookie)).status).toBe(403);
+      expect(await (await postEvents(managerCookie)).json()).toMatchObject({ accepted: 3 });
+      expect(ingest).toHaveBeenLastCalledWith(expect.objectContaining({
+        actorRole: "player",
+        playerId: 1,
+      }));
+      expect((await postEvents(playerCookie, [{ ...events[1], contentId: 1 }])).status).toBe(400);
+
+      expect(await (await postEvents()).json()).toMatchObject({ accepted: 1 });
+      expect(ingest).toHaveBeenLastCalledWith(expect.objectContaining({
+        actorRole: "guest",
+        playerId: null,
+        events: [expect.objectContaining({ eventName: "page_view" })],
+      }));
+      ingest.mockClear();
+
+      raw.exec("UPDATE players SET must_change_pin = 1 WHERE id = 1");
+      for (const response of await Promise.all([getFinance(playerCookie), postEvents(playerCookie)])) {
+        expect(response.status).toBe(403);
+        expect(await response.json()).toMatchObject({ code: "PIN_CHANGE_REQUIRED" });
       }
+
+      raw.prepare("UPDATE players SET must_change_pin = 0, pin_code = ? WHERE id = 1")
+        .run(hashPassword("QaAnalytics#2027"));
+      expect((await getFinance(playerCookie)).status).toBe(401);
+      expect((await postEvents(playerCookie)).status).toBe(401);
+
+      raw.prepare("UPDATE players SET status = 'inactive', pin_code = ? WHERE id = 1").run(pinHash);
+      expect((await getFinance(playerCookie)).status).toBe(401);
+      expect((await postEvents(playerCookie)).status).toBe(401);
+      expect(ingest).not.toHaveBeenCalled();
+    } finally {
+      raw.close();
     }
   });
 

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuthSession, verifyCsrfOrigin } from "@/lib/auth";
+import { requirePlayerSession, SESSION_COOKIE_NAME, verifyCsrfOrigin } from "@/lib/auth";
 import { getAsyncDb } from "@/lib/db";
 import { isAnalyticsEnabled } from "@/lib/analytics/config";
 import { logAnalyticsEvent } from "@/lib/analytics/observability";
@@ -91,9 +91,27 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const session = getAuthSession(req);
+    let actorRole: "guest" | "player" | "manager" = "guest";
+    let playerId: number | null = null;
+    if (req.cookies.has(SESSION_COOKIE_NAME)) {
+      const auth = await requirePlayerSession(req);
+      if (!auth.authorized || !auth.session || !auth.player) {
+        return NextResponse.json(
+          {
+            error: auth.error ?? "Phiên đăng nhập không hợp lệ",
+            ...(auth.errorCode ? { code: auth.errorCode } : {}),
+          },
+          { status: auth.status === 403 ? 403 : 401, headers: NO_STORE_HEADERS }
+        );
+      }
+      playerId = auth.player.id;
+      actorRole = auth.player.access_role === "manager" && auth.session.accessRole === "manager"
+        ? "manager"
+        : "player";
+    }
+
     const rateLimit = await evaluateAnalyticsEventRateLimit({
-      playerId: session?.playerId ?? null,
+      playerId,
       headers: req.headers,
     });
     if (!rateLimit.allowed) {
@@ -109,19 +127,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const actorRole: "guest" | "player" | "manager" = session
-      ? session.accessRole === "manager"
-        ? "manager"
-        : "player"
-      : "guest";
-
-    const db = getAsyncDb();
-    const result = await ingestProductEvents({
-      db,
-      events: validation.events,
-      actorRole,
-      playerId: session?.playerId ?? null,
-    });
+    const events = actorRole === "player" ? validation.events : validation.events.filter(
+      ({ eventName }) => eventName !== "rsvp_flow_open" && eventName !== "rsvp_submit_success"
+    );
+    const result = events.length > 0
+      ? await ingestProductEvents({ db: getAsyncDb(), events, actorRole, playerId })
+      : { accepted: 0, deduped: 0 };
 
     return NextResponse.json(
       { ok: true, enabled: true, ...result },
