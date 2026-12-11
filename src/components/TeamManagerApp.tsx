@@ -299,16 +299,17 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
         showToast("Đã xóa đơn vị tài trợ khỏi hệ thống!");
       } else if (action === "collect_match_fees_batch") {
         showToast("Đã lưu phiếu thu trận thành công!");
-      } else if (
-        action !== "collect_match_fee" &&
-        action !== "set_rsvp"
-      ) {
+      } else if (action === "set_rsvp") {
+        showToast("Đã lưu phản hồi điểm danh.");
+      } else if (action !== "collect_match_fee") {
         showToast("Đã lưu thay đổi vào Cơ sở dữ liệu Cloud!");
       }
       return { ok: true };
     } catch (err) {
       console.error(err);
-      const errMsg = "Không thể kết nối máy chủ";
+      const errMsg = action === "set_rsvp"
+        ? "Không thể lưu điểm danh. Vui lòng thử lại."
+        : "Không thể kết nối máy chủ";
       showToast(errMsg, "error");
       return { ok: false, error: errMsg };
     } finally {

@@ -150,6 +150,14 @@ test.describe("Phase 3.5 Integrated UAT", () => {
         });
       }).toPass({ timeout: 20_000 });
 
+      await openAppTab(playerPage, /Cá Nhân & Đổi Mật Khẩu/i);
+      const quickRsvp = playerPage.locator("section").filter({
+        has: playerPage.getByRole("heading", { name: /Trận QA Sắp Tới/ }),
+      });
+      await expect(quickRsvp.getByRole("button", { name: "Có Mặt", exact: true })).toHaveAttribute(
+        "aria-pressed", "true"
+      );
+
       // Open Feedback Center (Góp Ý & Báo Lỗi)
       await openAppTab(playerPage, /Góp Ý & Báo Lỗi/i);
       await expect(
@@ -225,6 +233,9 @@ test.describe("Phase 3.5 Integrated UAT", () => {
 
     try {
       await loginAs(managerPage, "qamanager", "0000");
+      const home = await managerPage.request.get("/");
+      expect(home.ok()).toBe(true);
+      expect(await home.text()).not.toContain("Synthetic QA reserve note");
 
       await openAppTab(managerPage, /Hộp Thư Góp Ý/i);
       await expect(

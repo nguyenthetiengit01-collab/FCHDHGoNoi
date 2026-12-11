@@ -449,10 +449,8 @@ export function getAsyncDb(): AsyncDb {
   return asyncDbInstance;
 }
 
-const BUNDLED_DATA_DIR = path.join(process.cwd(), "data");
-const BUNDLED_DB_PATH = path.join(BUNDLED_DATA_DIR, "gonoifc.sqlite");
 const IS_VERCEL = Boolean(process.env.VERCEL);
-const DATA_DIR = IS_VERCEL ? os.tmpdir() : BUNDLED_DATA_DIR;
+const DATA_DIR = IS_VERCEL ? os.tmpdir() : path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "gonoifc.sqlite");
 
 let dbInstance: DatabaseSyncType | null = null;
@@ -476,22 +474,6 @@ export function getDb(customDbPath?: string): DatabaseSyncType {
 
   if (!fs.existsSync(targetDir)) {
     fs.mkdirSync(targetDir, { recursive: true });
-  }
-
-  // Trên môi trường Serverless (Vercel), thư mục gốc là chỉ-đọc nên ta sao chép DB mẫu sang /tmp để đọc/ghi
-  // LƯU Ý QUAN TRỌNG: Chỉ copy một lần khi DB chưa tồn tại ở /tmp. Tuyệt đối không kiểm tra kích thước file
-  // vì khi người dùng cập nhật dữ liệu (ghi thêm trận, điểm danh, thu tiền), kích thước file sẽ thay đổi!
-  if (
-    IS_VERCEL &&
-    resolvedPath === DB_PATH &&
-    !fs.existsSync(DB_PATH) &&
-    fs.existsSync(BUNDLED_DB_PATH)
-  ) {
-    try {
-      fs.copyFileSync(BUNDLED_DB_PATH, DB_PATH);
-    } catch (err) {
-      console.warn("Không thể sao chép DB từ bundled data:", err);
-    }
   }
 
   const sqlite = process.getBuiltinModule(
@@ -1741,6 +1723,11 @@ interface RawSponsorRow {
   created_at?: string;
 }
 
+export const DEFAULT_FINANCIAL_SETTINGS = {
+  team_name: "Đội Bóng HĐH Gò Nổi",
+  tournament_fund_reserve: 2301700,
+};
+
 export async function getFullAppData(): Promise<FullAppData> {
   const db = getAsyncDb();
   await Promise.all([ensureClubPostsReady(db), ensureSponsorsReady(db)]);
@@ -1774,14 +1761,13 @@ export async function getFullAppData(): Promise<FullAppData> {
 
   const settings = settingsRow || {
     id: 1,
-    team_name: "Đội Bóng HĐH Gò Nổi",
+    ...DEFAULT_FINANCIAL_SETTINGS,
     short_name: "FC HĐH GÒ NỔI",
     default_match_fee: 100000,
     bank_bin: "970422",
     bank_name: "MB Bank",
     bank_account_no: "",
     bank_account_name: "NGUYEN THE TIENG",
-    tournament_fund_reserve: 2301700,
     tournament_fund_note: "",
     fanpage_url: FANPAGE_URL,
   };

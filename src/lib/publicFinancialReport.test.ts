@@ -4,11 +4,13 @@ import { calculateFinancialSummary } from "./financialCalculations";
 import { buildPublicFinancialReport } from "./publicFinancialReport";
 import { EXPENSE_CATEGORIES, type FullAppData } from "@/types/app";
 
-vi.mock("@/lib/db", () => ({
-  getFullAppData: vi.fn(),
+const { query, queryOne } = vi.hoisted(() => ({ query: vi.fn(), queryOne: vi.fn() }));
+
+vi.mock("@/lib/db", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/db")>(),
+  getAsyncDb: () => ({ query, queryOne }),
 }));
 
-import { getFullAppData } from "@/lib/db";
 import { GET } from "@/app/api/public/financial-report/route";
 
 function createSampleData(): FullAppData {
@@ -324,7 +326,11 @@ describe("publicFinancialReport", () => {
 
   it("GET /api/public/financial-report returns HTTP 200 with no-store and filtered totals", async () => {
     const sample = createSampleData();
-    vi.mocked(getFullAppData).mockResolvedValueOnce(sample);
+    queryOne.mockResolvedValueOnce(sample.settings);
+    query.mockResolvedValueOnce(sample.matches)
+      .mockResolvedValueOnce(sample.attendances)
+      .mockResolvedValueOnce(sample.otherIncomes)
+      .mockResolvedValueOnce(sample.expenses);
 
     const req = new NextRequest(
       "http://localhost:3000/api/public/financial-report?year=2026&month=2026-11"
@@ -338,5 +344,9 @@ describe("publicFinancialReport", () => {
     expect(json.summary.totalExpense).toBe(50000);
     expect(json.summary.currentBalance).toBe(50000);
     expect(json.tournamentReserve).toBe(2301700);
+    expect(query).toHaveBeenCalledTimes(4);
+    for (const [sql] of [...queryOne.mock.calls, ...query.mock.calls]) {
+      expect(sql).not.toMatch(/SELECT\s+\*|\bplayers\b|\bnotes?\b|\bplayer_id\b/i);
+    }
   });
 });

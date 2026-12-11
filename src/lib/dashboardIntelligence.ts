@@ -96,7 +96,7 @@ export function formatMonthLabelVN(monthKey: string): string {
 }
 
 export function isCountableOtherIncome(
-  inc: FullAppData["otherIncomes"][number]
+  inc: Pick<FullAppData["otherIncomes"][number], "fund_type">
 ): boolean {
   return (
     inc.fund_type !== "transfer" &&
@@ -105,7 +105,7 @@ export function isCountableOtherIncome(
 }
 
 export function isCountableExpense(
-  exp: FullAppData["expenses"][number]
+  exp: Pick<FullAppData["expenses"][number], "category">
 ): boolean {
   return exp.category !== "Chuyển quỹ nội bộ";
 }

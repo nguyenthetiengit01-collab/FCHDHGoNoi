@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getFullAppData } from "@/lib/db";
-import { buildPublicFinancialReport } from "@/lib/publicFinancialReport";
+import { buildPublicFinancialReport, getPublicFinancialReportData } from "@/lib/publicFinancialReport";
 
 export async function GET(req: NextRequest) {
   try {
     const year = req.nextUrl.searchParams.get("year");
     const month = req.nextUrl.searchParams.get("month");
 
-    const data = await getFullAppData();
+    const data = await getPublicFinancialReportData();
     const report = buildPublicFinancialReport(data, { year, month });
 
     return NextResponse.json(report, {

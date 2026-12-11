@@ -33,11 +33,11 @@ export interface FinancialSummaryResult {
  * - Nợ tiền trận = Cầu thủ đã ra sân thực tế nhưng chưa nộp (attended === 1 && paid === 0)
  * - Đóng góp tự nguyện = Cầu thủ vắng mặt nhưng vẫn nộp quỹ (attended === 0 && paid === 1)
  */
-export function calculateFinancialSummary(params: {
-  attendances: MatchAttendance[];
-  otherIncomes: OtherIncome[];
-  expenses: ExpenseRecord[];
-}): FinancialSummaryResult {
+export function calculateFinancialSummary<Source extends {
+  attendances: ReadonlyArray<Pick<MatchAttendance, "paid" | "attended" | "amount">>;
+  otherIncomes: ReadonlyArray<Pick<OtherIncome, "fund_type" | "amount">>;
+  expenses: ReadonlyArray<Pick<ExpenseRecord, "category" | "amount">>;
+}>(params: Source): FinancialSummaryResult {
   const { attendances, otherIncomes, expenses } = params;
 
   // 1. Tiền trận đã thực thu (paid === 1)

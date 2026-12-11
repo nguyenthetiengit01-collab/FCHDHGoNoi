@@ -8,6 +8,7 @@ import {
   ensureFeedbackTableReady,
   ensureSponsorsReady,
   recordAuditLog,
+  type AsyncDbTx,
 } from "@/lib/db";
 import {
   AUTH_PLAYER_PROFILE_COLUMNS,
@@ -26,7 +27,7 @@ import {
 } from "@/lib/auth";
 import { ensureWebpDataUrlServer, MediaValidationError } from "@/lib/serverWebp";
 import { formatBirthYear } from "@/lib/athleteProfile";
-import { getTeamStatistics } from "@/lib/teamStatistics";
+import { getTeamStatistics, isUpcomingMatch } from "@/lib/teamStatistics";
 import {
   recordPlayerLifecycleEvent,
   validateSponsorIdForIncome,
@@ -1196,7 +1197,7 @@ export async function POST(req: NextRequest) {
             ? rsvp_status
             : "none";
 
-        await db.run(
+        const saveRsvp = (connection: AsyncDbTx) => connection.run(
           `INSERT INTO match_attendances (
             match_id, player_id, rsvp_status, walk_in, attended, paid, amount, collected_by, note
           )
@@ -1212,6 +1213,25 @@ export async function POST(req: NextRequest) {
             String(note || ""),
           ]
         );
+
+        if (validatedMember?.access_role === "manager") {
+          await saveRsvp(db);
+        } else {
+          const saved = await db.transaction(async (tx) => {
+            const match = await tx.queryOne<{ status: string }>(
+              "SELECT status FROM matches WHERE id = ?", [Number(match_id)]
+            );
+            if (!match || !isUpcomingMatch(match)) return false;
+            await saveRsvp(tx);
+            return true;
+          });
+          if (!saved) {
+            return NextResponse.json(
+              { error: "Trận này không còn mở điểm danh. Vui lòng tải lại lịch thi đấu." },
+              { status: 409, headers: { "Cache-Control": "no-store" } }
+            );
+          }
+        }
         break;
       }
 

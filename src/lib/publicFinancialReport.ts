@@ -1,10 +1,41 @@
 import { calculateFinancialSummary } from "./financialCalculations";
+import { DEFAULT_FINANCIAL_SETTINGS, getAsyncDb } from "./db";
 import {
   formatMonthLabelVN,
   isCountableExpense,
   isCountableOtherIncome,
 } from "./dashboardIntelligence";
-import type { FullAppData } from "@/types/app";
+import type { ExpenseRecord, MatchAttendance, MatchRecord, OtherIncome, TeamSettings } from "@/types/app";
+
+interface PublicFinancialReportData {
+  settings: Pick<TeamSettings, "team_name" | "tournament_fund_reserve">;
+  matches: Array<Pick<MatchRecord, "id" | "match_date">>;
+  attendances: Array<Pick<MatchAttendance, "match_id" | "attended" | "paid" | "amount">>;
+  otherIncomes: Array<Pick<OtherIncome, "income_date" | "fund_type" | "amount">>;
+  expenses: Array<Pick<ExpenseRecord, "expense_date" | "category" | "amount">>;
+}
+
+export async function getPublicFinancialReportData(): Promise<PublicFinancialReportData> {
+  const db = getAsyncDb();
+  const [settings, matches, attendances, otherIncomes, expenses] = await Promise.all([
+    db.queryOne<PublicFinancialReportData["settings"]>(
+      "SELECT team_name, tournament_fund_reserve FROM team_settings WHERE id = 1"
+    ),
+    db.query<PublicFinancialReportData["matches"][number]>(
+      "SELECT id, match_date FROM matches ORDER BY match_number ASC, match_date ASC"
+    ),
+    db.query<PublicFinancialReportData["attendances"][number]>(
+      "SELECT match_id, attended, paid, amount FROM match_attendances"
+    ),
+    db.query<PublicFinancialReportData["otherIncomes"][number]>(
+      "SELECT income_date, fund_type, amount FROM other_incomes ORDER BY income_date DESC, id DESC"
+    ),
+    db.query<PublicFinancialReportData["expenses"][number]>(
+      "SELECT expense_date, category, amount FROM expenses ORDER BY expense_date ASC, id ASC"
+    ),
+  ]);
+  return { settings: settings ?? DEFAULT_FINANCIAL_SETTINGS, matches, attendances, otherIncomes, expenses };
+}
 
 export interface PublicIncomeSourceItem {
   key: "match" | "other";
@@ -72,7 +103,7 @@ function extractYearMonth(dateStr: string | null | undefined): string | null {
  * đồng nhất tuyệt đối với Dashboard Ban Quản Lý và không làm lộ dữ liệu cá nhân/hóa đơn chi tiết.
  */
 export function buildPublicFinancialReport(
-  data: FullAppData,
+  data: PublicFinancialReportData,
   options?: {
     year?: string | null;
     month?: string | null;

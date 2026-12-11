@@ -51,6 +51,7 @@ import { formatBirthYear, BIRTH_YEAR_OPTIONS } from "@/lib/athleteProfile";
 import {
   calculatePlayerAttendanceStats,
   formatAttendanceRate,
+  isUpcomingMatch,
 } from "@/lib/teamStatistics";
 
 interface ScheduleTabProps {
@@ -86,14 +87,11 @@ export function ScheduleTab({
   const { matches, players, attendances, settings } = data;
   const isManager = session.role === "manager";
 
-  // Tách các trận đang điểm danh (Sắp diễn ra + trận mới nhất nếu chưa tạo trận mới) và các trận đã kết thúc
   const latestMatchOverall = matches[matches.length - 1];
-  const upcomingMatches = matches.filter(
-    (m) =>
-      m.status === "Sắp diễn ra" ||
-      (matches.every((x) => x.status !== "Sắp diễn ra") &&
-        m.id === latestMatchOverall?.id)
-  );
+  const openRsvpMatches = matches.filter(isUpcomingMatch);
+  const upcomingMatches = isManager && openRsvpMatches.length === 0 && latestMatchOverall
+    ? [latestMatchOverall]
+    : openRsvpMatches;
   const finishedMatches = matches
     .filter((m) => !upcomingMatches.some((u) => u.id === m.id))
     .slice()
@@ -126,8 +124,7 @@ export function ScheduleTab({
   // State cho Hộp Chi Tiền Sân Nhanh của Ban Quản Lý
   const activeMatch =
     upcomingMatches.find((m) => m.id === selectedUpcomingId) ||
-    upcomingMatches[upcomingMatches.length - 1] ||
-    latestMatchOverall;
+    upcomingMatches[upcomingMatches.length - 1];
 
   const [quickVenue, setQuickVenue] = useState<string>(
     activeMatch?.venue || "Sân Vĩnh Lộc"
