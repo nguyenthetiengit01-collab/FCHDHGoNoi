@@ -577,12 +577,26 @@ test.describe("Phase 3.5 Integrated UAT", () => {
 
       // Click 'Góp ý' directly on mobile bottom bar at 360px
       await playerPage.setViewportSize({ width: 360, height: 800 });
+      const feedbackLoad = Promise.withResolvers<void>();
+      await playerPage.route("**/api/feedback", async (route) => {
+        await feedbackLoad.promise;
+        await route.continue();
+      });
       const feedbackBtn = bottomNav.getByRole("button", { name: "Góp ý" });
-      await feedbackBtn.click();
-      await expect(feedbackBtn).toHaveAttribute("aria-current", "page");
-      await expect(
-        playerPage.getByRole("heading", { name: /Góp Ý & Báo Lỗi/i }).first()
-      ).toBeVisible({ timeout: 15_000 });
+      const refreshFeedback = playerPage.getByRole("button", { name: "Làm mới", exact: true });
+      try {
+        await feedbackBtn.click();
+        await expect(feedbackBtn).toHaveAttribute("aria-current", "page");
+        await expect(
+          playerPage.getByRole("heading", { name: /Góp Ý & Báo Lỗi/i }).first()
+        ).toBeVisible({ timeout: 15_000 });
+        await expect(refreshFeedback).toBeDisabled();
+        await assertAxeClean(playerPage, "Player Mobile Bottom Nav Feedback while loading @ 360px");
+      } finally {
+        feedbackLoad.resolve();
+      }
+      await expect(refreshFeedback).toBeEnabled();
+      await playerPage.unroute("**/api/feedback");
       await assertAxeClean(playerPage, "Player Mobile Bottom Nav Feedback @ 360px");
 
       // Open 'Thêm' drawer and navigate to 'Quỹ & Thông Tin Chung'

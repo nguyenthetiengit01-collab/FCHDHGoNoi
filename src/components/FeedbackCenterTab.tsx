@@ -499,6 +499,7 @@ export function FeedbackCenterTab({
               size="sm"
               onClick={() => void loadFeedback()}
               loading={isLoading}
+              className="disabled:bg-slate-100 disabled:opacity-100!"
               leftIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
             >
               Làm mới
