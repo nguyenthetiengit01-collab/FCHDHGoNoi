@@ -303,6 +303,7 @@ export async function POST(req: NextRequest) {
     const { action, payload } = body;
     const db = getAsyncDb();
     const session = getAuthSession(req);
+    let validatedMember: Player | undefined;
     let auditRecordedInTx = false;
 
     // Danh sách các hành động nhạy cảm yêu cầu quyền Ban Quản Lý (Manager)
@@ -375,6 +376,7 @@ export async function POST(req: NextRequest) {
           { status: 403, headers: { "Cache-Control": "no-store" } }
         );
       }
+      validatedMember = auth.player;
     }
 
     if (action === "set_rsvp") {
@@ -400,6 +402,7 @@ export async function POST(req: NextRequest) {
           { status: 403, headers: { "Cache-Control": "no-store" } }
         );
       }
+      validatedMember = auth.player;
     }
 
     switch (action) {
@@ -2065,7 +2068,14 @@ export async function POST(req: NextRequest) {
     }
 
     const updated = await getFullAppData();
-    const res = NextResponse.json(updated);
+    const responseData =
+      validatedMember &&
+      (validatedMember.access_role !== "manager" || session?.accessRole !== "manager")
+        ? sanitizeDataForPlayer(updated, validatedMember.id)
+        : updated;
+    const res = NextResponse.json(responseData, {
+      headers: { "Cache-Control": "no-store" },
+    });
 
     // Nếu vừa đổi mật khẩu của chính mình, cấp lại session token mới với vân tay mật khẩu mới từ DB
     if (action === "change_own_password" && session) {
