@@ -21,7 +21,7 @@ Tài liệu vận hành chính thức tương ứng với phiên bản Productio
 3. **Sổ quỹ & Đối soát tài chính**: Ghi nhận chi phí sân, nước uống, trọng tài, thu khác và quỹ giải riêng; mọi chỉ số sử dụng bộ tính chuẩn tại `src/lib/financialCalculations.ts`.
 4. **Xuất / Nhập Excel**:
    - **Xuất Excel (`GET /api/export`)**: Tải file `.xlsx` 5 sheets (`1. Dashboard`, `2. Danh sách`, `3. Thu Trận (Tích chọn)`, `4. Thu Khác`, `5. Chi`).
-   - **Nhập Excel (`POST /api/import`)**: Chỉ chấp nhận định dạng `.xlsx`, `.xls`, `.xlsm` tối đa 5MB và đúng cấu trúc sheet chuẩn. Nên kiểm tra trước trên Staging trước khi thao tác trên Production.
+   - **Nhập Excel (`POST /api/import`)**: Ban Quản Lý chọn **Nhập Excel** và tải lên tệp `.xlsx`, `.xls` hoặc `.xlsm` tối đa 5 MB, đúng cấu trúc sheet chuẩn. Nên kiểm tra trước trên Staging trước khi thao tác trên Production.
 5. **Quản lý thành viên, bài viết & nhà tài trợ**: Thêm/sửa cầu thủ, reset PIN cho thành viên quên mật khẩu, đăng bài viết hoạt động (ảnh tự nén WebP) và cấu hình nhà tài trợ 5 hạng.
 
 ---

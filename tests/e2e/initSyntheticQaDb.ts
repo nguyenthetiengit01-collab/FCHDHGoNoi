@@ -198,7 +198,7 @@ export function initSyntheticQaDatabase(): SyntheticFixtureCounts {
         "",
         null,
         null,
-        "Sắp đá",
+        "Sắp diễn ra",
         "Synthetic upcoming match"
       );
 
@@ -215,7 +215,7 @@ export function initSyntheticQaDatabase(): SyntheticFixtureCounts {
         "",
         3,
         1,
-        "Đã đá",
+        "Đã kết thúc",
         "Synthetic completed match"
       );
 

@@ -99,10 +99,10 @@ export async function getPublicHomePageData(): Promise<FullAppData> {
     rawSponsors,
   ] = await Promise.all([
     db
-      .queryOne<TeamSettings>(
+      .queryOne<Omit<TeamSettings, "tournament_fund_note">>(
         `SELECT id, team_name, short_name, default_match_fee, bank_bin, bank_name,
                 bank_account_no, bank_account_name, tournament_fund_reserve,
-                tournament_fund_note, fanpage_url
+                fanpage_url
          FROM team_settings WHERE id = 1`
       )
       .catch(() => null),
@@ -129,10 +129,9 @@ export async function getPublicHomePageData(): Promise<FullAppData> {
        FROM players
        ORDER BY code_order ASC, id ASC`
     ),
-    db.query<MatchRecord>(
+    db.query<Omit<MatchRecord, "payer_name" | "notes">>(
       `SELECT id, match_number, label, match_date, kickoff_time, venue, opponent,
-              fee_per_player, pitch_cost, payer_name, team_score, opponent_score,
-              status, notes
+              fee_per_player, pitch_cost, team_score, opponent_score, status
        FROM matches
        ORDER BY match_number ASC, match_date ASC`
     ),
@@ -193,7 +192,7 @@ export async function getPublicHomePageData(): Promise<FullAppData> {
       .catch(() => null),
   ]);
 
-  const settings: TeamSettings = settingsRow || {
+  const settings: TeamSettings = settingsRow ? { ...settingsRow, tournament_fund_note: "" } : {
     id: 1,
     team_name: "Đội Bóng HĐH Gò Nổi",
     short_name: "FC HĐH GÒ NỔI",
@@ -309,7 +308,7 @@ export async function getPublicHomePageData(): Promise<FullAppData> {
   const baseData: FullAppData = {
     settings,
     players,
-    matches: rawMatches,
+    matches: rawMatches.map((match) => ({ ...match, payer_name: "", notes: "" })),
     attendances,
     otherIncomes: [],
     expenses: [],

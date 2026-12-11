@@ -23,6 +23,7 @@ import type {
 } from "@/types/app";
 import { OFFICIAL_QR_URL } from "@/types/app";
 import { formatVND, formatDateVN } from "@/lib/format";
+import { isUpcomingMatch } from "@/lib/teamStatistics";
 import {
   convertMultipleFilesToWebp,
 } from "@/lib/imageToWebp";
@@ -272,7 +273,7 @@ export function PlayerPersonalTab({
     .filter((a) => a.paid === 1)
     .reduce((s, a) => s + a.amount, 0);
 
-  const latestMatch = matches[matches.length - 1];
+  const latestMatch = matches.filter(isUpcomingMatch).at(-1);
   const latestAtt = myAtts.find((a) => a.match_id === latestMatch?.id);
 
   const handleSetRsvp = async (rsvpStatus: RsvpStatus) => {
@@ -371,7 +372,7 @@ export function PlayerPersonalTab({
                 {latestMatch.label} — {latestMatch.kickoff_time} ngày{" "}
                 {formatDateVN(latestMatch.match_date)} ({latestMatch.venue})
               </h3>
-              <p className="text-xs text-slate-600 mt-0.5">
+              <p role="status" className="text-xs text-slate-600 mt-0.5">
                 Trạng thái điểm danh của bạn:{" "}
                 <strong className="text-slate-900">
                   {latestAtt?.rsvp_status === "registered"
@@ -388,6 +389,7 @@ export function PlayerPersonalTab({
             <button
               type="button"
               disabled={isSaving}
+              aria-pressed={latestAtt?.rsvp_status === "registered"}
               onClick={() => handleSetRsvp("registered")}
               className={`inline-flex min-h-11 md:min-h-10 items-center gap-1.5 rounded-lg px-4 py-2.5 text-xs font-extrabold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-light ${latestAtt?.rsvp_status === "registered"
                   ? "bg-emerald-700 text-white"
@@ -400,6 +402,7 @@ export function PlayerPersonalTab({
             <button
               type="button"
               disabled={isSaving}
+              aria-pressed={latestAtt?.rsvp_status === "absent_notice"}
               onClick={() => handleSetRsvp("absent_notice")}
               className={`inline-flex min-h-11 md:min-h-10 items-center gap-1.5 rounded-lg px-3.5 py-2.5 text-xs font-bold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-light ${latestAtt?.rsvp_status === "absent_notice"
                   ? "bg-rose-600 text-white"

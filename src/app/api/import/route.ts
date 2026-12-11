@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import path from "path";
-import fs from "fs";
 import * as XLSX from "xlsx";
 import {
   ensureAuditLogsReady,
@@ -590,52 +589,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let buffer: Buffer;
     const contentType = req.headers.get("content-type") || "";
-
-    if (contentType.includes("multipart/form-data")) {
-      const formData = await req.formData();
-      const file = formData.get("file") as File | null;
-      if (!file) {
-        return NextResponse.json(
-          { error: "Không tìm thấy file Excel tải lên" },
-          { status: 400, headers: { "Cache-Control": "no-store" } }
-        );
-      }
-      const ext = path.extname(file.name || "").toLowerCase();
-      if (![".xlsx", ".xls", ".xlsm"].includes(ext)) {
-        return NextResponse.json(
-          { error: "Chỉ hỗ trợ định dạng file Excel (.xlsx, .xls, .xlsm)." },
-          { status: 400, headers: { "Cache-Control": "no-store" } }
-        );
-      }
-      if (file.size > MAX_IMPORT_SIZE_BYTES) {
-        return NextResponse.json(
-          {
-            error:
-              "Kích thước file vượt quá giới hạn cho phép (tối đa 5MB).",
-          },
-          { status: 400, headers: { "Cache-Control": "no-store" } }
-        );
-      }
-      const arrayBuffer = await file.arrayBuffer();
-      buffer = Buffer.from(arrayBuffer);
-    } else {
-      const localPath = path.join(
-        process.cwd(),
-        "Quan_Ly_Thu_Chi_GONOIFC.xlsx"
+    const formData = /^multipart\/form-data(?:\s*;|$)/i.test(contentType)
+      ? await req.formData().catch(() => null)
+      : null;
+    const file = formData?.get("file");
+    if (!file || typeof file === "string") {
+      return NextResponse.json(
+        { error: "Vui lòng tải lên tệp Excel cần nhập." },
+        { status: 400, headers: { "Cache-Control": "no-store" } }
       );
-      if (!fs.existsSync(localPath)) {
-        return NextResponse.json(
-          {
-            error:
-              "Không tìm thấy file Quan_Ly_Thu_Chi_GONOIFC.xlsx trong thư mục dự án",
-          },
-          { status: 404, headers: { "Cache-Control": "no-store" } }
-        );
-      }
-      buffer = fs.readFileSync(localPath);
     }
+
+    const ext = path.extname(file.name).toLowerCase();
+    if (![".xlsx", ".xls", ".xlsm"].includes(ext)) {
+      return NextResponse.json(
+        { error: "Chỉ hỗ trợ định dạng file Excel (.xlsx, .xls, .xlsm)." },
+        { status: 400, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    if (file.size > MAX_IMPORT_SIZE_BYTES) {
+      return NextResponse.json(
+        { error: "Kích thước file vượt quá giới hạn cho phép (tối đa 5MB)." },
+        { status: 400, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    const buffer = Buffer.from(await file.arrayBuffer());
 
     // 3. Đọc và Kiểm tra cấu trúc Workbook trong bộ nhớ TRƯỚC KHI thực hiện bất kỳ thao tác ghi DB nào
     let wb: XLSX.WorkBook;

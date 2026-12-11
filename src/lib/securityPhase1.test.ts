@@ -406,11 +406,19 @@ describe("POST /api/team response permissions", () => {
     vi.unstubAllEnvs();
   });
 
-  function postMutation(actor: Player, cookiePlayer: Player, action: string, payload: object) {
+  function postMutation(
+    actor: Player,
+    cookiePlayer: Player,
+    action: string,
+    payload: object,
+    matchStatus = "Sắp diễn ra",
+  ) {
     vi.stubEnv("AUTH_SECRET", "team-response-permissions-test-secret-32-chars");
     const tx = {
       query: vi.fn().mockResolvedValue([actor]),
-      queryOne: vi.fn().mockResolvedValue(actor),
+      queryOne: vi.fn().mockImplementation(async (sql: string) =>
+        sql.startsWith("SELECT status FROM matches") ? { status: matchStatus } : actor
+      ),
       run: vi.fn().mockResolvedValue({ lastInsertRowid: 0, changes: 1 }),
       exec: vi.fn(),
     };
@@ -511,5 +519,17 @@ describe("POST /api/team response permissions", () => {
       notes: mockPlayer.notes,
     });
     expect(data.settings.tournament_fund_note).toBe(mockFullAppData.settings.tournament_fund_note);
+  });
+
+  it("rejects a Player RSVP after the match has closed, without updating attendance", async () => {
+    const res = await postMutation(mockPlayer, mockPlayer, "set_rsvp", {
+      match_id: 1,
+      player_id: mockPlayer.id,
+      rsvp_status: "registered",
+    }, "Đã kết thúc");
+
+    expect(res.status).toBe(409);
+    expect(dbModule.getAsyncDb().run).not.toHaveBeenCalled();
+    expect(dbModule.getFullAppData).not.toHaveBeenCalled();
   });
 });

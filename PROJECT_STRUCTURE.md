@@ -113,7 +113,7 @@ QuanLyDoiBong/
 ├── package.json                      # Danh mục gói phụ thuộc & scripts thực thi
 ├── postcss.config.mjs                # Cấu hình PostCSS với Tailwind CSS v4
 ├── PROJECT_STRUCTURE.md              # [TỆP HIỆN TẠI] Hồ sơ cấu trúc kỹ thuật dự án
-├── Quan_Ly_Thu_Chi_GONOIFC.xlsx      # Bảng tính Excel mẫu chuẩn để import/export
+├── Quan_Ly_Thu_Chi_GONOIFC.xlsx      # Bản Excel cục bộ nếu có, được Git bỏ qua
 ├── README.md                         # Giới thiệu tổng quan dự án & hướng dẫn cài đặt
 ├── tsconfig.json                     # Cấu hình TypeScript nghiêm ngặt (Strict Mode)
 ├── vercel.json                       # Cấu hình triển khai hạ tầng Vercel

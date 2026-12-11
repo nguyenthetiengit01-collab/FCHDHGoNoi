@@ -95,6 +95,35 @@ describe("Dependency Hardening – SheetJS XLSX 0.20.3 & Excel Security", () => 
     expect(exportedWb.SheetNames).toContain("2. Danh sách");
   });
 
+  it("requires a real multipart Excel upload from a Manager", async () => {
+    const { manager } = await getTestActors();
+    const headers = {
+      host: "localhost:3000",
+      origin: "http://localhost:3000",
+      cookie: `${SESSION_COOKIE_NAME}=${createSessionToken(manager, 1)}`,
+    };
+    const invalidForm = new FormData();
+    invalidForm.set("file", "workbook.xlsx");
+
+    for (const req of [
+      new NextRequest("http://localhost:3000/api/import", {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: "{}",
+      }),
+      new NextRequest("http://localhost:3000/api/import", {
+        method: "POST",
+        headers,
+        body: invalidForm,
+      }),
+    ]) {
+      const response = await importPost(req);
+      expect(response.status).toBe(400);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.json()).toEqual({ error: "Vui lòng tải lên tệp Excel cần nhập." });
+    }
+  });
+
   it("rejects cross-origin CSRF, unsupported extension, oversized file, and invalid sheets for Manager without DB mutation", async () => {
     const { manager } = await getTestActors();
     const managerToken = createSessionToken(manager, 1);
