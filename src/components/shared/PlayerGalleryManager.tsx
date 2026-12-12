@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { Check, Crop, Image as ImageIcon, Trash2, Upload } from "lucide-react";
+import { Check, Crop, Image as ImageIcon, Star, Trash2, Upload } from "lucide-react";
+import { PLAYER_FEATURED_PHOTO_LIMIT } from "@/lib/athleteProfile";
 
 export interface PlayerGalleryManagerProps {
   title: string;
@@ -14,6 +15,7 @@ export interface PlayerGalleryManagerProps {
   onSelectAsProfile: (url: string, idx: number) => void;
   onCropForProfile: (url: string) => void;
   onRemoveImage: (idx: number) => void;
+  onPrioritizeImage: (idx: number) => void;
 }
 
 export function PlayerGalleryManager({
@@ -27,6 +29,7 @@ export function PlayerGalleryManager({
   onSelectAsProfile,
   onCropForProfile,
   onRemoveImage,
+  onPrioritizeImage,
 }: PlayerGalleryManagerProps) {
   return (
     <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5">
@@ -45,17 +48,20 @@ export function PlayerGalleryManager({
           />
         </label>
       </div>
+      <p className="text-xs leading-relaxed text-slate-700">
+        Chọn 5–{PLAYER_FEATURED_PHOTO_LIMIT} ảnh đẹp cho hồ sơ. Dùng nút ngôi sao để đưa ảnh lên đầu album trước khi lưu.
+      </p>
       {galleryWebpInfo && (
-        <p className="text-xs text-sky-800 font-medium">{galleryWebpInfo}</p>
+        <p role="status" className="text-xs text-sky-800 font-medium">{galleryWebpInfo}</p>
       )}
       {galleryUrls.length > 0 ? (
-        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 pt-1">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 pt-1">
           {galleryUrls.map((url, idx) => {
             const isProfile = profileImageUrl === url;
             return (
               <div
                 key={idx}
-                className={`relative aspect-square rounded-xl overflow-hidden border-2 group bg-slate-900 transition ${
+                className={`relative overflow-hidden rounded-lg border-2 bg-navy-800 ${
                   isProfile
                     ? "border-gold-400 ring-2 ring-sky-500 shadow-md"
                     : "border-slate-300"
@@ -65,23 +71,33 @@ export function PlayerGalleryManager({
                 <img
                   src={url}
                   alt={`Ảnh ${idx + 1}`}
-                  className="w-full h-full object-cover"
+                  loading="lazy"
+                  className="aspect-[4/3] w-full object-cover"
                 />
 
                 {isProfile && (
                   <div className="absolute top-1 left-1 bg-navy-800/90 text-[9px] font-black text-gold-400 px-1.5 py-0.5 rounded border border-white/20 shadow flex items-center gap-0.5">
                     <Check className="h-2.5 w-2.5" aria-hidden="true" />
-                    <span>Profile</span>
+                    <span>Ảnh bìa</span>
                   </div>
                 )}
 
-                {/* Nút hành động nổi lên khi hover / luôn hiện trên touch */}
-                <div className="absolute inset-0 bg-black/60 opacity-100 [@media(hover:none)]:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition flex flex-wrap items-center justify-center gap-1.5 p-1.5">
+                <div className="grid grid-cols-2 gap-1 bg-navy-800 p-1 lg:grid-cols-4">
+                  <button
+                    type="button"
+                    onClick={() => onPrioritizeImage(idx)}
+                    disabled={idx === 0}
+                    aria-label={idx === 0 ? "Ảnh đang đứng đầu album" : `Ưu tiên ảnh ${idx + 1}`}
+                    className="grid min-h-11 min-w-11 md:min-h-8 md:min-w-8 place-items-center rounded-md bg-navy-600 text-gold-300 hover:bg-navy-500 focus-visible:outline-2 focus-visible:outline-white disabled:bg-gold-400 disabled:text-slate-950"
+                    title={idx === 0 ? "Ảnh đang đứng đầu album" : "Đưa ảnh lên đầu album"}
+                  >
+                    <Star className="h-4 w-4" aria-hidden="true" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => onSelectAsProfile(url, idx)}
                     aria-label={`Đặt ảnh #${idx + 1} làm ảnh Profile rộng`}
-                    className="min-h-11 min-w-11 md:min-h-8 md:min-w-8 md:h-8 md:w-8 rounded-lg bg-sky-600 hover:bg-sky-500 text-white flex items-center justify-center transition shadow cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+                    className="grid min-h-11 min-w-11 md:min-h-8 md:min-w-8 place-items-center rounded-md bg-sky-700 text-white hover:bg-sky-600 focus-visible:outline-2 focus-visible:outline-white"
                     title="Đặt ảnh này làm ảnh Giới thiệu Profile rộng"
                   >
                     <ImageIcon className="h-4 w-4 md:h-3.5 md:w-3.5" aria-hidden="true" />
@@ -90,7 +106,7 @@ export function PlayerGalleryManager({
                     type="button"
                     onClick={() => onCropForProfile(url)}
                     aria-label={`Cắt ảnh #${idx + 1} làm ảnh Profile rộng`}
-                    className="min-h-11 min-w-11 md:min-h-8 md:min-w-8 md:h-8 md:w-8 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 flex items-center justify-center transition shadow cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+                    className="grid min-h-11 min-w-11 md:min-h-8 md:min-w-8 place-items-center rounded-md bg-amber-400 text-slate-950 hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-white"
                     title="Canh chỉnh & cắt ảnh này làm Profile rộng"
                   >
                     <Crop className="h-4 w-4 md:h-3.5 md:w-3.5" aria-hidden="true" />
@@ -99,7 +115,7 @@ export function PlayerGalleryManager({
                     type="button"
                     onClick={() => onRemoveImage(idx)}
                     aria-label={`Xoá ảnh #${idx + 1} khỏi Album`}
-                    className="min-h-11 min-w-11 md:min-h-8 md:min-w-8 md:h-8 md:w-8 rounded-lg bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center transition shadow cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
+                    className="grid min-h-11 min-w-11 md:min-h-8 md:min-w-8 place-items-center rounded-md bg-rose-700 text-white hover:bg-rose-600 focus-visible:outline-2 focus-visible:outline-white"
                     title="Xoá ảnh này khỏi Album"
                   >
                     <Trash2 className="h-4 w-4 md:h-3.5 md:w-3.5" aria-hidden="true" />

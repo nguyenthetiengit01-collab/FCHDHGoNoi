@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAsyncDb } from "@/lib/db";
+import { getLegacyPlayerPhotoVersion } from "@/lib/media/legacyPlayerPhoto";
 import { parseAndValidateDataImageUri } from "@/lib/media/validation";
 
 export const dynamic = "force-dynamic";
@@ -122,6 +123,14 @@ export async function GET(req: NextRequest) {
     const rawMedia = spec.isGallery
       ? extractGalleryElement(row.val, galleryIndex!)
       : row.val;
+
+    const version = entity === "player" ? sp.get("v") : null;
+    if (version !== null && (!rawMedia || version !== getLegacyPlayerPhotoVersion(rawMedia))) {
+      return NextResponse.json({ error: "Legacy media not found" }, {
+        status: 404,
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
 
     const parsed = rawMedia ? parseAndValidateDataImageUri(rawMedia) : null;
     if (!parsed) {

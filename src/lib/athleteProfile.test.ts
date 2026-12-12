@@ -3,6 +3,9 @@ import {
   getPlayerPositionBadge,
   getPlayerHamlet,
   buildAthleteLightboxImages,
+  buildPlayerPhotoUpdate,
+  getPlayerProfileImage,
+  prioritizePlayerGalleryPhoto,
   formatBirthYear,
   getPlayerAgeText,
   BIRTH_YEAR_OPTIONS,
@@ -89,5 +92,48 @@ describe("BroadcastAthleteCard - Deep Module Domain Logic", () => {
     expect(getPlayerProfilePath(12)).toBe("/cau-thu/12");
     expect(getPlayerProfileUrl(12)).toBe("https://fchdhgonoi.vercel.app/cau-thu/12");
     expect(getPlayerProfileUrl("99", "https://custom-domain.com")).toBe("https://custom-domain.com/cau-thu/99");
+  });
+
+  it("uses the preferred album photo for the cover and keeps at most seven distinct photos", () => {
+    const gallery = Array.from({ length: 9 }, (_, index) => `/media/photo-${index + 1}.webp`);
+    const ordered = prioritizePlayerGalleryPhoto(gallery, 8);
+    const player = {
+      full_name: "Cầu thủ QA",
+      avatar_url: "/uploads/avatars/member-1.jpg",
+      gallery_urls: [ordered[0], ...ordered],
+    } as Player;
+
+    expect(gallery[0]).toBe("/media/photo-1.webp");
+    expect(getPlayerProfileImage(player)).toBe("/media/photo-9.webp");
+    expect(buildAthleteLightboxImages(player).map(({ src }) => src)).toEqual(ordered.slice(0, 7));
+    expect(buildAthleteLightboxImages({ ...player, gallery_urls: ordered.slice(0, 3) })).toHaveLength(3);
+  });
+
+  it("deduplicates identical legacy cover, portrait and album photos by content", () => {
+    const photo = (field: string) => `/api/media/legacy?entity=player&id=1&field=${field}&v=abcdef0123456789`;
+    const player = {
+      full_name: "Cầu thủ QA",
+      avatar_url: photo("avatar"),
+      profile_image_url: photo("profile"),
+      gallery_urls: [photo("gallery&index=0"), "/media/other.webp"],
+    } as Player;
+
+    expect(getPlayerProfileImage(player)).toBe(photo("profile"));
+    expect(buildAthleteLightboxImages(player).map(({ src }) => src)).toEqual([photo("profile"), "/media/other.webp"]);
+  });
+
+  it("preserves album and saved profile fields when changing the avatar outside the editor", () => {
+    const player = {
+      id: 2,
+      jersey_number: 12,
+      bio: "Tiểu sử đã lưu",
+      profile_image_url: "/media/cover.webp",
+      gallery_urls: ["/media/gallery.webp"],
+    } as Player;
+    const update = buildPlayerPhotoUpdate(player, "avatar", "/media/avatar.webp");
+
+    expect(update).toMatchObject({ player_id: 2, jersey_number: 12, bio: player.bio, avatar_url: "/media/avatar.webp" });
+    expect(update.profile_image_url).toBeUndefined();
+    expect(update).not.toHaveProperty("gallery_urls");
   });
 });

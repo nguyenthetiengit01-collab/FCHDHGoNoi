@@ -302,7 +302,6 @@ export function AvatarCropperModal({
       const result = await generateCroppedResult();
       if (result) {
         await onDirectSave(result);
-        onConfirm(result);
         dialogRef.current?.close();
       }
     } catch (err) {

@@ -75,6 +75,52 @@ export interface AthleteLightboxImageItem {
   tag?: string;
 }
 
+export const PLAYER_FEATURED_PHOTO_LIMIT = 7;
+
+type PlayerPhotos = Pick<Player, "avatar_url" | "profile_image_url" | "gallery_urls">;
+
+function photoKey(src: string): string {
+  const version = src.startsWith("/api/media/legacy?")
+    ? new URLSearchParams(src.split("?")[1]).get("v")
+    : null;
+  return version ? `legacy:${version}` : src;
+}
+
+export function getPlayerProfileImage(player: PlayerPhotos): string {
+  return player.profile_image_url?.trim() ||
+    player.gallery_urls?.find((src) => src.trim())?.trim() ||
+    player.avatar_url?.trim() || "";
+}
+
+export function prioritizePlayerGalleryPhoto(gallery: string[], index: number): string[] {
+  const photo = gallery[index];
+  if (!photo || index === 0) return gallery;
+  return [photo, ...gallery.filter((_, currentIndex) => currentIndex !== index)];
+}
+
+export function buildPlayerPhotoUpdate(
+  player: Player,
+  mode: "avatar" | "profile",
+  src: string
+): Record<string, unknown> {
+  return {
+    player_id: player.id,
+    full_name: player.full_name,
+    short_name: player.short_name,
+    jersey_number: player.jersey_number,
+    position: player.position,
+    phone: player.phone,
+    birth_year: player.birth_year,
+    avatar_url: mode === "avatar" ? src : player.avatar_url,
+    profile_image_url: mode === "profile" ? src : undefined,
+    bio: player.bio,
+    notes: player.notes,
+    hometown: player.hometown,
+    nickname: player.nickname,
+    playing_style: player.playing_style,
+  };
+}
+
 export function buildAthleteLightboxImages(
   player: Player,
   fallbackPhotos: string[] = []
@@ -87,9 +133,18 @@ export function buildAthleteLightboxImages(
       : fallbackPhotos;
 
   const images: AthleteLightboxImageItem[] = [];
+  const seen = new Set<string>();
+  const add = (image: AthleteLightboxImageItem) => {
+    const src = image.src.trim();
+    if (!src || images.length === PLAYER_FEATURED_PHOTO_LIMIT) return;
+    const key = photoKey(src);
+    if (seen.has(key)) return;
+    seen.add(key);
+    images.push({ ...image, src });
+  };
 
   if (player.profile_image_url) {
-    images.push({
+    add({
       src: player.profile_image_url,
       title: `${player.full_name} #${player.jersey_number ?? ""} • Ảnh Giới Thiệu Profile`,
       caption: `Ảnh toàn thân & phong thái thi đấu • ${posBadge.label} • Xã ${hamlet}`,
@@ -97,8 +152,8 @@ export function buildAthleteLightboxImages(
     });
   }
 
-  if (player.avatar_url) {
-    images.push({
+  if (player.avatar_url && (gallery.length === 0 || player.avatar_url !== "/uploads/avatars/member-1.jpg")) {
+    add({
       src: player.avatar_url,
       title: `${player.full_name} #${player.jersey_number ?? ""} • Ảnh Thẻ VĐV`,
       caption: `Ảnh chân dung chuẩn 3:4 hồ sơ thi đấu • ${posBadge.label} • Xã ${hamlet}`,
@@ -107,8 +162,8 @@ export function buildAthleteLightboxImages(
   }
 
   gallery.forEach((url, i) => {
-    if (url && url !== player.avatar_url && url !== player.profile_image_url) {
-      images.push({
+    if (url) {
+      add({
         src: url,
         title: `${player.full_name} • Khoảnh khắc #${i + 1}`,
         caption: `Hình ảnh thi đấu và hoạt động cùng FC HĐH Gò Nổi`,
