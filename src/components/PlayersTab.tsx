@@ -100,6 +100,7 @@ export function PlayersTab({
     player: Player;
   } | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [profileSaveFailed, setProfileSaveFailed] = useState(false);
   const [editingPlayer, setEditingPlayer] = useState<Player | null>(null);
   const [detailPlayer, setDetailPlayer] = useState<Player | null>(null);
 
@@ -177,6 +178,7 @@ export function PlayersTab({
     setBio("");
     setGalleryUrls([]);
     setGalleryWebpInfo("");
+    setProfileSaveFailed(false);
     setFormOpen(true);
   }
 
@@ -205,6 +207,7 @@ export function PlayersTab({
     setBio(p.bio || "");
     setGalleryUrls(p.gallery_urls || []);
     setGalleryWebpInfo("");
+    setProfileSaveFailed(false);
     setFormOpen(true);
   }
 
@@ -289,6 +292,7 @@ export function PlayersTab({
         bio,
         gallery_urls: galleryUrls,
       });
+      setProfileSaveFailed(saved === false);
       if (saved !== false) setFormOpen(false);
       return;
     }
@@ -316,6 +320,7 @@ export function PlayersTab({
       bio,
       gallery_urls: galleryUrls,
     });
+    setProfileSaveFailed(saved === false);
     if (saved !== false) setFormOpen(false);
   }
 
@@ -1175,6 +1180,10 @@ export function PlayersTab({
 
           <PlayerGalleryManager
             title={`Album Khoảnh Khắc Sân Cỏ (${galleryUrls.length} ảnh)`}
+            avatarUrl={avatarUrl}
+            savedPhotos={players.find((player) => player.id === editingPlayer?.id) ?? null}
+            isSaving={isSaving}
+            saveFailed={profileSaveFailed}
             galleryUrls={galleryUrls}
             profileImageUrl={profileImageUrl}
             isConvertingGallery={isConvertingGallery}
@@ -1284,7 +1293,7 @@ export function PlayersTab({
               disabled={isSaving || isConvertingGallery}
               className="rounded-lg bg-royal-600 px-5 py-2 text-sm font-bold text-gold-400 hover:bg-royal-500 cursor-pointer"
             >
-              Lưu Hồ Sơ
+              {isSaving ? "Đang lưu…" : "Lưu Hồ Sơ"}
             </button>
           </div>
         </form>
@@ -1423,6 +1432,7 @@ export function PlayersTab({
                   });
                   if (saved === false) throw new Error("Không thể lưu ảnh hồ sơ.");
                 }
+                setProfileSaveFailed(false);
                 setProfileImageUrl(res.dataUrl);
                 setProfileWebpInfo(
                   `✅ Đã lưu trực tiếp ảnh Profile rộng (${res.width}x${res.height} • ${res.webpSizeKB}KB)!`
@@ -1472,6 +1482,7 @@ export function PlayersTab({
                   });
                   if (saved === false) throw new Error("Không thể lưu ảnh hồ sơ.");
                 }
+                setProfileSaveFailed(false);
                 setAvatarUrl(res.dataUrl);
                 setWebpInfo(
                   `✅ Đã lưu trực tiếp ảnh Avatar 3:4 (${res.width}x${res.height} • ${res.webpSizeKB}KB)!`

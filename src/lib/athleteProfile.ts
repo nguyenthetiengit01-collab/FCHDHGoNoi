@@ -77,7 +77,7 @@ export interface AthleteLightboxImageItem {
 
 export const PLAYER_FEATURED_PHOTO_LIMIT = 7;
 
-type PlayerPhotos = Pick<Player, "avatar_url" | "profile_image_url" | "gallery_urls">;
+export type PlayerPhotos = Pick<Player, "avatar_url" | "profile_image_url" | "gallery_urls">;
 
 function photoKey(src: string): string {
   const version = src.startsWith("/api/media/legacy?")
@@ -121,20 +121,19 @@ export function buildPlayerPhotoUpdate(
   };
 }
 
-export function buildAthleteLightboxImages(
-  player: Player,
-  fallbackPhotos: string[] = []
-): AthleteLightboxImageItem[] {
-  const hamlet = getPlayerHamlet(player);
-  const posBadge = getPlayerPositionBadge(player);
-  const gallery =
-    player.gallery_urls && player.gallery_urls.length > 0
-      ? player.gallery_urls
-      : fallbackPhotos;
+type OrderedAthletePhoto =
+  | { src: string; kind: "profile" }
+  | { src: string; kind: "avatar" }
+  | { src: string; kind: "gallery"; index: number };
 
-  const images: AthleteLightboxImageItem[] = [];
+export function getAthletePhotoOrder(
+  player: PlayerPhotos,
+  fallbackPhotos: string[] = []
+): OrderedAthletePhoto[] {
+  const gallery = player.gallery_urls?.length ? player.gallery_urls : fallbackPhotos;
+  const images: OrderedAthletePhoto[] = [];
   const seen = new Set<string>();
-  const add = (image: AthleteLightboxImageItem) => {
+  const add = (image: OrderedAthletePhoto) => {
     const src = image.src.trim();
     if (!src || images.length === PLAYER_FEATURED_PHOTO_LIMIT) return;
     const key = photoKey(src);
@@ -144,35 +143,48 @@ export function buildAthleteLightboxImages(
   };
 
   if (player.profile_image_url) {
-    add({
-      src: player.profile_image_url,
-      title: `${player.full_name} #${player.jersey_number ?? ""} • Ảnh Giới Thiệu Profile`,
-      caption: `Ảnh toàn thân & phong thái thi đấu • ${posBadge.label} • Xã ${hamlet}`,
-      tag: "Ảnh Giới Thiệu Profile",
-    });
+    add({ src: player.profile_image_url, kind: "profile" });
   }
-
-  if (player.avatar_url && (gallery.length === 0 || player.avatar_url !== "/uploads/avatars/member-1.jpg")) {
-    add({
-      src: player.avatar_url,
-      title: `${player.full_name} #${player.jersey_number ?? ""} • Ảnh Thẻ VĐV`,
-      caption: `Ảnh chân dung chuẩn 3:4 hồ sơ thi đấu • ${posBadge.label} • Xã ${hamlet}`,
-      tag: "Ảnh Avatar Thi Đấu (3:4)",
-    });
+  if (player.avatar_url && (!gallery.length || player.avatar_url !== "/uploads/avatars/member-1.jpg")) {
+    add({ src: player.avatar_url, kind: "avatar" });
   }
-
-  gallery.forEach((url, i) => {
-    if (url) {
-      add({
-        src: url,
-        title: `${player.full_name} • Khoảnh khắc #${i + 1}`,
-        caption: `Hình ảnh thi đấu và hoạt động cùng FC HĐH Gò Nổi`,
-        tag: "Khoảnh Khắc Sân Cỏ",
-      });
-    }
+  gallery.forEach((src, index) => {
+    if (src) add({ src, kind: "gallery", index });
   });
-
   return images;
+}
+
+export function buildAthleteLightboxImages(
+  player: Player,
+  fallbackPhotos: string[] = []
+): AthleteLightboxImageItem[] {
+  const hamlet = getPlayerHamlet(player);
+  const posBadge = getPlayerPositionBadge(player);
+
+  return getAthletePhotoOrder(player, fallbackPhotos).map((photo) => {
+    if (photo.kind === "profile") {
+      return {
+        src: photo.src,
+        title: `${player.full_name} #${player.jersey_number ?? ""} • Ảnh Giới Thiệu Profile`,
+        caption: `Ảnh toàn thân & phong thái thi đấu • ${posBadge.label} • Xã ${hamlet}`,
+        tag: "Ảnh Giới Thiệu Profile",
+      };
+    }
+    if (photo.kind === "avatar") {
+      return {
+        src: photo.src,
+        title: `${player.full_name} #${player.jersey_number ?? ""} • Ảnh Thẻ VĐV`,
+        caption: `Ảnh chân dung chuẩn 3:4 hồ sơ thi đấu • ${posBadge.label} • Xã ${hamlet}`,
+        tag: "Ảnh Avatar Thi Đấu (3:4)",
+      };
+    }
+    return {
+      src: photo.src,
+      title: `${player.full_name} • Khoảnh khắc #${photo.index + 1}`,
+      caption: "Hình ảnh thi đấu và hoạt động cùng FC HĐH Gò Nổi",
+      tag: "Khoảnh Khắc Sân Cỏ",
+    };
+  });
 }
 
 /**
