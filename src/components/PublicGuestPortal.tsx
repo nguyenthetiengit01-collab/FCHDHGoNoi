@@ -44,6 +44,10 @@ interface PublicGuestPortalProps {
   onOpenLogin: () => void;
 }
 
+function normalizeRosterTerm(value: string): string {
+  return value.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
+}
+
 export function PublicGuestPortal({
   data,
   onOpenLogin,
@@ -127,23 +131,21 @@ export function PublicGuestPortal({
     .slice()
     .sort((a, b) => (a.jersey_number ?? 999) - (b.jersey_number ?? 999));
 
-  const displayedSquad = squad.filter((p) => {
-    if (!playerSearchQuery.trim()) return true;
-    const q = playerSearchQuery.toLowerCase();
-    return (
-      p.full_name?.toLowerCase().includes(q) ||
-      p.short_name?.toLowerCase().includes(q) ||
-      (p.jersey_number !== null &&
-        p.jersey_number !== undefined &&
-        p.jersey_number.toString().includes(q)) ||
-      (p.position && p.position.toLowerCase().includes(q))
-    );
+  const rosterQuery = normalizeRosterTerm(playerSearchQuery);
+  const displayedSquad = squad.filter((player) => {
+    if (!rosterQuery) return true;
+
+    const jersey = player.jersey_number?.toString() ?? "";
+    if (rosterQuery.startsWith("#")) return jersey !== "" && jersey === rosterQuery.slice(1).trim();
+
+    return jersey.includes(rosterQuery) ||
+      [player.full_name, player.short_name, player.nickname, player.position]
+        .some((value) => value && normalizeRosterTerm(value).includes(rosterQuery));
   });
 
   const selectedPlayer =
-    squad.find((p) => p.id === selectedPlayerId) ||
-    displayedSquad[0] ||
-    squad[0] ||
+    displayedSquad.find((player) => player.id === selectedPlayerId) ??
+    displayedSquad[0] ??
     null;
 
   const allActivityPosts =
