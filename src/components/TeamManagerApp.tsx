@@ -41,6 +41,7 @@ import {
   isMobileMoreTabActive,
   type MobilePrimaryTabId,
 } from "@/lib/mobileNav";
+import type { PlayerRsvpChoice, PlayerRsvpState } from "./shared/PlayerRsvpCard";
 import { PublicGuestPortal } from "./PublicGuestPortal";
 import { ForceChangePinModal } from "./ForceChangePinModal";
 import { useDialogA11y } from "./useDialogA11y";
@@ -143,6 +144,8 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
   const [session, setSession] = useState<AuthSession>(GUEST_SESSION);
   const [activeTab, setActiveTab] = useState<ActiveTab>("public");
   const [isSaving, setIsSaving] = useState(false);
+  const [selectedRsvpMatchId, setSelectedRsvpMatchId] = useState<number | null>(null);
+  const [rsvpRequest, setRsvpRequest] = useState<PlayerRsvpState["request"]>(null);
   const [toastMessage, setToastMessage] = useState<{
     message: string;
     variant: ToastVariant;
@@ -177,6 +180,8 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
     nextSession: AuthSession,
     nextTab: ActiveTab
   ): Promise<boolean> => {
+    setSelectedRsvpMatchId(null);
+    setRsvpRequest(null);
     hydrationEpochRef.current += 1;
     const epoch = hydrationEpochRef.current;
     hydrationAbortRef.current?.abort();
@@ -259,7 +264,8 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
 
   const executeMutation = async (
     action: string,
-    payload?: unknown
+    payload?: unknown,
+    showFeedback = true
   ): Promise<{ ok: boolean; error?: string }> => {
     setIsSaving(true);
     try {
@@ -271,7 +277,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
       const json = await res.json();
       if (!res.ok) {
         const errMsg = json.error || "Có lỗi xảy ra";
-        showToast(errMsg, "error");
+        if (showFeedback) showToast(errMsg, "error");
         return { ok: false, error: errMsg };
       }
       setData(json);
@@ -304,7 +310,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
         if (session.role === "player") {
           trackProductEvent({ eventName: "rsvp_submit_success", routeKey: "/workspace" });
         }
-        showToast("Đã lưu phản hồi điểm danh.");
+        if (showFeedback) showToast("Đã lưu phản hồi điểm danh.");
       } else if (action !== "collect_match_fee") {
         showToast("Đã lưu thay đổi vào Cơ sở dữ liệu Cloud!");
       }
@@ -314,7 +320,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
       const errMsg = action === "set_rsvp"
         ? "Không thể lưu điểm danh. Vui lòng thử lại."
         : "Không thể kết nối máy chủ";
-      showToast(errMsg, "error");
+      if (showFeedback) showToast(errMsg, "error");
       return { ok: false, error: errMsg };
     } finally {
       setIsSaving(false);
@@ -326,6 +332,27 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
     payload?: unknown
   ): Promise<boolean> => {
     return (await executeMutation(action, payload)).ok;
+  };
+
+  const respondToMatch = async (matchId: number, choice: PlayerRsvpChoice) => {
+    if (!session.playerId || isSaving) return;
+
+    setRsvpRequest({ matchId, choice });
+    const result = await executeMutation("set_rsvp", {
+      match_id: matchId,
+      player_id: session.playerId,
+      rsvp_status: choice,
+    }, false);
+    setRsvpRequest(result.ok
+      ? null
+      : { matchId, choice, error: result.error || "Không thể lưu điểm danh. Vui lòng thử lại." });
+  };
+
+  const playerRsvp: PlayerRsvpState = {
+    selectedMatchId: selectedRsvpMatchId,
+    request: rsvpRequest,
+    onSelectMatch: setSelectedRsvpMatchId,
+    onRespond: (matchId, choice) => void respondToMatch(matchId, choice),
   };
 
   const handleUploadExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -854,6 +881,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
 
         {session.role !== "guest" && activeTab === "personal" && (
           <PlayerPersonalTab
+            rsvp={playerRsvp}
             data={data}
             session={session}
             onMutate={handleMutate}
@@ -879,6 +907,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
 
         {session.role !== "guest" && activeTab === "schedule" && (
           <ScheduleTab
+            rsvp={playerRsvp}
             data={data}
             session={session}
             onMutate={handleMutate}

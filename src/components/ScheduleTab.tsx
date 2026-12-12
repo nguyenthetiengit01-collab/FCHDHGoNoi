@@ -12,7 +12,6 @@ import {
   BellRing,
   Copy,
   Wallet,
-  Clock,
   ExternalLink,
   Sparkles,
   Archive,
@@ -43,6 +42,7 @@ import {
 import { resolvePublicMediaUpload } from "@/lib/media/clientUpload";
 import { ModalDialog } from "./ModalDialog";
 import { PlayerProfileEditor } from "./shared/PlayerProfileEditor";
+import { PlayerRsvpCard, type PlayerRsvpState } from "./shared/PlayerRsvpCard";
 import { PlayerGalleryManager } from "./shared/PlayerGalleryManager";
 import { Badge, ConfirmDialog, EmptyState, PositionBadge } from "./ui";
 import { MatchdayRosterPosterModal } from "./MatchdayRosterPoster";
@@ -60,6 +60,7 @@ interface ScheduleTabProps {
   session: AuthSession;
   onMutate: MutateActionFn;
   isSaving: boolean;
+  rsvp: PlayerRsvpState;
   onGoToCollection?: () => void;
 }
 
@@ -83,6 +84,7 @@ export function ScheduleTab({
   session,
   onMutate,
   isSaving,
+  rsvp,
   onGoToCollection,
 }: ScheduleTabProps) {
   const { matches, players, attendances, settings } = data;
@@ -103,11 +105,6 @@ export function ScheduleTab({
     "upcoming"
   );
 
-  const [selectedUpcomingId, setSelectedUpcomingId] = useState<number>(
-    upcomingMatches[upcomingMatches.length - 1]?.id ??
-    latestMatchOverall?.id ??
-    1
-  );
   const [selectedFinishedMatch, setSelectedFinishedMatch] =
     useState<MatchRecord | null>(null);
   const [rosterSearch, setRosterSearch] = useState("");
@@ -124,7 +121,7 @@ export function ScheduleTab({
 
   // State cho Hộp Chi Tiền Sân Nhanh của Ban Quản Lý
   const activeMatch =
-    upcomingMatches.find((m) => m.id === selectedUpcomingId) ||
+    upcomingMatches.find((m) => m.id === rsvp.selectedMatchId) ||
     upcomingMatches[upcomingMatches.length - 1];
   useRsvpFlowOpen(
     session.role === "player" && session.playerId && spaceMode === "upcoming"
@@ -636,132 +633,21 @@ export function ScheduleTab({
          ===================================================================== */}
       {spaceMode === "upcoming" && activeMatch && (
         <div className="space-y-5">
-          {/* Nếu có nhiều hơn 1 lịch sắp diễn ra -> Thanh chọn lịch sắp tới */}
-          {upcomingMatches.length > 1 && (
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              <span className="text-xs font-bold text-slate-600 shrink-0">
-                Lịch đang mở điểm danh:
-              </span>
-              {upcomingMatches.map((m) => {
-                const isSelected = activeMatch.id === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedUpcomingId(m.id);
-                      syncQuickPitchInputs(m);
-                    }}
-                    className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-extrabold border transition cursor-pointer ${isSelected
-                        ? "bg-royal-600 text-gold-400 border-royal-600"
-                        : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
-                      }`}
-                  >
-                    {m.label} ({m.venue})
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* HỘP ƯU TIÊN SỐ 1: THÔNG BÁO LỊCH TUẦN & ĐIỂM DANH 1-CHẠM */}
-          {session.playerId && (
-            <section className="rounded-xl bg-gradient-to-br from-navy-800 via-navy-600 to-navy-500 text-white p-5 sm:p-6 border border-gold-500/60 shadow-sm">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-                <div className="space-y-3 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-gold-500 text-ink-primary px-3 py-1 text-xs font-extrabold uppercase tracking-wider">
-                      <BellRing className="h-3.5 w-3.5" />
-                      <span>ĐIỂM DANH LỊCH TUẦN</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-3 py-1 text-xs font-bold text-gold-300 border border-white/15">
-                      <span>Cầu thủ:</span>
-                      <strong className="text-white">
-                        #{session.jerseyNumber ?? "-"} {session.fullName}
-                      </strong>
-                    </span>
-                    <span className="inline-flex items-center rounded-md bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-1 text-xs font-bold text-emerald-200">
-                      {activeMatch.status}
-                    </span>
-                  </div>
-
-                  <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
-                    {activeMatch.label} — {activeMatch.venue}
-                  </h2>
-
-                  <div className="flex flex-wrap items-center gap-2.5 text-xs sm:text-sm text-sky-100">
-                    <span className="inline-flex items-center gap-1.5 font-bold bg-white/10 text-gold-300 px-3 py-1.5 rounded-lg border border-white/15 tabular-nums">
-                      <Clock className="h-4 w-4 shrink-0" />
-                      <span>
-                        {activeMatch.kickoff_time} • {formatDateVN(activeMatch.match_date)}
-                      </span>
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 font-semibold bg-white/10 text-sky-100 px-3 py-1.5 rounded-lg border border-white/15">
-                      <MapPin className="h-4 w-4 shrink-0 text-gold-300" />
-                      <span>
-                        {activeMatch.venue} ({activeMatch.opponent})
-                      </span>
-                    </span>
-                  </div>
-
-                  {/* Banner trạng thái phản hồi RSVP của cầu thủ */}
-                  <div className="pt-0.5">
-                    {myAttendance?.rsvp_status === "registered" ? (
-                      <div className="inline-flex items-center gap-2 rounded-lg bg-emerald-600/90 text-white font-bold text-xs sm:text-sm px-3.5 py-2 border border-emerald-400/50">
-                        <CheckCircle2 className="h-4 w-4 shrink-0" />
-                        <span>Bạn đã đăng ký Có Mặt ra sân trận này</span>
-                      </div>
-                    ) : myAttendance?.rsvp_status === "absent_notice" ? (
-                      <div className="inline-flex items-center gap-2 rounded-lg bg-rose-600/90 text-white font-bold text-xs sm:text-sm px-3.5 py-2 border border-rose-400/50">
-                        <XCircle className="h-4 w-4 shrink-0" />
-                        <span>Bạn đã Báo Vắng trận này</span>
-                      </div>
-                    ) : (
-                      <div className="inline-flex items-center gap-2 rounded-lg bg-gold-500 text-ink-primary font-extrabold text-xs sm:text-sm px-3.5 py-2">
-                        <BellRing className="h-4 w-4 shrink-0" />
-                        <span>Bạn chưa điểm danh — Chọn Có Mặt hoặc Báo Vắng bên cạnh</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* 2 Nút Điểm Danh RSVP độc lập, dễ thao tác trên mọi kích thước */}
-                <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 shrink-0 pt-1 lg:pt-0">
-                  <button
-                    type="button"
-                    disabled={isSaving}
-                    aria-pressed={myAttendance?.rsvp_status === "registered"}
-                    onClick={() =>
-                      handleSetRsvp(session.playerId!, "registered")
-                    }
-                    className={`min-h-12 inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm sm:text-base font-extrabold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark ${myAttendance?.rsvp_status === "registered"
-                        ? "bg-emerald-500 text-white ring-2 ring-white shadow-sm"
-                        : "bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-400/60"
-                      }`}
-                  >
-                    <CheckCircle2 className="h-5 w-5 shrink-0" />
-                    <span>Có Mặt Ra Sân</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={isSaving}
-                    aria-pressed={myAttendance?.rsvp_status === "absent_notice"}
-                    onClick={() =>
-                      handleSetRsvp(session.playerId!, "absent_notice")
-                    }
-                    className={`min-h-12 inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm sm:text-base font-extrabold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark ${myAttendance?.rsvp_status === "absent_notice"
-                        ? "bg-rose-600 text-white ring-2 ring-white shadow-sm"
-                        : "bg-white/10 hover:bg-rose-600 text-white border border-white/25 hover:border-rose-400"
-                      }`}
-                  >
-                    <XCircle className="h-5 w-5 shrink-0" />
-                    <span>Báo Vắng</span>
-                  </button>
-                </div>
-              </div>
-            </section>
-          )}
+          <PlayerRsvpCard
+            match={activeMatch}
+            matches={upcomingMatches}
+            status={myAttendance?.rsvp_status}
+            rsvp={{
+              ...rsvp,
+              onSelectMatch: (matchId) => {
+                rsvp.onSelectMatch(matchId);
+                const match = upcomingMatches.find((option) => option.id === matchId);
+                if (match) syncQuickPitchInputs(match);
+              },
+            }}
+            disabled={isSaving}
+            canRespond={Boolean(session.playerId)}
+          />
 
           {/* KHUNG GHI NHANH CHI TIỀN SÂN DÀNH CHO BAN QUẢN LÝ (ĐƠN GIẢN & TIỆN LỢI 1-CHẠM) */}
           {isManager && (
@@ -1082,82 +968,29 @@ export function ScheduleTab({
                     }
                   />
 
-                  {/* Thanh Điểm Danh Nhanh Tuần Này & Tài Chính Cá Nhân */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    {/* Hộp điểm danh nhanh */}
-                    <div className="rounded-xl bg-gradient-to-r from-navy-500 to-navy-600 border border-gold-400/50 p-3.5 flex flex-col justify-between gap-2.5 text-white shadow-sm">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs text-sky-200 font-bold flex items-center gap-1.5">
-                          <Clock className="h-4 w-4 text-gold-400" />
-                          <span>Điểm danh: {activeMatch.label}</span>
-                        </span>
-                        {myAttendance?.rsvp_status === "registered" ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase text-emerald-300 bg-emerald-950/60 border border-emerald-500/40 px-2 py-0.5 rounded">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                            <span>Có Mặt Ra Sân</span>
-                          </span>
-                        ) : myAttendance?.rsvp_status === "absent_notice" ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase text-rose-300 bg-rose-950/60 border border-rose-500/40 px-2 py-0.5 rounded">
-                            <XCircle className="h-3.5 w-3.5 text-rose-400" />
-                            <span>Báo Vắng Trận Này</span>
-                          </span>
-                        ) : (
-                          <span className="text-[11px] font-bold text-amber-300 bg-amber-950/50 border border-amber-500/40 px-2 py-0.5 rounded">
-                            Chưa điểm danh
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2 pt-1 border-t border-white/10">
-                        <button
-                          type="button"
-                          disabled={isSaving}
-                          onClick={() => handleSetRsvp(session.playerId!, "registered")}
-                          className={`flex-1 py-1.5 rounded-lg text-xs font-black transition cursor-pointer text-center ${myAttendance?.rsvp_status === "registered"
-                              ? "bg-emerald-500 text-white shadow-xs"
-                              : "bg-emerald-700/80 hover:bg-emerald-600 text-white"
-                            }`}
-                        >
-                          ✓ Xác Nhận Ra Sân
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isSaving}
-                          onClick={() => handleSetRsvp(session.playerId!, "absent_notice")}
-                          className={`flex-1 py-1.5 rounded-lg text-xs font-black transition cursor-pointer text-center ${myAttendance?.rsvp_status === "absent_notice"
-                              ? "bg-rose-500 text-white shadow-xs"
-                              : "bg-rose-700/80 hover:bg-rose-600 text-white"
-                            }`}
-                        >
-                          ✕ Báo Bận Vắng
-                        </button>
-                      </div>
+                  {/* Hộp tài chính & chuyên cần cá nhân */}
+                  <div className="grid grid-cols-2 gap-2 text-center text-white">
+                    <div className="rounded-xl bg-gradient-to-br from-navy-500 to-navy-600 p-3 border border-sky-300/30 flex flex-col justify-center">
+                      <span className="text-[10px] uppercase font-bold text-sky-200 tracking-wider">
+                        Tiền Quỹ Đã Nộp
+                      </span>
+                      <span className="text-base font-black text-emerald-300 mt-0.5">
+                        {formatVND(myTotalPaid)}
+                      </span>
+                      <span className="text-[9px] text-sky-200/70 mt-0.5">
+                        {myMatchesPlayed}/{myEligibleMatchesCount} trận ({formatAttendanceRate(myRate)})
+                      </span>
                     </div>
-
-                    {/* Hộp tài chính & chuyên cần cá nhân */}
-                    <div className="grid grid-cols-2 gap-2 text-center text-white">
-                      <div className="rounded-xl bg-gradient-to-br from-navy-500 to-navy-600 p-3 border border-sky-300/30 flex flex-col justify-center">
-                        <span className="text-[10px] uppercase font-bold text-sky-200 tracking-wider">
-                          Tiền Quỹ Đã Nộp
-                        </span>
-                        <span className="text-base font-black text-emerald-300 mt-0.5">
-                          {formatVND(myTotalPaid)}
-                        </span>
-                        <span className="text-[9px] text-sky-200/70 mt-0.5">
-                          {myMatchesPlayed}/{myEligibleMatchesCount} trận ({formatAttendanceRate(myRate)})
-                        </span>
-                      </div>
-                      <div className="rounded-xl bg-gradient-to-br from-navy-500 to-navy-600 p-3 border border-sky-300/30 flex flex-col justify-center">
-                        <span className="text-[10px] uppercase font-bold text-sky-200 tracking-wider">
-                          Tiền Sân Còn Nợ
-                        </span>
-                        <span className={`text-base font-black mt-0.5 ${myTotalUnpaid > 0 ? "text-rose-300" : "text-white"}`}>
-                          {formatVND(myTotalUnpaid)}
-                        </span>
-                        <span className="text-[9px] text-sky-200/70 mt-0.5">
-                          {myTotalUnpaid > 0 ? "Cần thanh toán" : "Đã hoàn thành"}
-                        </span>
-                      </div>
+                    <div className="rounded-xl bg-gradient-to-br from-navy-500 to-navy-600 p-3 border border-sky-300/30 flex flex-col justify-center">
+                      <span className="text-[10px] uppercase font-bold text-sky-200 tracking-wider">
+                        Tiền Sân Còn Nợ
+                      </span>
+                      <span className={`text-base font-black mt-0.5 ${myTotalUnpaid > 0 ? "text-rose-300" : "text-white"}`}>
+                        {formatVND(myTotalUnpaid)}
+                      </span>
+                      <span className="text-[9px] text-sky-200/70 mt-0.5">
+                        {myTotalUnpaid > 0 ? "Cần thanh toán" : "Đã hoàn thành"}
+                      </span>
                     </div>
                   </div>
 

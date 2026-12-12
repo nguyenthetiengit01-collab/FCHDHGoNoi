@@ -127,7 +127,7 @@ test.describe("Phase 3.5 Integrated UAT", () => {
     });
 
     await openAppTab(page, /Lịch, Thông Báo & Điểm Danh/i);
-    const rsvpButton = page.getByRole("button", { name: /Có Mặt Ra Sân/i });
+    const rsvpButton = page.getByRole("button", { name: /^Có mặt$/i });
     await expect(rsvpButton).toBeVisible();
     await page.route("**/api/team", (route) => {
       const request = route.request();
@@ -152,7 +152,7 @@ test.describe("Phase 3.5 Integrated UAT", () => {
     const quickRsvp = page.locator("section").filter({
       has: page.getByRole("heading", { name: /Trận QA Sắp Tới/ }),
     });
-    await expect(quickRsvp.getByRole("button", { name: "Có Mặt", exact: true })).toHaveAttribute(
+    await expect(quickRsvp.getByRole("button", { name: /^Có mặt$/i })).toHaveAttribute(
       "aria-pressed", "true"
     );
     await expect.poll(() => rsvpEvents.map(({ eventName }) => eventName)).toEqual([
@@ -208,10 +208,10 @@ test.describe("Phase 3.5 Integrated UAT", () => {
     try {
       await loginAs(playerPage, "qaplayer1", "0000");
 
-      // View Schedule (Lịch) and click RSVP ("Có Mặt Ra Sân")
+      // View Schedule (Lịch) and click RSVP ("Có mặt")
       await openAppTab(playerPage, /Lịch, Thông Báo & Điểm Danh/i);
       const rsvpButton = playerPage.getByRole("button", {
-        name: /Có Mặt Ra Sân/i,
+        name: /^Có mặt$/i,
       });
       await expect(rsvpButton).toBeVisible();
       await expect(async () => {
@@ -227,7 +227,7 @@ test.describe("Phase 3.5 Integrated UAT", () => {
       const quickRsvp = playerPage.locator("section").filter({
         has: playerPage.getByRole("heading", { name: /Trận QA Sắp Tới/ }),
       });
-      await expect(quickRsvp.getByRole("button", { name: "Có Mặt", exact: true })).toHaveAttribute(
+      await expect(quickRsvp.getByRole("button", { name: /^Có mặt$/i })).toHaveAttribute(
         "aria-pressed", "true"
       );
 
