@@ -4,9 +4,6 @@ import React, { useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
-  Share2,
-  Check,
-  Copy,
   Users,
   ChevronRight,
   ExternalLink,
@@ -22,7 +19,7 @@ import {
   ImageLightboxModal,
   type LightboxImage,
 } from "./ImageLightboxModal";
-import { Button } from "@/components/ui";
+import { PlayerProfileShareActions } from "./shared/PlayerProfileShareActions";
 
 interface PlayerProfileClientProps {
   player: Player;
@@ -40,49 +37,13 @@ export function PlayerProfileClient({
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxImages, setLightboxImages] = useState<LightboxImage[]>([]);
   const [lightboxIndex, setLightboxIndex] = useState(0);
-  const [copiedLink, setCopiedLink] = useState(false);
 
   const posBadge = getPlayerPositionBadge(player);
-  const hamlet = getPlayerHamlet(player);
 
   const handleOpenLightbox = (images: LightboxImage[], index = 0) => {
     setLightboxImages(images);
     setLightboxIndex(index);
     setLightboxOpen(true);
-  };
-
-  const getProfileUrl = () => {
-    if (typeof window !== "undefined") {
-      return `${window.location.origin}/cau-thu/${player.id}`;
-    }
-    return `https://fchdhgonoi.vercel.app/cau-thu/${player.id}`;
-  };
-
-  const handleCopyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(getProfileUrl());
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2500);
-    } catch {
-      // ignore
-    }
-  };
-
-  const handleShare = async () => {
-    const url = getProfileUrl();
-    if (typeof navigator !== "undefined" && navigator.share) {
-      try {
-        await navigator.share({
-          title: `Hồ Sơ Cầu Thủ ${player.full_name} #${player.jersey_number ?? ""}`,
-          text: `Xem hồ sơ vận động viên ${player.full_name} (${posBadge.label} • Xã ${hamlet}) - FC HĐH Gò Nổi`,
-          url,
-        });
-        return;
-      } catch {
-        // Fallback to copy link
-      }
-    }
-    handleCopyLink();
   };
 
   // Teammates excluding current player
@@ -95,10 +56,10 @@ export function PlayerProfileClient({
       </a>
       {/* Top Navbar */}
       <header className="sticky top-0 z-40 bg-navy-900/90 backdrop-blur-md border-b border-white/10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+        <div className="max-w-6xl mx-auto flex min-h-16 items-start sm:items-center justify-between gap-2 px-4 py-2 sm:px-6">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-sky-200 hover:text-white transition cursor-pointer"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-xs sm:text-sm font-bold text-sky-200 hover:text-white transition cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4 text-gold-400" />
             <span className="hidden sm:inline">Quay Lại Trang Chủ CLB</span>
@@ -106,7 +67,7 @@ export function PlayerProfileClient({
           </Link>
 
           {/* Logo & CLB */}
-          <Link href="/" className="flex items-center gap-2.5">
+          <Link href="/" className="flex min-h-11 shrink-0 items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={OFFICIAL_LOGO_URL}
@@ -123,36 +84,7 @@ export function PlayerProfileClient({
             </div>
           </Link>
 
-          {/* Share Buttons */}
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              surface="dark"
-              onClick={handleCopyLink}
-              title="Sao chép liên kết"
-              leftIcon={
-                copiedLink ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-400" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5 text-gold-400" />
-                )
-              }
-            >
-              <span className="hidden sm:inline">{copiedLink ? "Đã chép!" : "Copy Link"}</span>
-            </Button>
-
-            <button
-              type="button"
-              onClick={handleShare}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-royal-500 to-royal-600 hover:from-royal-600 hover:to-navy-500 text-xs font-bold text-white shadow-md transition cursor-pointer"
-              title="Chia sẻ hồ sơ qua Zalo / Facebook"
-            >
-              <Share2 className="h-3.5 w-3.5 text-sky-200" />
-              <span>Chia sẻ</span>
-            </button>
-          </div>
+          <PlayerProfileShareActions key={player.id} player={player} />
         </div>
       </header>
 
@@ -200,6 +132,7 @@ export function PlayerProfileClient({
           layout="split"
           onOpenLightbox={handleOpenLightbox}
           exportable={true}
+          showProfileShareActions={false}
         />
 
         {/* Khu vực Đồng Đội Trong Tuyển (Teammates Carousel / Grid) */}
