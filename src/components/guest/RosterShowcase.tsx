@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useRef } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { ArrowRight, Search } from "lucide-react";
 import type { FullAppData, Player } from "@/types/app";
 import {
@@ -64,6 +65,8 @@ function CompactPlayerRow({
       type="button"
       onClick={onSelect}
       aria-pressed={isSelected}
+      aria-label={`Xem thẻ cầu thủ ${player.full_name}`}
+      aria-controls="selected-player-profile"
       className={`group w-full text-left flex items-center justify-between p-3 rounded-lg transition-all border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark ${isSelected
         ? "bg-navy-500 border-l-4 border-l-gold-400 border-y-gold-400/70 border-r-gold-400/70 shadow-[0_4px_25px_rgba(20,70,140,0.5)]"
         : "bg-navy-700 border border-white/15 hover:border-sky-300/40 hover:bg-navy-500"
@@ -78,7 +81,7 @@ function CompactPlayerRow({
           {player.avatar_url ? (
             <Image
               src={player.avatar_url}
-              alt={player.full_name}
+              alt=""
               fill
               sizes="44px"
               unoptimized={!player.avatar_url.startsWith("/")}
@@ -159,6 +162,21 @@ export function RosterShowcase({
   setSelectedPlayerId,
   handleOpenLightbox,
 }: RosterShowcaseProps) {
+  const searchRef = useRef<HTMLInputElement>(null);
+  const profileLinkRef = useRef<HTMLAnchorElement>(null);
+
+  const selectPlayer = (id: number) => {
+    setSelectedPlayerId(id);
+    if (!window.matchMedia("(min-width: 64rem)").matches) {
+      window.requestAnimationFrame(() => {
+        const link = profileLinkRef.current;
+        if (!link) return;
+        link.focus({ preventScroll: true });
+        link.scrollIntoView({ block: "start", behavior: "instant" });
+      });
+    }
+  };
+
   return (
       <section
         id="squad-section"
@@ -182,40 +200,34 @@ export function RosterShowcase({
             </div>
           </Reveal>
 
-          {/* BỐ CỤC 50/50: 1/2 TRÁI PHÓNG TO CHI TIẾT - 1/2 PHẢI THU NHỎ XẾP GỌN */}
-          <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* CỘT 1/2 BÊN TRÁI: CHI TIẾT CẦU THỦ ĐƯỢC CHỌN */}
-            <div className="lg:col-span-6 lg:sticky lg:top-24">
-              <Reveal>
-                <ExpandedPlayerDetail
-                  player={selectedPlayer}
-                  attendances={data.attendances}
-                  onOpenImage={handleOpenLightbox}
-                />
-              </Reveal>
-            </div>
-
-            {/* CỘT 1/2 BÊN PHẢI: TEAM SHEET ROSTER */}
-            <div className="lg:col-span-6 space-y-4">
+          <div className="mt-8 grid grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-8">
+            <div role="region" aria-label="Tìm và chọn cầu thủ" className="min-w-0 space-y-4 lg:col-span-6 lg:col-start-7 lg:row-start-1">
               <FilterBar surface="dark" className="flex-col items-stretch gap-3">
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 w-full">
+                <div className="flex w-full flex-col items-stretch gap-3 2xl:flex-row 2xl:items-center">
                   {/* Ô tìm kiếm */}
-                  <div className="relative flex-1">
+                  <div className="relative min-w-0 flex-1">
                     <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300 pointer-events-none" aria-hidden="true" />
                     <Input
+                      ref={searchRef}
                       type="text"
+                      role="searchbox"
+                      inputMode="search"
+                      aria-label="Tìm cầu thủ"
                       surface="dark"
                       value={playerSearchQuery}
                       onChange={(e) => setPlayerSearchQuery(e.target.value)}
                       placeholder="Tìm theo tên, số áo, vị trí..."
-                      className="pl-10 pr-9 text-xs"
+                      className="min-h-11 pl-10 pr-12 text-base md:text-sm"
                     />
                     {playerSearchQuery && (
                       <button
                         type="button"
-                        onClick={() => setPlayerSearchQuery("")}
+                        onClick={() => {
+                          setPlayerSearchQuery("");
+                          searchRef.current?.focus();
+                        }}
                         aria-label="Xóa tìm kiếm"
-                        className="absolute right-2 top-1/2 -translate-y-1/2 min-h-9 min-w-9 flex items-center justify-center text-xs text-slate-300 hover:text-white focus-visible:outline-2 focus-visible:outline-focus-on-dark rounded"
+                        className="absolute right-0 top-1/2 -translate-y-1/2 min-h-11 min-w-11 flex items-center justify-center text-xs text-slate-300 hover:text-white focus-visible:outline-2 focus-visible:outline-focus-on-dark rounded"
                       >
                         ✕
                       </button>
@@ -223,7 +235,7 @@ export function RosterShowcase({
                   </div>
 
                   {/* Filter tabs */}
-                  <div className="flex items-center gap-1 p-1 rounded-lg bg-navy-950/80 border border-white/15 text-xs font-bold uppercase tracking-wider shrink-0 overflow-x-auto">
+                  <div role="group" aria-label="Lọc theo vị trí" className="flex flex-wrap items-center gap-1 rounded-lg border border-white/15 bg-navy-950/80 p-1 text-xs font-bold uppercase tracking-wider">
                     {(
                       [
                         ["all", "Tất cả"],
@@ -238,7 +250,8 @@ export function RosterShowcase({
                         key={key}
                         type="button"
                         onClick={() => setSquadFilter(key)}
-                        className={`min-h-9 px-2.5 py-1 rounded transition cursor-pointer text-[11px] shrink-0 focus-visible:outline-2 focus-visible:outline-focus-on-dark ${squadFilter === key
+                        aria-pressed={squadFilter === key}
+                        className={`min-h-11 md:min-h-9 px-2.5 py-1 rounded transition cursor-pointer text-[11px] shrink-0 focus-visible:outline-2 focus-visible:outline-focus-on-dark ${squadFilter === key
                           ? "bg-gold-400 text-slate-950 font-black shadow-sm"
                           : "text-slate-300 hover:text-white"
                           }`}
@@ -249,24 +262,19 @@ export function RosterShowcase({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-xs text-slate-300 px-1 pt-2 border-t border-white/10 w-full">
-                  <span>
-                    Hiển thị: <strong className="text-gold-300 tabular-nums">{displayedSquad.length}</strong> cầu thủ
-                  </span>
-                  <span className="text-[11px] text-slate-400">
-                    Chọn cầu thủ để xem hồ sơ bên trái
-                  </span>
-                </div>
+                <p role="status" className="w-full border-t border-white/10 px-1 pt-2 text-xs text-slate-300">
+                  Hiển thị <strong className="text-gold-300 tabular-nums">{displayedSquad.length}</strong> cầu thủ
+                </p>
               </FilterBar>
 
               {/* Danh sách cuộn thu nhỏ */}
-              <div className="space-y-2 max-h-[640px] overflow-y-auto pr-1 gn-hide-scroll">
+              <div className="max-h-72 space-y-2 overflow-y-auto pr-1 lg:max-h-[640px]">
                 {displayedSquad.length === 0 ? (
                   <EmptyState
                     surface="dark"
                     compact
                     title="Không tìm thấy cầu thủ"
-                    description={`Không có cầu thủ nào phù hợp với "${playerSearchQuery}".`}
+                    description="Thử đổi từ khóa hoặc bộ lọc vị trí."
                   />
                 ) : (
                   displayedSquad.map((p) => (
@@ -274,12 +282,35 @@ export function RosterShowcase({
                       key={p.id}
                       player={p}
                       isSelected={selectedPlayer?.id === p.id}
-                      onSelect={() => setSelectedPlayerId(p.id)}
+                      onSelect={() => selectPlayer(p.id)}
                     />
                   ))
                 )}
               </div>
             </div>
+
+            {selectedPlayer && (
+              <section
+                id="selected-player-profile"
+                aria-label="Hồ sơ cầu thủ đang xem"
+                className="min-w-0 space-y-3 lg:sticky lg:top-24 lg:col-span-6 lg:col-start-1 lg:row-start-1"
+              >
+                <Link
+                  ref={profileLinkRef}
+                  href={`/cau-thu/${selectedPlayer.id}`}
+                  aria-label={`Mở hồ sơ công khai của ${selectedPlayer.full_name}`}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gold-400/60 px-3 py-2 text-sm font-bold text-gold-300 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark"
+                >
+                  Mở hồ sơ công khai
+                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </Link>
+                <ExpandedPlayerDetail
+                  player={selectedPlayer}
+                  attendances={data.attendances}
+                  onOpenImage={handleOpenLightbox}
+                />
+              </section>
+            )}
           </div>
         </PageContainer>
       </section>
