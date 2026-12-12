@@ -257,13 +257,12 @@ describe("Phase 6.3 – Accessibility & Mobile UX Remediation", () => {
     it("ScheduleTab & PlayerPersonalTab gallery actions stay >=44px below 768px, visible on touch, with aria-labels", () => {
       const gallerySrc = readSrc("src/components/shared/PlayerGalleryManager.tsx");
       expect(gallerySrc).not.toContain("h-7 w-7");
-      expect(gallerySrc).toContain(
-        "opacity-100 [@media(hover:none)]:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
-      );
+      expect(gallerySrc).not.toContain("group-hover:opacity-100");
       expect(gallerySrc).toContain("min-h-11 min-w-11 md:min-h-8 md:min-w-8");
       expect(gallerySrc).toContain("aria-label={`Đặt ảnh #${idx + 1} làm ảnh Profile rộng`}");
       expect(gallerySrc).toContain("aria-label={`Cắt ảnh #${idx + 1} làm ảnh Profile rộng`}");
       expect(gallerySrc).toContain("aria-label={`Xoá ảnh #${idx + 1} khỏi Album`}");
+      expect(gallerySrc).toContain("Ưu tiên ảnh ${idx + 1}");
 
       for (const file of [
         "src/components/ScheduleTab.tsx",

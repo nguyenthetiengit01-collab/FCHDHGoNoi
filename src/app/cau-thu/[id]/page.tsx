@@ -2,7 +2,7 @@ import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getPublicPlayerProfileByIdOrJersey } from "@/lib/publicHome";
-import { getPlayerPositionBadge, getPlayerHamlet } from "@/lib/athleteProfile";
+import { getPlayerPositionBadge, getPlayerHamlet, getPlayerProfileImage } from "@/lib/athleteProfile";
 import { PlayerProfileClient } from "@/components/PlayerProfileClient";
 import { ArrowLeft, UserX } from "lucide-react";
 
@@ -31,13 +31,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     player.playing_style ? `Lối chơi: ${player.playing_style}. ` : ""
   }${player.bio || ""}`;
 
-  const shareImageRaw = player.profile_image_url || player.avatar_url;
+  const shareImageRaw = getPlayerProfileImage(player);
   const shareImage = shareImageRaw
     ? shareImageRaw.startsWith("http")
       ? shareImageRaw
       : `https://fchdhgonoi.vercel.app${shareImageRaw}`
     : "https://fchdhgonoi.vercel.app/images/cover-team.jpg";
-  const isWideImage = Boolean(player.profile_image_url);
+  const isWideImage = Boolean(shareImageRaw && shareImageRaw !== player.avatar_url);
 
   return {
     title,

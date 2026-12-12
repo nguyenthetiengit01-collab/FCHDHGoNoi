@@ -53,7 +53,7 @@ import {
 import { ImageLightboxModal, type LightboxImage } from "./ImageLightboxModal";
 import { BroadcastAthleteCard } from "./BroadcastAthleteCard";
 import { AvatarCropperModal } from "./AvatarCropperModal";
-import { formatBirthYear, BIRTH_YEAR_OPTIONS, getPlayerHamlet } from "@/lib/athleteProfile";
+import { formatBirthYear, BIRTH_YEAR_OPTIONS, getPlayerHamlet, prioritizePlayerGalleryPhoto } from "@/lib/athleteProfile";
 
 interface PlayersTabProps {
   data: FullAppData;
@@ -269,9 +269,10 @@ export function PlayersTab({
 
   async function handleSavePlayer(e: React.FormEvent) {
     e.preventDefault();
+    if (isSaving || isConvertingGallery) return;
     if (!isManager && editingPlayer && editingPlayer.id === session.playerId) {
       // Cầu thủ tự sửa thông tin của chính mình
-      await onMutate("update_own_profile", {
+      const saved = await onMutate("update_own_profile", {
         player_id: editingPlayer.id,
         full_name: fullName,
         short_name: shortName,
@@ -288,12 +289,12 @@ export function PlayersTab({
         bio,
         gallery_urls: galleryUrls,
       });
-      setFormOpen(false);
+      if (saved !== false) setFormOpen(false);
       return;
     }
 
     // Ban Quản Lý lưu toàn bộ thông tin & phân quyền
-    await onMutate("upsert_player", {
+    const saved = await onMutate("upsert_player", {
       id: editingPlayer?.id,
       code_order: editingPlayer?.code_order,
       full_name: fullName,
@@ -315,7 +316,7 @@ export function PlayersTab({
       bio,
       gallery_urls: galleryUrls,
     });
-    setFormOpen(false);
+    if (saved !== false) setFormOpen(false);
   }
 
   function handleResetPassword(p: Player) {
@@ -1189,6 +1190,7 @@ export function PlayersTab({
               setCropperOpen(true);
             }}
             onRemoveImage={handleRemoveGalleryImage}
+            onPrioritizeImage={(index) => setGalleryUrls((urls) => prioritizePlayerGalleryPhoto(urls, index))}
           />
 
           {isManager && (
@@ -1279,7 +1281,7 @@ export function PlayersTab({
             </button>
             <button
               type="submit"
-              disabled={isSaving}
+              disabled={isSaving || isConvertingGallery}
               className="rounded-lg bg-royal-600 px-5 py-2 text-sm font-bold text-gold-400 hover:bg-royal-500 cursor-pointer"
             >
               Lưu Hồ Sơ
@@ -1375,9 +1377,10 @@ export function PlayersTab({
         onDirectSave={
           editingPlayer
             ? async (res) => {
+              if (isConvertingGallery || isSaving) throw new Error("Hồ sơ đang được xử lý.");
               if (cropperMode === "profile") {
                 if (!isManager && editingPlayer.id === session.playerId) {
-                  await onMutate("update_own_profile", {
+                  const saved = await onMutate("update_own_profile", {
                     player_id: editingPlayer.id,
                     full_name: fullName,
                     short_name: shortName,
@@ -1394,8 +1397,9 @@ export function PlayersTab({
                     bio,
                     gallery_urls: galleryUrls,
                   });
+                  if (saved === false) throw new Error("Không thể lưu ảnh hồ sơ.");
                 } else if (isManager) {
-                  await onMutate("upsert_player", {
+                  const saved = await onMutate("upsert_player", {
                     id: editingPlayer.id,
                     code_order: editingPlayer.code_order,
                     full_name: fullName,
@@ -1417,6 +1421,7 @@ export function PlayersTab({
                     bio,
                     gallery_urls: galleryUrls,
                   });
+                  if (saved === false) throw new Error("Không thể lưu ảnh hồ sơ.");
                 }
                 setProfileImageUrl(res.dataUrl);
                 setProfileWebpInfo(
@@ -1424,7 +1429,7 @@ export function PlayersTab({
                 );
               } else {
                 if (!isManager && editingPlayer.id === session.playerId) {
-                  await onMutate("update_own_profile", {
+                  const saved = await onMutate("update_own_profile", {
                     player_id: editingPlayer.id,
                     full_name: fullName,
                     short_name: shortName,
@@ -1433,7 +1438,7 @@ export function PlayersTab({
                     phone,
                     birth_year: birthYear === "" ? null : Number(birthYear),
                     avatar_url: res.dataUrl,
-                    profile_image_url: profileImageUrl || editingPlayer.profile_image_url,
+                    profile_image_url: profileImageUrl || null,
                     notes,
                     hometown,
                     nickname,
@@ -1441,8 +1446,9 @@ export function PlayersTab({
                     bio,
                     gallery_urls: galleryUrls,
                   });
+                  if (saved === false) throw new Error("Không thể lưu ảnh hồ sơ.");
                 } else if (isManager) {
-                  await onMutate("upsert_player", {
+                  const saved = await onMutate("upsert_player", {
                     id: editingPlayer.id,
                     code_order: editingPlayer.code_order,
                     full_name: fullName,
@@ -1452,7 +1458,7 @@ export function PlayersTab({
                     phone,
                     birth_year: birthYear === "" ? null : Number(birthYear),
                     avatar_url: res.dataUrl,
-                    profile_image_url: profileImageUrl || editingPlayer.profile_image_url,
+                    profile_image_url: profileImageUrl || null,
                     role,
                     access_role: accessRole,
                     pin_code: pinCode,
@@ -1464,6 +1470,7 @@ export function PlayersTab({
                     bio,
                     gallery_urls: galleryUrls,
                   });
+                  if (saved === false) throw new Error("Không thể lưu ảnh hồ sơ.");
                 }
                 setAvatarUrl(res.dataUrl);
                 setWebpInfo(

@@ -324,8 +324,8 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
   const handleMutate = async (
     action: string,
     payload?: unknown
-  ): Promise<void> => {
-    await executeMutation(action, payload);
+  ): Promise<boolean> => {
+    return (await executeMutation(action, payload)).ok;
   };
 
   const handleUploadExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {

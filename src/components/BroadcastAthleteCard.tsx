@@ -17,6 +17,7 @@ import {
   getPlayerPositionBadge,
   getPlayerHamlet,
   buildAthleteLightboxImages,
+  getPlayerProfileImage,
   formatBirthYear,
   getPlayerAgeText,
   type PositionBadgeInfo,
@@ -143,11 +144,10 @@ export function BroadcastAthleteCard({
 
   const allLightboxImages = buildAthleteLightboxImages(player, fallbackPhotos);
 
-  const profileImageSrc =
-    player.profile_image_url || player.avatar_url || null;
+  const profileImageSrc = getPlayerProfileImage(player);
 
   const profileImgIdx = allLightboxImages.findIndex(
-    (img) => img.src === (player.profile_image_url || profileImageSrc || "")
+    (img) => img.src === profileImageSrc
   );
   const avatarImgIdx = allLightboxImages.findIndex(
     (img) => img.src === (player.avatar_url || "")
@@ -158,6 +158,33 @@ export function BroadcastAthleteCard({
       onOpenLightbox(allLightboxImages, index);
     }
   };
+
+  const featuredPhotos = Boolean(player.gallery_urls?.length) && allLightboxImages.length > 0 && (
+    <section aria-label="Ảnh nổi bật" className="space-y-2" data-export-ignore="true">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-sm font-bold text-white">
+          <Camera className="h-4 w-4 text-gold-400" aria-hidden="true" />
+          Ảnh nổi bật
+        </h3>
+        <span className="text-xs text-slate-300">{allLightboxImages.length} ảnh</span>
+      </div>
+      <ul className="grid grid-cols-4 gap-2 sm:grid-cols-7">
+        {allLightboxImages.map((image, index) => (
+          <li key={image.src}>
+            <button
+              type="button"
+              onClick={() => handleImageClick(index)}
+              aria-label={`Xem ảnh ${index + 1} của ${player.full_name}`}
+              className="block aspect-square min-h-11 w-full overflow-hidden rounded-lg border border-white/20 bg-navy-800 transition hover:border-gold-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-400"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={image.src} alt="" loading="lazy" className="h-full w-full object-cover" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 
   const bioText =
     player.bio?.trim() ||
@@ -403,6 +430,8 @@ export function BroadcastAthleteCard({
             </div>
           </div>
         )}
+
+        {onOpenLightbox && featuredPhotos}
 
         {/* Nội dung danh tính + Ảnh Avatar 3:4 hồ sơ thi đấu + Lối chơi */}
         <div className="grid grid-cols-1 md:grid-cols-[160px_1fr] lg:grid-cols-[180px_1fr] gap-6 items-start">
@@ -704,6 +733,8 @@ export function BroadcastAthleteCard({
           </span>
         </div>
       </div>
+
+      {onOpenLightbox && featuredPhotos}
 
       {/* Thông tin danh tính & Lối chơi */}
       <div>

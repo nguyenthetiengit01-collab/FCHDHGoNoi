@@ -186,7 +186,7 @@ describe("Workstream B — Public Homepage DTO & Legacy Compatibility", () => {
       expect(serialized).not.toContain("Very long paragraph 1");
       expect(serialized).not.toContain("internal secret note");
 
-      expect(home.players[0].avatar_url).toBe("/api/media/legacy?entity=player&id=1&field=avatar");
+      expect(home.players[0].avatar_url).toMatch(/^\/api\/media\/legacy\?entity=player&id=1&field=avatar&v=[a-f0-9]{16}$/);
       expect(home.players[0].profile_image_url).toBe("https://blob.example/p1.webp");
       expect(home.players[0].gallery_urls).toEqual([]);
       expect(home.posts?.[0].featuredImage).toBe("/api/media/legacy?entity=post&id=post-1&field=featured");
@@ -199,7 +199,7 @@ describe("Workstream B — Public Homepage DTO & Legacy Compatibility", () => {
 
       // Legacy media endpoint serves the exact WebP bytes cleanly
       const legacyRes = await getLegacyMediaRoute(
-        new NextRequest("http://localhost/api/media/legacy?entity=player&id=1&field=avatar")
+        new NextRequest(`http://localhost${home.players[0].avatar_url}`)
       );
       expect(legacyRes.status).toBe(200);
       expect(legacyRes.headers.get("content-type")).toBe("image/webp");
@@ -484,7 +484,7 @@ describe("Workstream B Remediation — Legacy Post TEXT IDs, Gallery Compatibili
       const profile = await getPublicPlayerProfileByIdOrJersey("1");
       expect(profile.player?.gallery_urls).toEqual([
         "/images/static-0.webp",
-        "/api/media/legacy?entity=player&id=1&field=gallery&index=1",
+        expect.stringMatching(/^\/api\/media\/legacy\?entity=player&id=1&field=gallery&index=1&v=[a-f0-9]{16}$/),
         "/images/static-2.webp",
       ]);
       expect(JSON.stringify(profile.player)).not.toContain("data:image/");
@@ -526,9 +526,23 @@ describe("Workstream B Remediation — Legacy Post TEXT IDs, Gallery Compatibili
       expect(legacyPost2.status).toBe(200);
 
       const legacyPlayerGallery = await getLegacyMediaRoute(
-        new NextRequest("http://localhost:3000/api/media/legacy?entity=player&id=1&field=gallery&index=1")
+        new NextRequest(`http://localhost:3000${profile.player!.gallery_urls![1]}`)
       );
       expect(legacyPlayerGallery.status).toBe(200);
+
+      raw.prepare("UPDATE players SET gallery_urls_json = ? WHERE id = 1")
+        .run(JSON.stringify([dataUri, "/images/static-0.webp", "/images/static-2.webp"]));
+      const stalePlayerGallery = await getLegacyMediaRoute(
+        new NextRequest(`http://localhost:3000${profile.player!.gallery_urls![1]}`)
+      );
+      expect(stalePlayerGallery.status).toBe(404);
+      expect(stalePlayerGallery.headers.get("cache-control")).toBe("no-store");
+      const updatedProfile = await getPublicPlayerProfileByIdOrJersey("1");
+      expect(updatedProfile.player?.gallery_urls?.[0]).toMatch(/&index=0&v=[a-f0-9]{16}$/);
+      const updatedImage = await getLegacyMediaRoute(
+        new NextRequest(`http://localhost:3000${updatedProfile.player!.gallery_urls![0]}`)
+      );
+      expect(Buffer.from(await updatedImage.arrayBuffer()).equals(webpBuf)).toBe(true);
 
       const legacyPostGallery = await getLegacyMediaRoute(
         new NextRequest("http://localhost:3000/api/media/legacy?entity=post&id=post-gd-1&field=gallery&index=0")

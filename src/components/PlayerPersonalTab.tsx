@@ -44,6 +44,8 @@ import {
   formatBirthYear,
   BIRTH_YEAR_OPTIONS,
   buildAthleteLightboxImages,
+  buildPlayerPhotoUpdate,
+  prioritizePlayerGalleryPhoto,
 } from "@/lib/athleteProfile";
 
 interface PlayerPersonalTabProps {
@@ -203,7 +205,8 @@ export function PlayerPersonalTab({
 
   const handleSaveMyProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    await onMutate("update_own_profile", {
+    if (isSaving || isConvertingGallery) return;
+    const saved = await onMutate("update_own_profile", {
       player_id: me.id,
       full_name: fullName,
       short_name: shortName,
@@ -220,7 +223,7 @@ export function PlayerPersonalTab({
       playing_style: playingStyle,
       gallery_urls: galleryUrls,
     });
-    setProfileModalOpen(false);
+    if (saved !== false) setProfileModalOpen(false);
   };
 
   const handleSavePassword = async (e: React.FormEvent) => {
@@ -646,6 +649,7 @@ export function PlayerPersonalTab({
               setCropperOpen(true);
             }}
             onRemoveImage={handleRemoveGalleryImage}
+            onPrioritizeImage={(index) => setGalleryUrls((urls) => prioritizePlayerGalleryPhoto(urls, index))}
           />
 
           <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-200">
@@ -655,7 +659,7 @@ export function PlayerPersonalTab({
             >
               Huỷ
             </Button>
-            <Button type="submit" variant="primary" loading={isSaving}>
+            <Button type="submit" variant="primary" loading={isSaving} disabled={isConvertingGallery}>
               Lưu Hồ Sơ Của Tôi
             </Button>
           </div>
@@ -866,8 +870,14 @@ export function PlayerPersonalTab({
           }
         }}
         onDirectSave={async (res) => {
+          if (isConvertingGallery || isSaving) throw new Error("Hồ sơ đang được xử lý.");
+          if (!profileModalOpen) {
+            const saved = await onMutate("update_own_profile", buildPlayerPhotoUpdate(me, cropperMode, res.dataUrl));
+            if (saved === false) throw new Error("Không thể lưu ảnh hồ sơ.");
+            return;
+          }
           if (cropperMode === "profile") {
-            await onMutate("update_own_profile", {
+            const saved = await onMutate("update_own_profile", {
               player_id: me.id,
               full_name: fullName || me.full_name,
               short_name: shortName || me.short_name,
@@ -882,14 +892,15 @@ export function PlayerPersonalTab({
               hometown: hometown !== undefined ? hometown : me.hometown,
               nickname: nickname !== undefined ? nickname : me.nickname,
               playing_style: playingStyle !== undefined ? playingStyle : me.playing_style,
-              gallery_urls: galleryUrls.length > 0 ? galleryUrls : (me.gallery_urls || []),
+              gallery_urls: galleryUrls,
             });
+            if (saved === false) throw new Error("Không thể lưu ảnh hồ sơ.");
             setProfileImageUrl(res.dataUrl);
             setProfileWebpInfo(
               `✅ Đã lưu trực tiếp ảnh Profile rộng (${res.width}x${res.height} • ${res.webpSizeKB}KB)!`
             );
           } else {
-            await onMutate("update_own_profile", {
+            const saved = await onMutate("update_own_profile", {
               player_id: me.id,
               full_name: fullName || me.full_name,
               short_name: shortName || me.short_name,
@@ -898,14 +909,15 @@ export function PlayerPersonalTab({
               phone: phone || me.phone,
               birth_year: birthYear === "" ? null : Number(birthYear || me.birth_year),
               avatar_url: res.dataUrl,
-              profile_image_url: profileImageUrl !== undefined ? profileImageUrl : me.profile_image_url,
+              profile_image_url: profileImageUrl || null,
               bio: bio !== undefined ? bio : me.bio,
               notes: notes !== undefined ? notes : me.notes,
               hometown: hometown !== undefined ? hometown : me.hometown,
               nickname: nickname !== undefined ? nickname : me.nickname,
               playing_style: playingStyle !== undefined ? playingStyle : me.playing_style,
-              gallery_urls: galleryUrls.length > 0 ? galleryUrls : (me.gallery_urls || []),
+              gallery_urls: galleryUrls,
             });
+            if (saved === false) throw new Error("Không thể lưu ảnh hồ sơ.");
             setAvatarUrl(res.dataUrl);
             setWebpInfo(
               `✅ Đã lưu trực tiếp ảnh Avatar 3:4 (${res.width}x${res.height} • ${res.webpSizeKB}KB)!`

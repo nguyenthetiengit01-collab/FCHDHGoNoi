@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { FullAppData, AuthSession } from "@/types/app";
+import type { FullAppData, AuthSession, MutateActionFn } from "@/types/app";
 import {
   ClubActivityPost,
   CLUB_ACTIVITIES_POSTS,
@@ -41,7 +41,7 @@ import { resolvePublicMediaUpload } from "@/lib/media/clientUpload";
 interface Props {
   data: FullAppData;
   session: AuthSession;
-  onMutate: (action: string, payload?: unknown) => Promise<void>;
+  onMutate: MutateActionFn;
   isSaving: boolean;
 }
 

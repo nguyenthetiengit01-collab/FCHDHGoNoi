@@ -14,6 +14,7 @@ import {
   type TeamSettings,
 } from "@/types/app";
 import { isDataImageUri, isSafeMediaUrl, type MediaEntityType } from "@/lib/media/validation";
+import { getLegacyPlayerPhotoVersion } from "@/lib/media/legacyPlayerPhoto";
 
 function safeParseStringArray(raw: string | null | undefined): string[] {
   if (!raw) return [];
@@ -42,10 +43,11 @@ export function toPublicMediaSrc(
 
   if (isDataImageUri(trimmed)) {
     const encodedId = encodeURIComponent(String(ref.id));
+    const version = ref.entity === "player" ? `&v=${getLegacyPlayerPhotoVersion(trimmed)}` : "";
     if (ref.field === "gallery" && typeof ref.index === "number" && Number.isInteger(ref.index) && ref.index >= 0) {
-      return `/api/media/legacy?entity=${ref.entity}&id=${encodedId}&field=gallery&index=${ref.index}`;
+      return `/api/media/legacy?entity=${ref.entity}&id=${encodedId}&field=gallery&index=${ref.index}${version}`;
     }
-    return `/api/media/legacy?entity=${ref.entity}&id=${encodedId}&field=${ref.field}`;
+    return `/api/media/legacy?entity=${ref.entity}&id=${encodedId}&field=${ref.field}${version}`;
   }
   return isSafeMediaUrl(trimmed) ? trimmed : "";
 }
