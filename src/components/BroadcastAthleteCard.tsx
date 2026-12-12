@@ -8,11 +8,10 @@ import {
   Loader2,
   MapPin,
   Quote,
-  Share2,
-  Copy,
 } from "lucide-react";
 import type { Player, MatchAttendance, MatchRecord } from "@/types/app";
 import type { LightboxImage } from "./ImageLightboxModal";
+import { PlayerProfileShareActions } from "./shared/PlayerProfileShareActions";
 import {
   getPlayerPositionBadge,
   getPlayerHamlet,
@@ -49,6 +48,7 @@ export interface BroadcastAthleteCardProps {
   fallbackPhotos?: string[];
   onOpenLightbox?: (images: LightboxImage[], index: number) => void;
   exportable?: boolean;
+  showProfileShareActions?: boolean;
   className?: string;
 }
 
@@ -62,49 +62,12 @@ export function BroadcastAthleteCard({
   fallbackPhotos = [],
   onOpenLightbox,
   exportable = true,
+  showProfileShareActions = true,
   className = "",
 }: BroadcastAthleteCardProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [exportSuccess, setExportSuccess] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
-
-  const getProfileUrl = () => {
-    if (typeof window !== "undefined") {
-      return `${window.location.origin}/cau-thu/${player.id}`;
-    }
-    return `https://fchdhgonoi.vercel.app/cau-thu/${player.id}`;
-  };
-
-  const handleCopyProfileLink = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    try {
-      const url = getProfileUrl();
-      await navigator.clipboard.writeText(url);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2500);
-    } catch {
-      // ignore
-    }
-  };
-
-  const handleShareProfile = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const url = getProfileUrl();
-    if (typeof navigator !== "undefined" && navigator.share) {
-      try {
-        await navigator.share({
-          title: `Hồ Sơ Cầu Thủ ${player.full_name} #${player.jersey_number ?? ""}`,
-          text: `Xem hồ sơ vận động viên ${player.full_name} (${posBadge.label} • Xã ${hamlet}) - FC HĐH Gò Nổi`,
-          url,
-        });
-        return;
-      } catch {
-        // Fallback to copy link
-      }
-    }
-    handleCopyProfileLink(e);
-  };
 
   const handleExportCard = async () => {
     if (!cardRef.current || isExporting) return;
@@ -198,20 +161,8 @@ export function BroadcastAthleteCard({
         className={`relative rounded-xl overflow-hidden border border-gold-500/70 bg-gradient-to-br from-navy-500 via-navy-600 to-navy-800 p-4 text-white shadow-[0_10px_30px_rgba(14,49,100,0.45)] ${className}`}
       >
         {exportable && (
-          <div data-export-ignore="true" className="absolute top-3 right-3 flex items-center gap-1 z-10">
-            <button
-              type="button"
-              onClick={handleCopyProfileLink}
-              className="inline-flex items-center gap-1 p-1.5 px-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold text-white transition cursor-pointer"
-              title="Sao chép link hồ sơ cá nhân"
-            >
-              {copiedLink ? (
-                <Check className="h-3.5 w-3.5 text-emerald-400" />
-              ) : (
-                <Copy className="h-3.5 w-3.5 text-sky-200" />
-              )}
-              <span className="text-[10px]">{copiedLink ? "Đã chép!" : "Link"}</span>
-            </button>
+          <div data-export-ignore="true" className="mb-3 flex flex-wrap items-start justify-end gap-2">
+            {showProfileShareActions && <PlayerProfileShareActions key={player.id} player={player} />}
             <button
               type="button"
               onClick={handleExportCard}
@@ -350,33 +301,8 @@ export function BroadcastAthleteCard({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 sm:self-start">
-            <button
-              type="button"
-              data-export-ignore="true"
-              onClick={handleShareProfile}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-royal-600 hover:bg-royal-600 text-white px-3 py-2.5 text-xs font-bold transition cursor-pointer shadow-md"
-              title="Chia sẻ hồ sơ vận động viên qua Zalo / Facebook"
-            >
-              <Share2 className="h-4 w-4 text-sky-200" />
-              <span>Chia sẻ</span>
-            </button>
-
-            <button
-              type="button"
-              data-export-ignore="true"
-              onClick={handleCopyProfileLink}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white border border-white/20 px-3 py-2.5 text-xs font-bold transition cursor-pointer shadow-md"
-              title="Sao chép đường dẫn hồ sơ"
-            >
-              {copiedLink ? (
-                <Check className="h-4 w-4 text-emerald-400" />
-              ) : (
-                <Copy className="h-4 w-4 text-gold-400" />
-              )}
-              <span>{copiedLink ? "Đã chép link!" : "Copy Link"}</span>
-            </button>
-
+          <div className="flex min-w-0 flex-wrap items-start gap-2.5 sm:self-start">
+            {showProfileShareActions && <PlayerProfileShareActions key={player.id} player={player} />}
             {exportable && (
               <button
                 type="button"
@@ -592,7 +518,7 @@ export function BroadcastAthleteCard({
       className={`rounded-xl overflow-hidden bg-gradient-to-b from-navy-500 via-navy-600 to-navy-800 border border-gold-500/70 shadow-[0_20px_50px_rgba(10,35,80,0.5)] p-5 sm:p-6 space-y-5 ${className}`}
     >
       {/* Top Bar: Số áo kỹ thuật + Huy hiệu vị trí + Quê quán */}
-      <div className="flex items-center justify-between pb-4 border-b border-white/15">
+      <div className="flex flex-col gap-3 border-b border-white/15 pb-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <div className="flex items-center gap-3.5">
           <div className="h-14 w-14 rounded-lg bg-navy-800 border border-gold-400/70 flex items-center justify-center shrink-0 shadow-inner">
             <span className="font-display font-black text-3xl sm:text-4xl text-gold-400 leading-none">
@@ -616,27 +542,12 @@ export function BroadcastAthleteCard({
           </div>
         </div>
 
-        <div className="text-right flex flex-col items-end gap-1.5">
-          <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-col items-start gap-1.5 sm:items-end sm:text-right">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-white/15 px-3 py-1 rounded-md border border-white/20">
               <MapPin className="h-3.5 w-3.5 text-gold-400" />
               <span>Xã {hamlet}</span>
             </span>
-
-            <button
-              type="button"
-              data-export-ignore="true"
-              onClick={handleCopyProfileLink}
-              className="inline-flex items-center gap-1 rounded-md bg-white/10 hover:bg-white/20 border border-white/20 text-white px-2 py-1 text-xs font-bold transition cursor-pointer"
-              title="Sao chép link hồ sơ cá nhân"
-            >
-              {copiedLink ? (
-                <Check className="h-3.5 w-3.5 text-emerald-400" />
-              ) : (
-                <Copy className="h-3.5 w-3.5 text-sky-200" />
-              )}
-              <span className="hidden sm:inline">{copiedLink ? "Đã chép!" : "Copy Link"}</span>
-            </button>
 
             {exportable && (
               <button
@@ -666,6 +577,8 @@ export function BroadcastAthleteCard({
               </button>
             )}
           </div>
+
+          {showProfileShareActions && <PlayerProfileShareActions key={player.id} player={player} />}
 
           {player.nickname && (
             <span className="text-[11px] font-bold text-gold-300 tracking-wide">
