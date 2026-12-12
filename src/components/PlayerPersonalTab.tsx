@@ -74,6 +74,7 @@ export function PlayerPersonalTab({
 
   // State cho Modal sửa thông tin & ảnh hồ sơ cá nhân
   const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [profileSaveFailed, setProfileSaveFailed] = useState(false);
   const [fullName, setFullName] = useState("");
   const [shortName, setShortName] = useState("");
   const [jerseyNumber, setJerseyNumber] = useState("");
@@ -141,6 +142,7 @@ export function PlayerPersonalTab({
     setPlayingStyle(me.playing_style || "");
     setGalleryUrls(me.gallery_urls || []);
     setGalleryWebpInfo("");
+    setProfileSaveFailed(false);
     setProfileModalOpen(true);
   };
 
@@ -223,6 +225,7 @@ export function PlayerPersonalTab({
       playing_style: playingStyle,
       gallery_urls: galleryUrls,
     });
+    setProfileSaveFailed(saved === false);
     if (saved !== false) setProfileModalOpen(false);
   };
 
@@ -634,6 +637,10 @@ export function PlayerPersonalTab({
 
           <PlayerGalleryManager
             title={`Album ảnh thi đấu & hoạt động của bạn (${galleryUrls.length} ảnh)`}
+            avatarUrl={avatarUrl}
+            savedPhotos={me}
+            isSaving={isSaving}
+            saveFailed={profileSaveFailed}
             galleryUrls={galleryUrls}
             profileImageUrl={profileImageUrl}
             isConvertingGallery={isConvertingGallery}
@@ -895,6 +902,7 @@ export function PlayerPersonalTab({
               gallery_urls: galleryUrls,
             });
             if (saved === false) throw new Error("Không thể lưu ảnh hồ sơ.");
+            setProfileSaveFailed(false);
             setProfileImageUrl(res.dataUrl);
             setProfileWebpInfo(
               `✅ Đã lưu trực tiếp ảnh Profile rộng (${res.width}x${res.height} • ${res.webpSizeKB}KB)!`
@@ -918,6 +926,7 @@ export function PlayerPersonalTab({
               gallery_urls: galleryUrls,
             });
             if (saved === false) throw new Error("Không thể lưu ảnh hồ sơ.");
+            setProfileSaveFailed(false);
             setAvatarUrl(res.dataUrl);
             setWebpInfo(
               `✅ Đã lưu trực tiếp ảnh Avatar 3:4 (${res.width}x${res.height} • ${res.webpSizeKB}KB)!`

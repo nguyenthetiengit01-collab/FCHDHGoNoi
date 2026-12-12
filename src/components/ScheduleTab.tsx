@@ -380,6 +380,7 @@ export function ScheduleTab({
 
   // State cho Modal Sửa Thông Tin & Bài Viết Cá Nhân (Bio)
   const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [profileSaveFailed, setProfileSaveFailed] = useState(false);
   const [profileShortName, setProfileShortName] = useState("");
   const [profileJerseyNumber, setProfileJerseyNumber] = useState("");
   const [profilePosition, setProfilePosition] = useState("Tiền vệ");
@@ -434,6 +435,7 @@ export function ScheduleTab({
     setProfilePlayingStyle(me.playing_style || "");
     setProfileGalleryUrls(me.gallery_urls || []);
     setProfileGalleryWebpInfo("");
+    setProfileSaveFailed(false);
     setProfileModalOpen(true);
   };
 
@@ -519,6 +521,7 @@ export function ScheduleTab({
       playing_style: profilePlayingStyle.trim(),
       gallery_urls: profileGalleryUrls,
     });
+    setProfileSaveFailed(saved === false);
     if (saved !== false) setProfileModalOpen(false);
   };
 
@@ -2093,6 +2096,10 @@ export function ScheduleTab({
 
             <PlayerGalleryManager
               title={`Album ảnh thi đấu & hoạt động (${profileGalleryUrls.length} ảnh)`}
+              avatarUrl={profileAvatarUrl}
+              savedPhotos={me}
+              isSaving={isSaving}
+              saveFailed={profileSaveFailed}
               galleryUrls={profileGalleryUrls}
               profileImageUrl={profileProfileImageUrl}
               isConvertingGallery={isConvertingProfileGallery}
@@ -2361,6 +2368,7 @@ export function ScheduleTab({
                 gallery_urls: profileGalleryUrls,
               });
               if (saved === false) throw new Error("Không thể lưu ảnh hồ sơ.");
+              setProfileSaveFailed(false);
               setProfileProfileImageUrl(res.dataUrl);
               setProfileProfileWebpInfo(
                 `✅ Đã lưu trực tiếp ảnh Profile rộng (${res.width}x${res.height} • ${res.webpSizeKB}KB)!`
@@ -2383,6 +2391,7 @@ export function ScheduleTab({
                 gallery_urls: profileGalleryUrls,
               });
               if (saved === false) throw new Error("Không thể lưu ảnh hồ sơ.");
+              setProfileSaveFailed(false);
               setProfileAvatarUrl(res.dataUrl);
               setProfileWebpInfo(
                 `✅ Đã lưu trực tiếp ảnh Avatar 3:4 (${res.width}x${res.height} • ${res.webpSizeKB}KB)!`
