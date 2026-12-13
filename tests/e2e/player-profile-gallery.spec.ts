@@ -2,22 +2,9 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { DatabaseSync } from "node:sqlite";
 import sharp from "sharp";
 import { validateQaPaths } from "./qaPaths";
+import { loginQaMember } from "./qaLogin";
 
 const playerName = "Trần Văn QA Hai";
-
-async function login(page: Page, username: string) {
-  await page.goto("/");
-  const button = page.getByRole("button", { name: "Đăng nhập", exact: true });
-  const field = page.locator("#login-username-field");
-  await expect(async () => {
-    if (!(await field.isVisible())) await button.click();
-    await expect(field).toBeVisible({ timeout: 2000 });
-  }).toPass();
-  await field.fill(username);
-  await page.locator('dialog input[type="password"]').fill("0000");
-  await page.locator('dialog button[type="submit"]').click();
-  await expect(page.getByRole("button", { name: "Đăng xuất về Trang Khách" })).toBeVisible();
-}
 
 async function imageSources(region: Locator) {
   return region.locator("img").evaluateAll((images) => images.map((image) => image.getAttribute("src")!));
@@ -58,7 +45,7 @@ for (const width of [360, 390]) {
           .run(baselineSrc, baselineSrc);
         await page.setViewportSize({ width, height: 800 });
         const manager = role === "Manager";
-        await login(page, manager ? "qamanager" : "qaplayer2");
+        await loginQaMember(page, manager ? "qamanager" : "qaplayer2");
         const mobileNav = page.getByRole("navigation", { name: "Điều hướng di động" });
         const editButton = page.getByRole("button", {
           name: manager ? `Sửa hồ sơ ${playerName}` : "Sửa Thông Tin & Ảnh Hồ Sơ",

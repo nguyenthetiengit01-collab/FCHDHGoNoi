@@ -1,25 +1,10 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { loginQaMember } from "./qaLogin";
 
 async function loginAs(page: Page, username: string, pin = "0000") {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/", { waitUntil: "load" });
-  const loginBtn = page.getByRole("button", { name: /Đăng nhập/i }).first();
-  await expect(loginBtn).toBeVisible();
-  const userField = page.locator("#login-username-field");
-  await expect(async () => {
-    if (!(await userField.isVisible())) {
-      await loginBtn.click();
-    }
-    await expect(userField).toBeVisible({ timeout: 2000 });
-  }).toPass({ timeout: 15_000 });
-  await userField.fill(username);
-  await page.locator('dialog input[type="password"]').fill(pin);
-  await page.locator('dialog button[type="submit"]').click();
-  await expect(userField).toBeHidden({ timeout: 15_000 });
-  await expect(
-    page.getByRole("button", { name: "Đăng xuất về Trang Khách" })
-  ).toBeVisible({ timeout: 15_000 });
+  await loginQaMember(page, username, pin);
 }
 
 async function assertNoGlobalHorizontalOverflow(page: Page, width: number) {
