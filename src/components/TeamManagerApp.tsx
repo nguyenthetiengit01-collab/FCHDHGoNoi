@@ -143,6 +143,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
   // Mặc định vào trang luôn là Giao diện Khách (Guest Portal) theo đúng yêu cầu
   const [session, setSession] = useState<AuthSession>(GUEST_SESSION);
   const [activeTab, setActiveTab] = useState<ActiveTab>("public");
+  const [collectionEntryMatchId, setCollectionEntryMatchId] = useState<number>();
   const [isSaving, setIsSaving] = useState(false);
   const [selectedRsvpMatchId, setSelectedRsvpMatchId] = useState<number | null>(null);
   const [rsvpRequest, setRsvpRequest] = useState<PlayerRsvpState["request"]>(null);
@@ -176,10 +177,24 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
     };
   }, []);
 
+  const openCollection = (matchId?: number) => {
+    setCollectionEntryMatchId(matchId);
+    setActiveTab("collection");
+  };
+
+  const navigateToTab = (tab: ActiveTab) => {
+    if (tab === "collection") {
+      openCollection();
+    } else {
+      setActiveTab(tab);
+    }
+  };
+
   const hydrateForSession = async (
     nextSession: AuthSession,
     nextTab: ActiveTab
   ): Promise<boolean> => {
+    setCollectionEntryMatchId(undefined);
     setSelectedRsvpMatchId(null);
     setRsvpRequest(null);
     hydrationEpochRef.current += 1;
@@ -734,7 +749,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setActiveTab(item.id)}
+                    onClick={() => navigateToTab(item.id)}
                     aria-current={isActive ? "page" : undefined}
                     className={`inline-flex items-center gap-1.5 min-h-10 px-3 py-2 text-xs lg:text-sm font-bold border-b-2 transition whitespace-nowrap focus-visible:outline-2 focus-visible:outline-focus-on-dark ${
                       isActive
@@ -892,17 +907,17 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
         {session.role !== "guest" && activeTab === "dashboard" && (
           <DashboardTab
             data={data}
-            onNavigateTab={(tab) => setActiveTab(tab)}
+            onNavigateTab={navigateToTab}
             onGoToCollection={
               session.role === "manager"
-                ? () => setActiveTab("collection")
+                ? () => openCollection()
                 : undefined
             }
           />
         )}
 
         {session.role === "manager" && activeTab === "analytics" && (
-          <AnalyticsCenterTab onNavigateTab={(tab) => setActiveTab(tab)} />
+          <AnalyticsCenterTab onNavigateTab={navigateToTab} />
         )}
 
         {session.role !== "guest" && activeTab === "schedule" && (
@@ -919,7 +934,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
             }, false)}
             onGoToCollection={
               session.role === "manager"
-                ? () => setActiveTab("collection")
+                ? openCollection
                 : undefined
             }
           />
@@ -927,6 +942,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
 
         {session.role === "manager" && activeTab === "collection" && (
           <CollectionTab
+            initialMatchId={collectionEntryMatchId}
             data={data}
             session={session}
             onMutate={handleMutate}
@@ -940,7 +956,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
             session={session}
             onGoToCollection={
               session.role === "manager"
-                ? () => setActiveTab("collection")
+                ? () => openCollection()
                 : undefined
             }
           />
@@ -1019,7 +1035,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                       key={tab.id}
                       type="button"
                       onClick={() => {
-                        setActiveTab(tab.id);
+                        navigateToTab(tab.id);
                         setMobileMenuOpen(false);
                       }}
                       aria-current={isActive ? "page" : undefined}
@@ -1133,7 +1149,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                       key={item.id}
                       type="button"
                       onClick={() => {
-                        setActiveTab(item.id);
+                        navigateToTab(item.id);
                         setMobileMenuOpen(false);
                       }}
                       aria-current={isActive ? "page" : undefined}
