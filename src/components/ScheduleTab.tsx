@@ -7,8 +7,6 @@ import {
   Plus,
   Edit3,
   Trash2,
-  CheckCircle2,
-  XCircle,
   BellRing,
   Copy,
   Wallet,
@@ -31,10 +29,9 @@ import type {
   MutateActionFn,
   MatchRecord,
   AuthSession,
-  RsvpStatus,
 } from "@/types/app";
 import { FANPAGE_URL, OFFICIAL_LOGO_URL } from "@/types/app";
-import { formatVND, formatDateVN } from "@/lib/format";
+import { formatVND, formatDateVN, normalizeRosterTerm } from "@/lib/format";
 import { useRsvpFlowOpen } from "@/lib/analytics/clientTracker";
 import {
   convertMultipleFilesToWebp,
@@ -44,7 +41,8 @@ import { ModalDialog } from "./ModalDialog";
 import { PlayerProfileEditor } from "./shared/PlayerProfileEditor";
 import { PlayerRsvpCard, type PlayerRsvpState } from "./shared/PlayerRsvpCard";
 import { PlayerGalleryManager } from "./shared/PlayerGalleryManager";
-import { Badge, ConfirmDialog, EmptyState, PositionBadge } from "./ui";
+import { TeamRsvpRow, type TeamRsvpChoice, type TeamRsvpRequest } from "./shared/TeamRsvpRow";
+import { ConfirmDialog, EmptyState } from "./ui";
 import { MatchdayRosterPosterModal } from "./MatchdayRosterPoster";
 import { BroadcastAthleteCard } from "./BroadcastAthleteCard";
 import { AvatarCropperModal } from "./AvatarCropperModal";
@@ -61,6 +59,7 @@ interface ScheduleTabProps {
   onMutate: MutateActionFn;
   isSaving: boolean;
   rsvp: PlayerRsvpState;
+  onSaveRosterRsvp: (matchId: number, playerId: number, choice: TeamRsvpChoice) => Promise<{ ok: boolean; error?: string }>;
   onGoToCollection?: () => void;
 }
 
@@ -85,6 +84,7 @@ export function ScheduleTab({
   onMutate,
   isSaving,
   rsvp,
+  onSaveRosterRsvp,
   onGoToCollection,
 }: ScheduleTabProps) {
   const { matches, players, attendances, settings } = data;
@@ -111,6 +111,7 @@ export function ScheduleTab({
   const [rosterRsvpFilter, setRosterRsvpFilter] = useState<
     "all" | "registered" | "absent_notice" | "none"
   >("all");
+  const [rosterRequests, setRosterRequests] = useState<Partial<Record<string, TeamRsvpRequest>>>({});
   const [finishedSearch, setFinishedSearch] = useState("");
 
   // Chế độ mẫu thông báo Fanpage (không để quỹ)
@@ -285,12 +286,35 @@ export function ScheduleTab({
     return !a || a.rsvp_status === "none";
   });
 
-  const handleSetRsvp = async (playerId: number, rsvpStatus: RsvpStatus) => {
-    if (!activeMatch) return;
-    await onMutate("set_rsvp", {
-      match_id: activeMatch.id,
-      player_id: playerId,
-      rsvp_status: rsvpStatus,
+  const attendanceByPlayer = new Map(activeAttendances.map((attendance) => [attendance.player_id, attendance]));
+  const rosterQuery = normalizeRosterTerm(rosterSearch);
+  const filteredRosterPlayers = players.filter((player) => {
+    const status = attendanceByPlayer.get(player.id)?.rsvp_status ?? "none";
+    return (rosterRsvpFilter === "all" || status === rosterRsvpFilter) &&
+      (!rosterQuery || [
+        player.full_name,
+        player.short_name,
+        String(player.jersey_number ?? ""),
+      ].some((value) => value && normalizeRosterTerm(value).includes(rosterQuery)));
+  });
+
+  const saveRosterResponse = async (matchId: number, playerId: number, choice: TeamRsvpChoice) => {
+    if (isSaving || (!isManager && session.playerId !== playerId)) return;
+
+    const key = matchId + ":" + playerId;
+    setRosterRequests((previous) => ({ ...previous, [key]: { choice } }));
+    const result = await onSaveRosterRsvp(matchId, playerId, choice);
+    setRosterRequests((previous) => {
+      const next = { ...previous };
+      if (result.ok) {
+        delete next[key];
+      } else {
+        next[key] = {
+          choice,
+          error: result.error || "Không thể lưu điểm danh. Vui lòng thử lại.",
+        };
+      }
+      return next;
     });
   };
 
@@ -905,7 +929,7 @@ export function ScheduleTab({
                       <button
                         type="button"
                         onClick={() => setRosterViewMode("team_roster")}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 transition cursor-pointer"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 transition cursor-pointer"
                         title="Xem danh sách điểm danh cả đội tuần này"
                       >
                         <Users className="h-3.5 w-3.5 text-royal-600" />
@@ -1071,12 +1095,12 @@ export function ScheduleTab({
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
                     <div>
                       <h3 className="text-base sm:text-lg font-extrabold text-royal-600">
-                        Danh Sách Điểm Danh Ra Sân ({activeMatch.label})
+                        Điểm danh cả đội · {activeMatch.label}
                       </h3>
                       <p className="text-xs text-slate-500">
                         {isManager
-                          ? "Ban Quản Lý có thể tích điểm danh hộ bất kỳ cầu thủ nào"
-                          : "Cầu thủ bấm Có mặt / Báo vắng tại dòng tên của mình"}
+                          ? "Ban Quản Lý có thể cập nhật phản hồi trước trận cho cả đội."
+                          : "Bạn có thể cập nhật phản hồi tại dòng tên của mình."}
                       </p>
                     </div>
 
@@ -1123,8 +1147,8 @@ export function ScheduleTab({
                       {[
                         { key: "all", label: `Tất cả (${players.length})` },
                         { key: "registered", label: `Có mặt (${registeredPlayers.length})` },
-                        { key: "absent_notice", label: `Vắng (${absentNoticePlayers.length})` },
-                        { key: "none", label: `Chờ (${pendingPlayers.length})` },
+                        { key: "absent_notice", label: `Báo vắng (${absentNoticePlayers.length})` },
+                        { key: "none", label: `Chưa phản hồi (${pendingPlayers.length})` },
                       ].map((opt) => (
                         <button
                           key={opt.key}
@@ -1145,165 +1169,40 @@ export function ScheduleTab({
                       ))}
                     </div>
 
-                    <div className="relative min-w-[190px]">
-                      <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <div className="relative w-full min-w-0 sm:max-w-60">
+                      <Search className="h-3.5 w-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                       <input
                         type="search"
                         aria-label="Tìm cầu thủ trong danh sách điểm danh"
-                        placeholder="Tìm tên, số áo..."
+                        placeholder="Tên, biệt danh hoặc số áo"
                         value={rosterSearch}
                         onChange={(e) => setRosterSearch(e.target.value)}
-                        className="min-h-9 w-full rounded-lg border border-slate-300 bg-white pl-8 pr-3 py-1 text-xs text-ink-primary focus-visible:outline-2 focus-visible:outline-focus-on-light"
+                        className="min-h-11 w-full rounded-lg border border-slate-300 bg-white pl-8 pr-3 py-1 text-sm text-ink-primary focus-visible:outline-2 focus-visible:outline-focus-on-light"
                       />
                     </div>
                   </div>
 
-                  {(() => {
-                    const filteredRosterPlayers = players.filter((p) => {
-                      const att = activeAttendances.find((a) => a.player_id === p.id);
-                      const rsvp = att?.rsvp_status || "none";
-                      if (rosterRsvpFilter !== "all" && rsvp !== rosterRsvpFilter) {
-                        return false;
-                      }
-                      if (!rosterSearch.trim()) return true;
-                      const q = rosterSearch.toLowerCase();
-                      return (
-                        p.full_name.toLowerCase().includes(q) ||
-                        p.short_name.toLowerCase().includes(q) ||
-                        String(p.jersey_number ?? "").includes(q)
-                      );
-                    });
-
-                    if (filteredRosterPlayers.length === 0) {
-                      return (
-                        <EmptyState
-                          title="Không có cầu thủ phù hợp"
-                          description="Thử thay đổi bộ lọc điểm danh hoặc từ khoá tìm kiếm."
+                  {filteredRosterPlayers.length > 0 ? (
+                    <ul aria-label="Danh sách điểm danh cả đội" className="space-y-2.5">
+                      {filteredRosterPlayers.map((player) => (
+                        <TeamRsvpRow
+                          key={player.id}
+                          player={player}
+                          attendance={attendanceByPlayer.get(player.id)}
+                          isMe={session.playerId === player.id}
+                          canRespond={isManager || session.playerId === player.id}
+                          disabled={isSaving}
+                          request={rosterRequests[activeMatch.id + ":" + player.id]}
+                          onRespond={(choice) => void saveRosterResponse(activeMatch.id, player.id, choice)}
                         />
-                      );
-                    }
-
-                    return (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[480px] overflow-y-auto pr-1">
-                        {filteredRosterPlayers.map((p) => {
-                          const att = activeAttendances.find(
-                            (a) => a.player_id === p.id
-                          );
-                          const rsvp = att?.rsvp_status || "none";
-                          const isAttended = att?.attended === 1;
-                          const isPaid = att?.paid === 1;
-                          const isMe = session.playerId === p.id;
-                          const canToggle = isManager || isMe;
-
-                          return (
-                            <div
-                              key={p.id}
-                              className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 transition ${isMe
-                                  ? "ring-2 ring-gold-500 border-navy-600 bg-amber-50/70 shadow-xs"
-                                  : rsvp === "registered"
-                                    ? "bg-emerald-50/70 border-emerald-300"
-                                    : rsvp === "absent_notice"
-                                      ? "bg-rose-50/70 border-rose-300"
-                                      : "bg-white border-slate-200"
-                                }`}
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <div className="relative shrink-0">
-                                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img
-                                    src={
-                                      p.avatar_url || "/uploads/avatars/member-1.jpg"
-                                    }
-                                    alt={p.full_name}
-                                    loading="lazy"
-                                    className="h-10 w-10 rounded-lg object-cover object-top border border-navy-600"
-                                  />
-                                  <span className="absolute -bottom-1 -right-1 rounded bg-navy-600 text-gold-300 px-1 text-[9px] font-extrabold tabular-nums">
-                                    #{p.jersey_number ?? "-"}
-                                  </span>
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    <p className="text-xs sm:text-sm font-bold text-ink-primary truncate">
-                                      {p.full_name}
-                                    </p>
-                                    {isMe && (
-                                      <Badge variant="gold">BẠN</Badge>
-                                    )}
-                                  </div>
-                                  <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                                    <span className="text-[11px] text-slate-600 font-medium">
-                                      {p.short_name}
-                                    </span>
-                                    <PositionBadge position={p.position} />
-                                    {/* Hiển thị tách biệt Attended & Paid (không gộp với RSVP) */}
-                                    {isAttended && (
-                                      <Badge variant="info">Đã ra sân</Badge>
-                                    )}
-                                    {isPaid ? (
-                                      <Badge variant="success">Đã nộp quỹ</Badge>
-                                    ) : isAttended ? (
-                                      <Badge variant="warning">Chưa nộp</Badge>
-                                    ) : null}
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-1 shrink-0">
-                                <button
-                                  type="button"
-                                  disabled={!canToggle || isSaving}
-                                  aria-pressed={rsvp === "registered"}
-                                  aria-label={`Điểm danh Có mặt cho ${p.full_name}`}
-                                  onClick={() =>
-                                    handleSetRsvp(
-                                      p.id,
-                                      rsvp === "registered" ? "none" : "registered"
-                                    )
-                                  }
-                                  className={`min-h-11 md:min-h-9 px-2.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition ${!canToggle
-                                      ? "opacity-70 cursor-default"
-                                      : "cursor-pointer"
-                                    } ${rsvp === "registered"
-                                      ? "bg-emerald-600 text-white"
-                                      : "bg-slate-100 text-slate-700 hover:bg-emerald-100 hover:text-emerald-800"
-                                    }`}
-                                >
-                                  <CheckCircle2 className="h-3.5 w-3.5" />
-                                  <span>Có mặt</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  disabled={!canToggle || isSaving}
-                                  aria-pressed={rsvp === "absent_notice"}
-                                  aria-label={`Báo vắng cho ${p.full_name}`}
-                                  onClick={() =>
-                                    handleSetRsvp(
-                                      p.id,
-                                      rsvp === "absent_notice"
-                                        ? "none"
-                                        : "absent_notice"
-                                    )
-                                  }
-                                  title="Báo vắng trận này"
-                                  className={`min-h-11 min-w-11 md:min-h-9 md:min-w-9 inline-flex items-center justify-center px-2 py-1.5 rounded-lg text-xs font-bold transition ${!canToggle
-                                      ? "opacity-70 cursor-default"
-                                      : "cursor-pointer"
-                                    } ${rsvp === "absent_notice"
-                                      ? "bg-rose-600 text-white"
-                                      : "bg-slate-100 text-slate-500 hover:bg-rose-100 hover:text-rose-700"
-                                    }`}
-                                >
-                                  <XCircle className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  })()}
+                      ))}
+                    </ul>
+                  ) : (
+                    <EmptyState
+                      title="Không có cầu thủ phù hợp"
+                      description="Thử thay đổi bộ lọc điểm danh hoặc từ khoá tìm kiếm."
+                    />
+                  )}
                 </>
               )}
             </section>

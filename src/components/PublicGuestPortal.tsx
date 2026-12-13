@@ -19,6 +19,7 @@ import {
   isCompletedMatch,
   isUpcomingMatch,
 } from "@/lib/teamStatistics";
+import { normalizeRosterTerm } from "@/lib/format";
 import { shouldShowBannerAt } from "@/lib/sponsors";
 import {
   CLUB_ACTIVITIES_POSTS,
@@ -42,10 +43,6 @@ import { SponsorsFooter } from "./guest/SponsorsFooter";
 interface PublicGuestPortalProps {
   data: FullAppData;
   onOpenLogin: () => void;
-}
-
-function normalizeRosterTerm(value: string): string {
-  return value.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
 }
 
 export function PublicGuestPortal({

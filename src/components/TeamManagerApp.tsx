@@ -912,6 +912,11 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
             session={session}
             onMutate={handleMutate}
             isSaving={isSaving}
+            onSaveRosterRsvp={(matchId, playerId, choice) => executeMutation("set_rsvp", {
+              match_id: matchId,
+              player_id: playerId,
+              rsvp_status: choice,
+            }, false)}
             onGoToCollection={
               session.role === "manager"
                 ? () => setActiveTab("collection")

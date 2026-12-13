@@ -20,6 +20,10 @@ export function formatDateVN(isoDate: string): string {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
+export function normalizeRosterTerm(value: string): string {
+  return value.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
+}
+
 export const VIET_BANKS = [
   { bin: "970422", shortName: "MB Bank", fullName: "Ngân hàng TMCP Quân Đội (MB)" },
   { bin: "970436", shortName: "Vietcombank", fullName: "Ngân hàng TMCP Ngoại thương VN (VCB)" },
