@@ -60,7 +60,7 @@ interface ScheduleTabProps {
   isSaving: boolean;
   rsvp: PlayerRsvpState;
   onSaveRosterRsvp: (matchId: number, playerId: number, choice: TeamRsvpChoice) => Promise<{ ok: boolean; error?: string }>;
-  onGoToCollection?: () => void;
+  onGoToCollection?: (matchId?: number) => void;
 }
 
 const POSITIONS = ["Thủ môn", "Hậu vệ", "Tiền vệ", "Tiền đạo", "Đa năng"];
@@ -613,7 +613,7 @@ export function ScheduleTab({
           {isManager && onGoToCollection && (
             <button
               type="button"
-              onClick={onGoToCollection}
+              onClick={() => onGoToCollection(spaceMode === "upcoming" ? activeMatch?.id : undefined)}
               className="inline-flex items-center gap-1.5 min-h-11 md:min-h-10 rounded-lg border border-navy-600/30 bg-slate-50 px-3.5 py-2 text-xs font-bold text-navy-600 hover:bg-slate-100 transition"
             >
               <Wallet className="h-4 w-4 text-brand-sky" />
@@ -1402,6 +1402,16 @@ export function ScheduleTab({
       >
         {selectedFinishedMatch && (
           <div className="space-y-4">
+            {isManager && onGoToCollection && (
+              <button
+                type="button"
+                onClick={() => onGoToCollection(selectedFinishedMatch.id)}
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-navy-600/30 bg-slate-50 px-3.5 py-2 text-sm font-bold text-navy-600 hover:bg-slate-100"
+              >
+                <Wallet className="h-4 w-4" aria-hidden="true" />
+                Mở phiếu thu trận này
+              </button>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-100 p-3 text-xs">
               <span>
                 Sân: <strong>{selectedFinishedMatch.venue}</strong>
