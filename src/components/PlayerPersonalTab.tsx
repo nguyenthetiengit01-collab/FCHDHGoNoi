@@ -6,8 +6,6 @@ import {
   Clock,
   QrCode,
   Calendar,
-  BellRing,
-  XCircle,
   KeyRound,
   Edit3,
   Eye,
@@ -19,7 +17,6 @@ import type {
   FullAppData,
   AuthSession,
   MutateActionFn,
-  RsvpStatus,
 } from "@/types/app";
 import { OFFICIAL_QR_URL } from "@/types/app";
 import { formatVND, formatDateVN } from "@/lib/format";
@@ -32,6 +29,7 @@ import { resolvePublicMediaUpload } from "@/lib/media/clientUpload";
 import { ModalDialog } from "./ModalDialog";
 import { Button, FormField, Input } from "./ui";
 import { PlayerProfileEditor } from "./shared/PlayerProfileEditor";
+import { PlayerRsvpCard, type PlayerRsvpState } from "./shared/PlayerRsvpCard";
 import { PlayerGalleryManager } from "./shared/PlayerGalleryManager";
 import {
   ImageLightboxModal,
@@ -53,6 +51,7 @@ interface PlayerPersonalTabProps {
   session: AuthSession;
   onMutate: MutateActionFn;
   isSaving: boolean;
+  rsvp: PlayerRsvpState;
 }
 
 const POSITIONS = ["Thủ môn", "Hậu vệ", "Tiền vệ", "Tiền đạo", "Đa năng"];
@@ -66,11 +65,13 @@ export function PlayerPersonalTab({
   session,
   onMutate,
   isSaving,
+  rsvp,
 }: PlayerPersonalTabProps) {
   const { players, matches, attendances } = data;
   const me = players.find((p) => p.id === session.playerId);
-  const latestMatch = matches.filter(isUpcomingMatch).at(-1);
-  useRsvpFlowOpen(me && session.role === "player" ? latestMatch?.id : undefined);
+  const openRsvpMatches = matches.filter(isUpcomingMatch);
+  const activeMatch = openRsvpMatches.find((match) => match.id === rsvp.selectedMatchId) ?? openRsvpMatches.at(-1);
+  useRsvpFlowOpen(me && session.role === "player" ? activeMatch?.id : undefined);
 
   // State cho Modal sửa thông tin & ảnh hồ sơ cá nhân
   const [profileModalOpen, setProfileModalOpen] = useState(false);
@@ -282,17 +283,6 @@ export function PlayerPersonalTab({
     .filter((a) => a.paid === 1)
     .reduce((s, a) => s + a.amount, 0);
 
-  const latestAtt = myAtts.find((a) => a.match_id === latestMatch?.id);
-
-  const handleSetRsvp = async (rsvpStatus: RsvpStatus) => {
-    if (!latestMatch) return;
-    await onMutate("set_rsvp", {
-      match_id: latestMatch.id,
-      player_id: me.id,
-      rsvp_status: rsvpStatus,
-    });
-  };
-
   return (
     <div className="space-y-6">
       {/* THẺ VẬN ĐỘNG VIÊN CÁ NHÂN (DEEP MODULE: BROADCAST ATHLETE CARD) */}
@@ -367,61 +357,14 @@ export function PlayerPersonalTab({
 
       <PlayerInsights />
 
-      {/* Điểm danh nhanh cho trận tuần hiện tại */}
-      {latestMatch && (
-        <section className="rounded-xl bg-white p-4 sm:p-5 border-2 border-royal-600 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
-          <div className="flex items-start gap-3">
-            <BellRing className="h-5 w-5 text-royal-600 shrink-0 mt-0.5" />
-            <div>
-              <span className="text-xs font-extrabold uppercase tracking-wider text-brand-sky">
-                Điểm Danh Lịch Thi Đấu Tuần Này
-              </span>
-              <h3 className="text-base font-extrabold text-slate-900 mt-0.5">
-                {latestMatch.label} — {latestMatch.kickoff_time} ngày{" "}
-                {formatDateVN(latestMatch.match_date)} ({latestMatch.venue})
-              </h3>
-              <p role="status" className="text-xs text-slate-600 mt-0.5">
-                Trạng thái điểm danh của bạn:{" "}
-                <strong className="text-slate-900">
-                  {latestAtt?.rsvp_status === "registered"
-                    ? "✅ Đã đăng ký tham gia"
-                    : latestAtt?.rsvp_status === "absent_notice"
-                      ? "❌ Đã báo vắng"
-                      : "⏳ Chưa phản hồi"}
-                </strong>
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled={isSaving}
-              aria-pressed={latestAtt?.rsvp_status === "registered"}
-              onClick={() => handleSetRsvp("registered")}
-              className={`inline-flex min-h-11 md:min-h-10 items-center gap-1.5 rounded-lg px-4 py-2.5 text-xs font-extrabold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-light ${latestAtt?.rsvp_status === "registered"
-                  ? "bg-emerald-700 text-white"
-                  : "bg-slate-100 text-slate-800 hover:bg-emerald-100"
-                }`}
-            >
-              <CheckCircle2 className="h-4 w-4" />
-              <span>Có Mặt</span>
-            </button>
-            <button
-              type="button"
-              disabled={isSaving}
-              aria-pressed={latestAtt?.rsvp_status === "absent_notice"}
-              onClick={() => handleSetRsvp("absent_notice")}
-              className={`inline-flex min-h-11 md:min-h-10 items-center gap-1.5 rounded-lg px-3.5 py-2.5 text-xs font-bold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-light ${latestAtt?.rsvp_status === "absent_notice"
-                  ? "bg-rose-600 text-white"
-                  : "bg-slate-100 text-slate-700 hover:bg-rose-100"
-                }`}
-            >
-              <XCircle className="h-4 w-4" />
-              <span>Báo Vắng</span>
-            </button>
-          </div>
-        </section>
+      {activeMatch && (
+        <PlayerRsvpCard
+          match={activeMatch}
+          matches={openRsvpMatches}
+          status={myAtts.find((attendance) => attendance.match_id === activeMatch.id)?.rsvp_status}
+          rsvp={rsvp}
+          disabled={isSaving}
+        />
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
