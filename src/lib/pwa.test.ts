@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import manifest from "../app/manifest";
 
@@ -24,18 +25,16 @@ describe("PWA manifest & assets", () => {
   });
 
   it("provides generated PNG icons for Android and iOS", () => {
-    const requiredIcons = [
-      "public/icons/icon-192.png",
-      "public/icons/icon-512.png",
-      "public/icons/icon-maskable-512.png",
-      "public/icons/apple-touch-icon.png",
-    ];
-
-    for (const relPath of requiredIcons) {
-      const fullPath = path.join(ROOT_DIR, relPath);
-      expect(fs.existsSync(fullPath)).toBe(true);
-      const stat = fs.statSync(fullPath);
-      expect(stat.size).toBeGreaterThan(1000);
+    const requiredIcons = {
+      "icon-192.png": 192,
+      "icon-512.png": 512,
+      "icon-maskable-512.png": 512,
+      "apple-touch-icon.png": 180,
+    };
+    for (const [filename, size] of Object.entries(requiredIcons)) {
+      const png = fs.readFileSync(path.join(ROOT_DIR, "public/icons", filename));
+      expect(png.toString("ascii", 1, 4)).toBe("PNG");
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([size, size]);
     }
   });
 });
@@ -50,11 +49,46 @@ describe("Service Worker cache security invariants", () => {
     expect(swSource).toMatch(/url\.pathname\.startsWith\("\/api\/"\)/);
   });
 
-  it("pre-caches /offline and falls back to /offline for navigation requests without caching HTML", () => {
-    expect(swSource).toMatch(/OFFLINE_URL\s*=\s*"\/offline"/);
-    expect(swSource).toMatch(/PRECACHE_URLS\s*=\s*\[[\s\S]*OFFLINE_URL/);
-    expect(swSource).toMatch(/request\.mode\s*===\s*"navigate"/);
-    expect(swSource).toMatch(/caches\.match\(OFFLINE_URL\)/);
+  function worker(cacheStorage: Partial<CacheStorage>) {
+    const handlers = new Map<string, (event: object) => void>();
+    runInNewContext(swSource, {
+      URL,
+      fetch: async () => { throw new Error("offline"); },
+      caches: cacheStorage,
+      self: {
+        location: { origin: "https://qa.invalid" },
+        addEventListener: handlers.set.bind(handlers),
+      },
+    });
+    return handlers;
+  }
+
+  it("rejects an incomplete offline installation instead of replacing the active worker", async () => {
+    const cache = {
+      addAll: async () => { throw new Error("unavailable"); },
+    };
+    const handlers = worker({ open: async () => cache as unknown as Cache });
+    let installation: Promise<void> | undefined;
+    handlers.get("install")!({ waitUntil: (promise: Promise<void>) => { installation = promise; } });
+    await expect(installation).rejects.toThrow("unavailable");
+  });
+
+  it("serves only the current offline document, never a fallback from another cache", async () => {
+    const matches: unknown[] = [];
+    const offline = new Response("offline");
+    const handlers = worker({
+      match: async (key, options) => {
+        matches.push([key, options?.cacheName]);
+        return offline;
+      },
+    });
+    let result: Promise<Response> | undefined;
+    handlers.get("fetch")!({
+      request: { url: "https://qa.invalid/hoat-dong", method: "GET", mode: "navigate" },
+      respondWith: (promise: Promise<Response>) => { result = promise; },
+    });
+    await expect(result).resolves.toBe(offline);
+    expect(matches).toEqual([["/offline", expect.stringMatching(/^fc-gonoi-static-/)]]);
   });
 
   it("supports immediate activation via SKIP_WAITING message", () => {

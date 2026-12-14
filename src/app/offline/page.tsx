@@ -6,7 +6,7 @@ import { Home, RefreshCw, WifiOff } from "lucide-react";
 
 export default function OfflinePage() {
   return (
-    <div className="min-h-screen bg-navy-950 text-slate-100 flex items-center justify-center p-4">
+    <div className="min-h-dvh bg-navy-950 text-slate-100 flex items-center justify-center p-4">
       <a href="#main-content" className="skip-link">
         Bỏ qua điều hướng, tới nội dung chính
       </a>
@@ -40,7 +40,7 @@ export default function OfflinePage() {
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-gold-500 hover:bg-gold-300 text-navy-950 text-xs font-extrabold uppercase tracking-wider transition"
+            className="min-h-11 w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-gold-500 hover:bg-gold-300 text-navy-950 text-xs font-extrabold uppercase tracking-wider transition"
           >
             <RefreshCw className="h-4 w-4" />
             Thử tải lại
@@ -48,7 +48,7 @@ export default function OfflinePage() {
 
           <Link
             href="/"
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-navy-700 hover:bg-[#11315f] border border-white/15 text-white text-xs font-bold uppercase tracking-wider transition"
+            className="min-h-11 w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-navy-700 hover:bg-[#11315f] border border-white/15 text-white text-xs font-bold uppercase tracking-wider transition"
           >
             <Home className="h-4 w-4" />
             Về trang chủ

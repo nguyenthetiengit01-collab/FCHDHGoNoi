@@ -1,9 +1,11 @@
-const CACHE_VERSION = "fc-gonoi-static-v1";
+const CACHE_PREFIX = "fc-gonoi-static-";
+const CACHE_VERSION = CACHE_PREFIX + "v2";
 const OFFLINE_URL = "/offline";
 const PRECACHE_URLS = [
   OFFLINE_URL,
   "/icons/icon-192.png",
   "/icons/icon-512.png",
+  "/icons/icon-maskable-512.png",
   "/icons/apple-touch-icon.png",
   "/images/logo.jpg",
 ];
@@ -13,18 +15,23 @@ self.addEventListener("install", (event) => {
     caches
       .open(CACHE_VERSION)
       .then(async (cache) => {
-        await cache.addAll(PRECACHE_URLS);
+        // A failed offline shell must not replace a working installation.
+        await cache.addAll([OFFLINE_URL]);
+        await Promise.allSettled(PRECACHE_URLS.slice(1).map((url) => cache.add(url)));
         const offlineRes = await cache.match(OFFLINE_URL);
-        if (offlineRes) {
-          const html = await offlineRes.text();
-          const staticMatches = html.match(/\/_next\/static\/[^"'\s<>]+\.(?:js|css)/g) || [];
-          const uniqueAssets = [...new Set(staticMatches)];
-          if (uniqueAssets.length > 0) {
-            await cache.addAll(uniqueAssets);
+        if (!offlineRes || offlineRes.redirected || !offlineRes.headers.get("content-type")?.includes("text/html")) {
+          throw new Error("Offline document unavailable");
+        }
+        const html = await offlineRes.text();
+        const assets = new Set();
+        for (const match of html.matchAll(/(?:src|href)="(\/_next\/static\/[^"<>\s]+)"/g)) {
+          const url = new URL(match[1].replaceAll("&amp;", "&"), self.location.origin);
+          if (url.pathname.startsWith("/_next/static/") && /\.(js|css)$/.test(url.pathname)) {
+            assets.add(url.href);
           }
         }
+        if (assets.size) await cache.addAll([...assets]);
       })
-      .catch(() => undefined)
   );
 });
 
@@ -35,7 +42,7 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_VERSION)
+            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_VERSION)
             .map((key) => caches.delete(key))
         )
       )
@@ -45,7 +52,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") {
-    self.skipWaiting();
+    event.waitUntil(self.skipWaiting());
   }
 });
 
@@ -75,7 +82,7 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request).catch(async () => {
-        const cachedOffline = await caches.match(OFFLINE_URL);
+        const cachedOffline = await caches.match(OFFLINE_URL, { cacheName: CACHE_VERSION });
         if (cachedOffline) return cachedOffline;
         return new Response(
           "Không có kết nối mạng. Vui lòng kiểm tra Internet và thử lại.",

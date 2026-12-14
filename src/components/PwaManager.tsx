@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Download, RefreshCw, X } from "lucide-react";
 import { trackProductEvent } from "@/lib/analytics/clientTracker";
@@ -25,6 +25,7 @@ interface BeforeInstallPromptEvent extends Event {
 const INSTALL_DISMISSED_KEY = "fc_gonoi_pwa_install_dismissed";
 
 export function PwaManager() {
+  const requestedUpdate = useRef<ServiceWorker | null>(null);
   const pathname = usePathname();
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
@@ -54,6 +55,8 @@ export function PwaManager() {
     if (typeof window === "undefined") return;
 
     const handleBeforeInstall = (e: Event) => {
+      if (window.matchMedia("(display-mode: standalone)").matches ||
+          (navigator as Navigator & { standalone?: boolean }).standalone) return;
       e.preventDefault();
       const promptEvent = e as BeforeInstallPromptEvent;
       setInstallPrompt(promptEvent);
@@ -74,40 +77,42 @@ export function PwaManager() {
     window.addEventListener("beforeinstallprompt", handleBeforeInstall);
     window.addEventListener("appinstalled", handleAppInstalled);
 
-    let refreshing = false;
+    const listeners = new AbortController();
+    const { signal } = listeners;
     const handleControllerChange = () => {
-      if (refreshing) return;
-      refreshing = true;
+      // First installation and updates from another tab must preserve unsaved edits.
+      setShowUpdateBanner(false);
+      setWaitingWorker(null);
+      if (!requestedUpdate.current || navigator.serviceWorker.controller !== requestedUpdate.current) return;
+      requestedUpdate.current = null;
       window.location.reload();
     };
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.addEventListener(
         "controllerchange",
-        handleControllerChange
+        handleControllerChange,
+        { signal }
       );
 
       navigator.serviceWorker
         .register("/sw.js", { scope: "/" })
         .then((registration) => {
-          if (registration.waiting) {
-            setWaitingWorker(registration.waiting);
-            setShowUpdateBanner(true);
-          }
-
-          registration.addEventListener("updatefound", () => {
-            const installing = registration.installing;
-            if (!installing) return;
-            installing.addEventListener("statechange", () => {
-              if (
-                installing.state === "installed" &&
-                navigator.serviceWorker.controller
-              ) {
-                setWaitingWorker(installing);
+          if (signal.aborted) return;
+          const watchWorker = () => {
+            const worker = registration.waiting ?? registration.installing;
+            if (!worker) return;
+            const checkState = () => {
+              if (worker.state === "installed" && navigator.serviceWorker.controller) {
+                setWaitingWorker(worker);
                 setShowUpdateBanner(true);
               }
-            });
-          });
+            };
+            worker.addEventListener("statechange", checkState, { signal });
+            checkState();
+          };
+          registration.addEventListener("updatefound", watchWorker, { signal });
+          watchWorker();
         })
         .catch(() => {
           // Bỏ qua lỗi đăng ký SW trên trình duyệt không hỗ trợ
@@ -117,21 +122,20 @@ export function PwaManager() {
     return () => {
       window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
       window.removeEventListener("appinstalled", handleAppInstalled);
-      if ("serviceWorker" in navigator) {
-        navigator.serviceWorker.removeEventListener(
-          "controllerchange",
-          handleControllerChange
-        );
-      }
+      listeners.abort();
     };
   }, []);
 
   const handleInstallClick = async () => {
     if (!installPrompt) return;
-    await installPrompt.prompt();
-    await installPrompt.userChoice;
     setShowInstallBanner(false);
     setInstallPrompt(null);
+    try {
+      await installPrompt.prompt();
+      await installPrompt.userChoice;
+    } catch {
+      // A browser can revoke a one-use prompt before it is opened.
+    }
   };
 
   const handleDismissInstall = () => {
@@ -145,6 +149,7 @@ export function PwaManager() {
 
   const handleApplyUpdate = () => {
     if (!waitingWorker) return;
+    requestedUpdate.current = waitingWorker;
     waitingWorker.postMessage({ type: "SKIP_WAITING" });
     setShowUpdateBanner(false);
   };
@@ -152,7 +157,7 @@ export function PwaManager() {
   if (!showUpdateBanner && !showInstallBanner) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-96 z-50 space-y-2 pointer-events-none">
+    <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-4 right-4 left-4 sm:left-auto sm:w-96 z-50 space-y-2 pointer-events-none">
       {showUpdateBanner && (
         <div className="pointer-events-auto rounded-xl bg-navy-900 border border-gold-500/70 p-4 shadow-2xl text-slate-100 flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -160,7 +165,7 @@ export function PwaManager() {
               Có phiên bản mới
             </div>
             <p className="text-xs text-slate-300 mt-0.5">
-              Cập nhật ngay để dùng dữ liệu và giao diện mới nhất.
+              Hãy lưu thay đổi trước khi tải lại trang.
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -184,13 +189,13 @@ export function PwaManager() {
         </div>
       )}
 
-      {showInstallBanner && (
+      {showInstallBanner && !showUpdateBanner && (
         <div className="pointer-events-auto rounded-xl bg-navy-900 border border-white/15 p-3 sm:p-3.5 shadow-2xl text-slate-100 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-xs font-bold text-white truncate">
+            <div className="text-xs font-bold text-white">
               Cài đặt ứng dụng FC Gò Nổi
             </div>
-            <p className="text-[11px] text-slate-300 truncate">
+            <p className="text-[11px] text-slate-300">
               Mở nhanh lịch đấu &amp; quỹ đội ngay từ màn hình chính
             </p>
           </div>

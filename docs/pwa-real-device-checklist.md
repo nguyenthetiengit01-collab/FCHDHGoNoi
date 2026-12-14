@@ -13,6 +13,14 @@ Tài liệu phân biệt rõ **kiểm thử tự động (Playwright/Vitest)** v
 
 ---
 
+### Kiểm tra bản tích hợp trên máy phát triển
+
+Chạy `npm run test:e2e -- pwa-offline.spec.ts force-must-change-pin.spec.ts` để kiểm tra nhanh. Chạy toàn bộ Playwright trên mã nguồn ổn định sau khi kết thúc build và Vitest để tránh Next.js tải lại trang giữa thao tác.
+
+- Chromium ở 360 và 390 px dùng service worker thật. Lần cài đầu giữ nguyên trang, không xoá cache khác và không lưu phản hồi API. Khi mất mạng, truy cập trang hoạt động phải hiện trang ngoại tuyến. Khi có mạng, chọn **Thử tải lại** phải trở về đúng trang hoạt động.
+- Bài cập nhật dùng URL script thử nghiệm trên localhost. Chỉ tab chọn **Cập nhật** mới được tải lại. Khi nghiệm thu bằng máy thật, mở thêm một tab có dữ liệu nhập dở để kiểm tra tab đó không tự tải lại.
+- Vitest kiểm tra kích thước PNG và xử lý khi cài trang ngoại tuyến thất bại. Kết quả này không xác nhận hình dạng biểu tượng trên launcher thật.
+
 ## 2. Checklist Thiết Bị Thật — Android (Chrome)
 *Mở `https://fchdhgonoi.vercel.app/` trên Chrome Android mới nhất:*
 
@@ -20,7 +28,7 @@ Tài liệu phân biệt rõ **kiểm thử tự động (Playwright/Vitest)** v
 - [ ] **Icon & Maskable**: Biểu tượng FC HĐH Gò Nổi hiển thị tròn/bo góc đúng safe-zone trên launcher Android (không bị cắt viền logo).
 - [ ] **Chế độ Standalone**: Mở từ màn hình chính không còn thanh URL trình duyệt, thanh trạng thái dùng màu `#040e1a`.
 - [ ] **Chế độ Offline**: Bật chế độ Máy bay → mở lại app hoặc chuyển trang bất kỳ → hiển thị trang **"BẠN ĐANG NGOẠI TUYẾN"** và nút **"THỬ TẢI LẠI"** hoạt động khi bật mạng lại.
-- [ ] **Cập nhật phiên bản mới**: Khi có bản SW mới ở trạng thái `waiting`, banner cập nhật hiển thị ở góc dưới phải và tải lại mượt khi bấm cập nhật.
+- [ ] **Cập nhật phiên bản mới**: Khi có bản SW mới ở trạng thái `waiting`, thông báo nằm phía trên thanh điều hướng, không che nút và chỉ tải lại khi bấm **Cập nhật**.
 
 ---
 
@@ -31,3 +39,16 @@ Tài liệu phân biệt rõ **kiểm thử tự động (Playwright/Vitest)** v
 - [ ] **Chế độ Standalone**: Mở từ màn hình chính chạy full-screen (`apple-mobile-web-app-capable`), status bar `black-translucent` đọc rõ chữ.
 - [ ] **Điều hướng & Chạm**: Toàn bộ nút, menu, form đăng nhập và bảng báo cáo tài chính thao tác mượt, không bị che khuất bởi notch/home indicator.
 - [ ] **Chế độ Offline**: Bật chế độ Máy bay → điều hướng trang → hiển thị trang fallback `/offline` và khôi phục bình thường khi có mạng.
+
+---
+
+## 4. Đổi PIN bắt buộc trên thiết bị thật
+
+Dùng tài khoản QA được phép thử trên đúng môi trường. Không lưu PIN, mã phiên hay ảnh chứa thông tin cá nhân trong biên bản.
+
+- [ ] Tài khoản đang buộc đổi PIN chỉ vào được biểu mẫu hoặc đăng xuất. Tải lại vẫn bị khoá.
+- [ ] Khi mở bàn phím, cuộn được đến nút lưu và đọc được báo lỗi. PIN trùng mã hiện tại bị từ chối.
+- [ ] Ngắt mạng trước khi gửi. Tài khoản vẫn bị khoá. Kết nối lại và thử lại với mã mới, xác nhận chỉ mở khoá sau khi lưu thành công.
+- [ ] Đăng xuất, đăng nhập lại bằng mã mới và kiểm tra không còn yêu cầu đổi PIN.
+
+Ghi riêng từng lần kiểm tra theo môi trường, commit, thiết bị, phiên bản hệ điều hành, trình duyệt, kết quả và bước gặp lỗi. Chỉ đánh dấu mục đã trực tiếp kiểm tra.

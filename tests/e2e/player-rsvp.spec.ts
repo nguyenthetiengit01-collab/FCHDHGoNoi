@@ -1,23 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
+import { loginQaMember } from "./qaLogin";
+import { expect, test } from "@playwright/test";
 import { DatabaseSync } from "node:sqlite";
 import { validateQaPaths } from "./qaPaths";
 
 const firstMatch = "Trận QA Sắp Tới";
 const secondMatch = "Trận QA Mở Điểm Danh Thứ Hai";
 const secondMatchId = 31;
-
-async function loginPlayer(page: Page) {
-  await page.goto("/", { waitUntil: "load" });
-  const login = page.getByRole("button", { name: "Đăng nhập", exact: true });
-  const username = page.locator("#login-username-field");
-  await expect(async () => {
-    if (!(await username.isVisible())) await login.click();
-    await username.fill("qaplayer2", { timeout: 2000 });
-    await page.locator('dialog input[type="password"]').fill("0000", { timeout: 2000 });
-  }).toPass();
-  await page.locator('dialog button[type="submit"]').click();
-  await expect(page.getByRole("button", { name: "Đăng xuất về Trang Khách" })).toBeVisible();
-}
 
 for (const viewport of [
   { width: 360, height: 800 },
@@ -37,7 +25,7 @@ for (const viewport of [
     const delayFailure = new Promise<void>((resolve) => { releaseFailure = resolve; });
     const attempts: Array<{ match_id: number; player_id: number; rsvp_status: string }> = [];
     try {
-      await loginPlayer(page);
+      await loginQaMember(page, "qaplayer2");
       await page.route("**/api/team", async (route) => {
         const request = route.request();
         const body = request.method() === "POST" ? request.postDataJSON() : null;

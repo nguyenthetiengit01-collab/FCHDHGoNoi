@@ -2,7 +2,12 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 
 let loginClientCount = 0;
 
-export async function loginQaMember(page: Page, username: string, pin = "0000") {
+export async function loginQaMember(
+  page: Page,
+  username: string,
+  pin = "0000",
+  destination: "workspace" | "change-pin" = "workspace"
+) {
   await page.goto("/", { waitUntil: "load" });
   const origin = new URL(page.url());
   if (origin.hostname !== "127.0.0.1") {
@@ -48,7 +53,10 @@ export async function loginQaMember(page: Page, username: string, pin = "0000") 
       { status: response.status(), success },
       "Đăng nhập QA (" + username + "), mã lỗi " + (code || "—")
     ).toEqual({ status: 200, success: true });
-    await expect(page.getByRole("button", { name: "Đăng xuất về Trang Khách" })).toBeVisible();
+    const ready = destination === "change-pin"
+      ? page.getByTestId("force-change-pin-modal")
+      : page.getByRole("button", { name: "Đăng xuất về Trang Khách" });
+    await expect(ready).toBeVisible();
   } finally {
     await page.unroute(authUrl, routeLogin);
   }

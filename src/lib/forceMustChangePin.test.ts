@@ -392,6 +392,20 @@ describe("Force must_change_pin Enforcement & Atomic PIN Change", () => {
     expect(afterFail.must_change_pin).toBe(1);
     expect(verifyPassword(tempPin, afterFail.pin_code)).toBe(true);
 
+    // Reusing the temporary PIN must leave the account locked even without client validation.
+    const reused = await postTeamRoute(new NextRequest(badOldReq.url, {
+      method: "POST",
+      headers: badOldReq.headers,
+      body: JSON.stringify({
+        action: "change_own_password",
+        payload: { player_id: 1, old_pin: tempPin, new_pin: tempPin },
+      }),
+    }));
+    expect(reused.status).toBe(400);
+    expect((await reused.json()).error).toContain("khác mã hiện tại");
+    expect(raw.prepare("SELECT must_change_pin, pin_code FROM players WHERE id = 1").get())
+      .toMatchObject({ must_change_pin: 1, pin_code: playerRow.pin_code });
+
     // Failed attempt: weak new PIN
     const weakNewReq = new NextRequest("http://localhost:3000/api/team", {
       method: "POST",
