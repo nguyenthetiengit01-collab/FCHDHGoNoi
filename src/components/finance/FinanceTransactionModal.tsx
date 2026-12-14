@@ -13,6 +13,7 @@ import { Button, ConfirmDialog, FormField, Input, Select } from "../ui";
 
 export interface FinanceTransactionModalProps {
   isSaving: boolean;
+  transactionSaveError: string | null;
   sponsors: Sponsor[];
   expModalOpen: boolean;
   setExpModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -55,6 +56,7 @@ export interface FinanceTransactionModalProps {
 
 export function FinanceTransactionModal({
   isSaving,
+  transactionSaveError,
   sponsors,
   expModalOpen,
   setExpModalOpen,
@@ -92,11 +94,18 @@ export function FinanceTransactionModal({
   setPendingResetExcel,
   onMutate,
 }: FinanceTransactionModalProps) {
+  const saveError = transactionSaveError && (
+    <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+      {transactionSaveError} Nội dung đã nhập vẫn được giữ.
+    </p>
+  );
+
   return (
     <>
       {/* Modal Thêm / Sửa Khoản Chi */}
       <ModalDialog
         isOpen={expModalOpen}
+        dismissDisabled={isSaving}
         onClose={() => {
           if (!isSaving) setExpModalOpen(false);
         }}
@@ -108,6 +117,7 @@ export function FinanceTransactionModal({
             <FormField label="Ngày chi" htmlFor="exp-date" required>
               <Input
                 id="exp-date"
+                disabled={isSaving}
                 name="expense_date"
                 type="date"
                 required
@@ -118,6 +128,7 @@ export function FinanceTransactionModal({
             <FormField label="Hạng Mục Chi" htmlFor="exp-cat">
               <Select
                 id="exp-cat"
+                disabled={isSaving}
                 name="category"
                 value={expCategory}
                 onChange={(e) => setExpCategory(e.target.value)}
@@ -134,6 +145,7 @@ export function FinanceTransactionModal({
           <FormField label="Nội dung chi tiết" htmlFor="exp-desc" required>
             <Input
               id="exp-desc"
+              disabled={isSaving}
               name="description"
               type="text"
               required
@@ -147,6 +159,7 @@ export function FinanceTransactionModal({
             <FormField label="Số tiền (VND)" htmlFor="exp-amount" required>
               <Input
                 id="exp-amount"
+                disabled={isSaving}
                 name="amount"
                 type="text"
                 inputMode="numeric"
@@ -162,6 +175,7 @@ export function FinanceTransactionModal({
             <FormField label="Người chi / Xác nhận" htmlFor="exp-payer">
               <Input
                 id="exp-payer"
+                disabled={isSaving}
                 name="payer"
                 type="text"
                 placeholder="VD: Tiếng - Vĩnh Lộc"
@@ -171,6 +185,7 @@ export function FinanceTransactionModal({
             </FormField>
           </div>
 
+          {saveError}
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200">
             <Button
               type="button"
@@ -188,7 +203,7 @@ export function FinanceTransactionModal({
               loading={isSaving}
               disabled={isSaving}
             >
-              Lưu Khoản Chi
+              {isSaving ? "Đang lưu…" : transactionSaveError ? "Thử lại" : "Lưu Khoản Chi"}
             </Button>
           </div>
         </form>
@@ -197,6 +212,7 @@ export function FinanceTransactionModal({
       {/* Modal Thêm / Sửa Khoản Thu Khác */}
       <ModalDialog
         isOpen={incModalOpen}
+        dismissDisabled={isSaving}
         onClose={() => {
           if (!isSaving) setIncModalOpen(false);
         }}
@@ -212,6 +228,7 @@ export function FinanceTransactionModal({
             <FormField label="Ngày thu" htmlFor="inc-date" required>
               <Input
                 id="inc-date"
+                disabled={isSaving}
                 name="income_date"
                 type="date"
                 required
@@ -226,6 +243,7 @@ export function FinanceTransactionModal({
             >
               <Input
                 id="inc-contributor"
+                disabled={isSaving}
                 name="contributor"
                 type="text"
                 required
@@ -243,6 +261,7 @@ export function FinanceTransactionModal({
             >
               <Input
                 id="inc-amount"
+                disabled={isSaving}
                 name="amount"
                 type="text"
                 inputMode="numeric"
@@ -266,6 +285,7 @@ export function FinanceTransactionModal({
                   >
                     <input
                       type="radio"
+                      disabled={isSaving}
                       name="fund_type"
                       value={ft}
                       checked={incFundType === ft}
@@ -283,6 +303,7 @@ export function FinanceTransactionModal({
             <FormField label="Liên kết Nhà tài trợ (tùy chọn)" htmlFor="inc-sponsor">
               <Select
                 id="inc-sponsor"
+                disabled={isSaving}
                 name="sponsor_id"
                 value={incSponsorId}
                 onChange={(e) => setIncSponsorId(e.target.value)}
@@ -300,6 +321,7 @@ export function FinanceTransactionModal({
           <FormField label="Ghi chú / Mục đích" htmlFor="inc-note">
             <Input
               id="inc-note"
+              disabled={isSaving}
               name="note"
               type="text"
               placeholder="Nội dung chi tiết..."
@@ -308,6 +330,7 @@ export function FinanceTransactionModal({
             />
           </FormField>
 
+          {saveError}
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200">
             <Button
               type="button"
@@ -325,7 +348,7 @@ export function FinanceTransactionModal({
               loading={isSaving}
               disabled={isSaving}
             >
-              Lưu Khoản Thu
+              {isSaving ? "Đang lưu…" : transactionSaveError ? "Thử lại" : "Lưu Khoản Thu"}
             </Button>
           </div>
         </form>

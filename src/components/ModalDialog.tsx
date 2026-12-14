@@ -9,6 +9,7 @@ export type ModalDialogSize = "sm" | "md" | "lg" | "xl";
 interface ModalDialogProps {
   isOpen: boolean;
   onClose: () => void;
+  dismissDisabled?: boolean;
   title: string;
   subtitle?: string;
   size?: ModalDialogSize;
@@ -26,6 +27,7 @@ const SIZE_DIALOG_CLASS: Record<ModalDialogSize, string> = {
 export function ModalDialog({
   isOpen,
   onClose,
+  dismissDisabled = false,
   title,
   subtitle,
   size = "md",
@@ -46,6 +48,7 @@ export function ModalDialog({
   useDialogA11y({
     isOpen,
     onClose,
+    dismissDisabled,
     containerRef: dialogRef,
   });
 
@@ -67,7 +70,7 @@ export function ModalDialog({
       ref={dialogRef}
       aria-labelledby={titleId}
       className={dialogClasses || undefined}
-      {...({ closedby: "any" } as React.DialogHTMLAttributes<HTMLDialogElement>)}
+      {...({ closedby: dismissDisabled ? "none" : "any" } as React.DialogHTMLAttributes<HTMLDialogElement>)}
       onPointerDown={(e) => {
         if (dialogRef.current) {
           pressedOutsideRef.current = isOutsideDialog(e, dialogRef.current);
@@ -75,6 +78,7 @@ export function ModalDialog({
       }}
       onPointerUp={(e) => {
         if (
+          !dismissDisabled &&
           dialogRef.current &&
           pressedOutsideRef.current &&
           isOutsideDialog(e, dialogRef.current)
@@ -115,6 +119,7 @@ export function ModalDialog({
             type="button"
             onClick={() => (dialogRef.current?.open ? dialogRef.current.close() : onClose())}
             aria-label="Đóng hộp thoại"
+            disabled={dismissDisabled}
             className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 ${
               isDark
                 ? "text-slate-300 hover:bg-white/10 hover:text-white ds-focus-dark"
