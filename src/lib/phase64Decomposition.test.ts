@@ -77,9 +77,10 @@ describe("Phase 6.4 – Component Decomposition & Token Consolidation", () => {
     const incomeSrc = readSrc("src/components/finance/OtherIncomeSection.tsx");
     const modalSrc = readSrc("src/components/finance/FinanceTransactionModal.tsx");
 
-    expect(expenseSrc).toContain("if (totalFiltered === 0) return formatVND(0);");
-    expect(expenseSrc).toContain("min-h-11 min-w-11 md:min-h-9 md:min-w-9");
-    expect(incomeSrc).toContain("min-h-11 min-w-11 md:min-h-9 md:min-w-9");
+    for (const section of [expenseSrc, incomeSrc]) {
+      expect(section).toMatch(/Tổng theo danh sách\s+\{formatVND\(\w+\)\}/);
+      expect(section).toContain("min-h-11 min-w-11 md:min-h-9 md:min-w-9");
+    }
     expect(modalSrc).toContain("<ModalDialog");
   });
 });
