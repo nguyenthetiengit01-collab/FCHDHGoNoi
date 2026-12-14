@@ -8,6 +8,7 @@ import {
   fetchAuthorizedTeamData,
   isValidFullAppData,
 } from "./sessionHydration";
+import { formatVND } from "./format";
 import { getPlayerPositionBadge } from "./athleteProfile";
 
 function makeBaseData(overrides: Partial<FullAppData> = {}): FullAppData {
@@ -482,12 +483,9 @@ describe("DEF-363C4-02 & Ledger Zero Formatting Static Checks", () => {
     expect(src).toContain("Ẩn xác nhận mật khẩu mới");
   });
 
-  it("ensures FinanceTab formats zero filtered expenses without negative-zero (-0)", () => {
-    const src = fs.readFileSync(
-      path.join(process.cwd(), "src/components/finance/ExpenseLedgerSection.tsx"),
-      "utf8"
-    );
-    expect(src).toContain("if (totalFiltered === 0) return formatVND(0);");
-    expect(src).toContain("totalFiltered > 0");
+  it("formats ledger totals in VND without adding a minus sign to zero or positive amounts", () => {
+    expect(formatVND(0)).toBe("0 đ");
+    expect(formatVND(-0)).toBe("0 đ");
+    expect(formatVND(1_250_000)).toBe("1.250.000 đ");
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Edit3, Search, Trash2, X, Zap } from "lucide-react";
+import { Edit3, Search, Trash2, Zap } from "lucide-react";
 import {
   EXPENSE_CATEGORIES,
   type ExpenseRecord,
@@ -9,7 +9,7 @@ import {
   type MutateActionFn,
 } from "@/types/app";
 import { formatDateVN, formatVND } from "@/lib/format";
-import { Badge, Button, Card, EmptyState, Input, Select } from "../ui";
+import { Badge, Button, Card, EmptyState, FormField, Input, Select } from "../ui";
 
 const VENUE_PRESETS = [
   { venue: "Sân Vĩnh Lộc", cost: 900000, shortLabel: "Vĩnh Lộc (900k)" },
@@ -79,6 +79,8 @@ export function ExpenseLedgerSection({
     const found = expenses.find((e) => e.id === payload.id);
     if (found) onRequestDeleteExpense(found);
   };
+
+  const total = filteredExpenses.reduce((sum, expense) => sum + expense.amount, 0);
 
   return (
         <div className="space-y-4">
@@ -214,6 +216,7 @@ export function ExpenseLedgerSection({
                 <button
                   key={cat}
                   type="button"
+                  aria-pressed={filterCategory === cat}
                   onClick={() => setFilterCategory(cat)}
                   className={`min-h-11 md:min-h-9 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
                     filterCategory === cat
@@ -226,8 +229,8 @@ export function ExpenseLedgerSection({
               ))}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-              <div className="sm:col-span-5 relative">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
+              <div className="lg:col-span-4 relative">
                 <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <Input
                   type="search"
@@ -238,60 +241,29 @@ export function ExpenseLedgerSection({
                   className="pl-9"
                 />
               </div>
-              <div className="sm:col-span-3">
-                <Input
-                  type="date"
-                  aria-label="Từ ngày"
-                  value={fromDate}
-                  onChange={(e) => setFromDate(e.target.value)}
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <Input
-                  type="date"
-                  aria-label="Đến ngày"
-                  value={toDate}
-                  onChange={(e) => setToDate(e.target.value)}
-                />
-              </div>
-              <div className="sm:col-span-1 flex justify-end">
-                {hasActiveFilters && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={clearAllFilters}
-                    aria-label="Xoá toàn bộ bộ lọc"
-                    title="Xoá bộ lọc"
-                    className="min-h-10"
-                  >
-                    <X className="h-4 w-4" />
+              <FormField label="Từ ngày" htmlFor="expense-filter-from" className="lg:col-span-3">
+                <Input id="expense-filter-from" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+              </FormField>
+              <FormField label="Đến ngày" htmlFor="expense-filter-to" className="lg:col-span-3">
+                <Input id="expense-filter-to" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+              </FormField>
+              {hasActiveFilters && (
+                <div className="lg:col-span-2">
+                  <Button type="button" variant="outline" size="sm" onClick={clearAllFilters}>
+                    Xoá bộ lọc
                   </Button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           </Card>
 
+          <div role="status" className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3">
+            <span className="text-sm font-semibold text-rose-950">{filteredExpenses.length} khoản chi</span>
+            <span className="text-sm font-bold tabular-nums text-rose-800">Tổng theo danh sách {formatVND(total)}</span>
+          </div>
+
           {/* Mobile Card List (< 768px) */}
           <div className="md:hidden space-y-2.5" aria-label="Sổ chi tiêu quỹ đội bóng (di động)">
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 flex items-center justify-between gap-3">
-              <span className="text-xs font-bold text-rose-950">
-                TỔNG CHI TIÊU ({filteredExpenses.length} khoản)
-              </span>
-              <span className="text-sm font-extrabold text-rose-700 tabular-nums whitespace-nowrap">
-                {(() => {
-                  const totalFiltered = filteredExpenses.reduce(
-                    (s, e) => s + e.amount,
-                    0
-                  );
-                  if (totalFiltered === 0) return formatVND(0);
-                  return totalFiltered > 0
-                    ? `-${formatVND(totalFiltered)}`
-                    : `+${formatVND(Math.abs(totalFiltered))}`;
-                })()}
-              </span>
-            </div>
-
             {filteredExpenses.map((exp, index) => (
               <Card key={exp.id} className="p-3.5 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
@@ -355,18 +327,6 @@ export function ExpenseLedgerSection({
               <EmptyState
                 title="Không tìm thấy khoản chi nào"
                 description="Thử thay đổi bộ lọc hạng mục, khoảng thời gian hoặc từ khóa tìm kiếm."
-                action={
-                  hasActiveFilters ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={clearAllFilters}
-                    >
-                      Xoá bộ lọc
-                    </Button>
-                  ) : undefined
-                }
               />
             )}
           </div>
@@ -392,24 +352,6 @@ export function ExpenseLedgerSection({
                     Người Chi / Xác Nhận
                   </th>
                   <th scope="col" className="px-3.5 py-3 font-bold text-right">Thao tác</th>
-                </tr>
-                <tr className="bg-rose-50 text-rose-950 font-bold border-b border-rose-200">
-                  <td colSpan={4} className="px-3.5 py-2.5 text-right">
-                    TỔNG CHI TIÊU ({filteredExpenses.length} khoản):
-                  </td>
-                  <td className="px-3.5 py-2.5 text-right text-rose-700 font-extrabold text-sm tabular-nums">
-                    {(() => {
-                      const totalFiltered = filteredExpenses.reduce(
-                        (s, e) => s + e.amount,
-                        0
-                      );
-                      if (totalFiltered === 0) return formatVND(0);
-                      return totalFiltered > 0
-                        ? `-${formatVND(totalFiltered)}`
-                        : `+${formatVND(Math.abs(totalFiltered))}`;
-                    })()}
-                  </td>
-                  <td colSpan={2} />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -473,18 +415,6 @@ export function ExpenseLedgerSection({
                       <EmptyState
                         title="Không tìm thấy khoản chi nào"
                         description="Thử thay đổi bộ lọc hạng mục, khoảng thời gian hoặc từ khóa tìm kiếm."
-                        action={
-                          hasActiveFilters ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={clearAllFilters}
-                            >
-                              Xoá bộ lọc
-                            </Button>
-                          ) : undefined
-                        }
                       />
                     </td>
                   </tr>

@@ -49,9 +49,12 @@ export function FinanceTab({ data, onMutate, onSaveTransaction, isSaving }: Fina
   );
   const [filterCategory, setFilterCategory] = useState<string>("Tất cả");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [fromDate, setFromDate] = useState<string>("");
-  const [toDate, setToDate] = useState<string>("");
+  const [expenseFromDate, setExpenseFromDate] = useState<string>("");
+  const [expenseToDate, setExpenseToDate] = useState<string>("");
   const [incomeSearch, setIncomeSearch] = useState<string>("");
+  const [incomeFromDate, setIncomeFromDate] = useState("");
+  const [incomeToDate, setIncomeToDate] = useState("");
+  const [incomeFundType, setIncomeFundType] = useState("");
 
   const [pendingDelete, setPendingDelete] = useState<{
     kind: "expense" | "income";
@@ -237,8 +240,8 @@ export function FinanceTab({ data, onMutate, onSaveTransaction, isSaving }: Fina
         if (filterCategory !== "Tất cả" && e.category !== filterCategory) {
           return false;
         }
-        if (fromDate && e.expense_date < fromDate) return false;
-        if (toDate && e.expense_date > toDate) return false;
+        if (expenseFromDate && e.expense_date < expenseFromDate) return false;
+        if (expenseToDate && e.expense_date > expenseToDate) return false;
         if (!q) return true;
         return (
           e.description.toLowerCase().includes(q) ||
@@ -246,13 +249,14 @@ export function FinanceTab({ data, onMutate, onSaveTransaction, isSaving }: Fina
           e.category.toLowerCase().includes(q)
         );
       });
-  }, [expenses, filterCategory, fromDate, toDate, searchQuery]);
+  }, [expenses, filterCategory, expenseFromDate, expenseToDate, searchQuery]);
 
   const filteredIncomes = useMemo(() => {
     const q = incomeSearch.trim().toLowerCase();
     return otherIncomes.filter((inc) => {
-      if (fromDate && inc.income_date < fromDate) return false;
-      if (toDate && inc.income_date > toDate) return false;
+      if (incomeFromDate && inc.income_date < incomeFromDate) return false;
+      if (incomeToDate && inc.income_date > incomeToDate) return false;
+      if (incomeFundType && inc.fund_type !== incomeFundType) return false;
       if (!q) return true;
       return (
         inc.contributor.toLowerCase().includes(q) ||
@@ -260,21 +264,27 @@ export function FinanceTab({ data, onMutate, onSaveTransaction, isSaving }: Fina
         inc.note.toLowerCase().includes(q)
       );
     });
-  }, [otherIncomes, fromDate, toDate, incomeSearch]);
+  }, [otherIncomes, incomeFromDate, incomeToDate, incomeFundType, incomeSearch]);
 
-  const hasActiveFilters =
-    filterCategory !== "Tất cả" ||
-    searchQuery.trim() !== "" ||
-    fromDate !== "" ||
-    toDate !== "" ||
-    incomeSearch.trim() !== "";
+  const hasExpenseFilters = Boolean(
+    filterCategory !== "Tất cả" || searchQuery.trim() || expenseFromDate || expenseToDate
+  );
+  const hasIncomeFilters = Boolean(
+    incomeSearch.trim() || incomeFromDate || incomeToDate || incomeFundType
+  );
 
-  const clearAllFilters = () => {
+  const clearExpenseFilters = () => {
     setFilterCategory("Tất cả");
     setSearchQuery("");
-    setFromDate("");
-    setToDate("");
+    setExpenseFromDate("");
+    setExpenseToDate("");
+  };
+
+  const clearIncomeFilters = () => {
     setIncomeSearch("");
+    setIncomeFromDate("");
+    setIncomeToDate("");
+    setIncomeFundType("");
   };
 
   const matchIncomePct =
@@ -457,6 +467,7 @@ export function FinanceTab({ data, onMutate, onSaveTransaction, isSaving }: Fina
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            aria-pressed={subView === "expenses"}
             onClick={() => setSubView("expenses")}
             className={`inline-flex items-center gap-2 min-h-11 md:min-h-10 px-4 py-2 rounded-lg text-sm font-bold transition cursor-pointer ${
               subView === "expenses"
@@ -470,6 +481,7 @@ export function FinanceTab({ data, onMutate, onSaveTransaction, isSaving }: Fina
 
           <button
             type="button"
+            aria-pressed={subView === "incomes"}
             onClick={() => setSubView("incomes")}
             className={`inline-flex items-center gap-2 min-h-11 md:min-h-10 px-4 py-2 rounded-lg text-sm font-bold transition cursor-pointer ${
               subView === "incomes"
@@ -483,6 +495,7 @@ export function FinanceTab({ data, onMutate, onSaveTransaction, isSaving }: Fina
 
           <button
             type="button"
+            aria-pressed={subView === "settings"}
             onClick={() => setSubView("settings")}
             className={`inline-flex items-center gap-2 min-h-11 md:min-h-10 px-4 py-2 rounded-lg text-sm font-bold transition cursor-pointer ${
               subView === "settings"
@@ -539,7 +552,7 @@ export function FinanceTab({ data, onMutate, onSaveTransaction, isSaving }: Fina
 
           expenses={expenses}
           filteredExpenses={filteredExpenses}
-          hasActiveFilters={hasActiveFilters}
+          hasActiveFilters={hasExpenseFilters}
           quickMatchId={quickMatchId}
           setQuickMatchId={setQuickMatchId}
           quickVenue={quickVenue}
@@ -552,13 +565,13 @@ export function FinanceTab({ data, onMutate, onSaveTransaction, isSaving }: Fina
           setFilterCategory={setFilterCategory}
           searchQuery={searchQuery}
           setSearchQuery={setSearchQuery}
-          fromDate={fromDate}
-          setFromDate={setFromDate}
-          toDate={toDate}
-          setToDate={setToDate}
+          fromDate={expenseFromDate}
+          setFromDate={setExpenseFromDate}
+          toDate={expenseToDate}
+          setToDate={setExpenseToDate}
           isSaving={isSaving}
           onMutate={onMutate}
-          clearAllFilters={clearAllFilters}
+          clearAllFilters={clearExpenseFilters}
           openEditExpense={openEditExpense}
           onRequestDeleteExpense={(exp) =>
             setPendingDelete({
@@ -574,14 +587,15 @@ export function FinanceTab({ data, onMutate, onSaveTransaction, isSaving }: Fina
         <OtherIncomeSection
           filteredIncomes={filteredIncomes}
           settings={settings}
-          summary={summary}
           otherIncomes={otherIncomes}
-          fromDate={fromDate}
-          setFromDate={setFromDate}
-          toDate={toDate}
-          setToDate={setToDate}
-          hasActiveFilters={hasActiveFilters}
-          clearAllFilters={clearAllFilters}
+          fromDate={incomeFromDate}
+          setFromDate={setIncomeFromDate}
+          toDate={incomeToDate}
+          setToDate={setIncomeToDate}
+          hasActiveFilters={hasIncomeFilters}
+          clearAllFilters={clearIncomeFilters}
+          fundType={incomeFundType}
+          setFundType={setIncomeFundType}
           incomeSearch={incomeSearch}
           setIncomeSearch={setIncomeSearch}
           openEditIncome={openEditIncome}

@@ -2,15 +2,16 @@
 
 import React from "react";
 import { Edit3, Search, Trash2, Trophy } from "lucide-react";
-import type { FinancialSummary, OtherIncome, TeamSettings } from "@/types/app";
+import type { OtherIncome, TeamSettings } from "@/types/app";
 import { formatDateVN, formatVND } from "@/lib/format";
-import { Badge, Button, Card, EmptyState, Input } from "../ui";
+import { Badge, Button, Card, EmptyState, FormField, Input, Select } from "../ui";
 
 export interface OtherIncomeSectionProps {
   settings: TeamSettings;
-  summary: FinancialSummary;
   otherIncomes: OtherIncome[];
   filteredIncomes: OtherIncome[];
+  fundType: string;
+  setFundType: (value: string) => void;
   incomeSearch: string;
   setIncomeSearch: React.Dispatch<React.SetStateAction<string>>;
   fromDate: string;
@@ -25,9 +26,10 @@ export interface OtherIncomeSectionProps {
 
 export function OtherIncomeSection({
   settings,
-  summary,
   otherIncomes,
   filteredIncomes,
+  fundType,
+  setFundType,
   incomeSearch,
   setIncomeSearch,
   fromDate,
@@ -43,6 +45,9 @@ export function OtherIncomeSection({
     const found = filteredIncomes.find((i) => i.id === payload.id);
     if (found) onRequestDeleteIncome(found);
   };
+
+  const fundTypes = [...new Set(["Quỹ sinh hoạt", "Ghi chú Quỹ giải", ...otherIncomes.map((income) => income.fund_type)])];
+  const total = filteredIncomes.reduce((sum, income) => sum + income.amount, 0);
 
   return (
         <div className="space-y-4">
@@ -63,8 +68,8 @@ export function OtherIncomeSection({
             </div>
           </div>
 
-          <Card className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-            <div className="sm:col-span-6 relative">
+          <Card className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
+            <div className="lg:col-span-3 relative">
               <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <Input
                 type="search"
@@ -75,35 +80,34 @@ export function OtherIncomeSection({
                 className="pl-9"
               />
             </div>
-            <div className="sm:col-span-3">
-              <Input
-                type="date"
-                aria-label="Từ ngày"
-                value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-              />
+            <div className="lg:col-span-3">
+              <Select aria-label="Lọc theo loại quỹ" value={fundType} onChange={(e) => setFundType(e.target.value)}>
+                <option value="">Tất cả loại quỹ</option>
+                {fundTypes.map((type) => <option key={type} value={type}>{type}</option>)}
+              </Select>
             </div>
-            <div className="sm:col-span-3">
-              <Input
-                type="date"
-                aria-label="Đến ngày"
-                value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
-              />
-            </div>
+            <FormField label="Từ ngày" htmlFor="income-filter-from" className="lg:col-span-3">
+              <Input id="income-filter-from" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+            </FormField>
+            <FormField label="Đến ngày" htmlFor="income-filter-to" className="lg:col-span-3">
+              <Input id="income-filter-to" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+            </FormField>
+            {hasActiveFilters && (
+              <div className="sm:col-span-2 lg:col-span-12">
+                <Button type="button" variant="outline" size="sm" onClick={clearAllFilters}>
+                  Xoá bộ lọc
+                </Button>
+              </div>
+            )}
           </Card>
+
+          <div role="status" className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+            <span className="text-sm font-semibold text-emerald-950">{filteredIncomes.length} khoản thu</span>
+            <span className="text-sm font-bold tabular-nums text-emerald-800">Tổng theo danh sách {formatVND(total)}</span>
+          </div>
 
           {/* Mobile Card List (< 768px) */}
           <div className="md:hidden space-y-2.5" aria-label="Bảng các khoản thu ngoài và tài trợ (di động)">
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 flex items-center justify-between gap-3">
-              <span className="text-xs font-bold text-emerald-950">
-                TỔNG THU KHÁC CỘNG QUỸ ĐỘI
-              </span>
-              <span className="text-sm font-extrabold text-emerald-700 tabular-nums whitespace-nowrap">
-                +{formatVND(summary.totalOtherIncome)}
-              </span>
-            </div>
-
             {filteredIncomes.map((inc, idx) => (
               <Card key={inc.id} className="p-3.5 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
@@ -175,19 +179,7 @@ export function OtherIncomeSection({
                 description={
                   otherIncomes.length === 0
                     ? "Nhấn Ghi Khoản Thu Khác để thêm nguồn thu tài trợ hoặc ủng hộ quỹ đội."
-                    : "Thử thay đổi bộ lọc tìm kiếm hoặc khoảng ngày."
-                }
-                action={
-                  hasActiveFilters ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={clearAllFilters}
-                    >
-                      Xoá bộ lọc
-                    </Button>
-                  ) : undefined
+                    : "Thử đổi từ khóa, loại quỹ hoặc khoảng ngày."
                 }
               />
             )}
@@ -214,15 +206,6 @@ export function OtherIncomeSection({
                   </th>
                   <th scope="col" className="px-3.5 py-3 font-bold">Ghi Chú / Mục Đích</th>
                   <th scope="col" className="px-3.5 py-3 font-bold text-right">Thao tác</th>
-                </tr>
-                <tr className="bg-emerald-50 text-emerald-950 font-bold border-b border-emerald-200">
-                  <td colSpan={4} className="px-3.5 py-2.5 text-right">
-                    TỔNG THU KHÁC CỘNG VÀO QUỸ ĐỘI:
-                  </td>
-                  <td className="px-3.5 py-2.5 text-right text-emerald-700 font-extrabold text-sm tabular-nums">
-                    +{formatVND(summary.totalOtherIncome)}
-                  </td>
-                  <td colSpan={2} />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -292,19 +275,7 @@ export function OtherIncomeSection({
                         description={
                           otherIncomes.length === 0
                             ? "Nhấn Ghi Khoản Thu Khác để thêm nguồn thu tài trợ hoặc ủng hộ quỹ đội."
-                            : "Thử thay đổi bộ lọc tìm kiếm hoặc khoảng ngày."
-                        }
-                        action={
-                          hasActiveFilters ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={clearAllFilters}
-                            >
-                              Xoá bộ lọc
-                            </Button>
-                          ) : undefined
+                            : "Thử đổi từ khóa, loại quỹ hoặc khoảng ngày."
                         }
                       />
                     </td>
