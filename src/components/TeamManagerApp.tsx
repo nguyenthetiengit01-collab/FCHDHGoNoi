@@ -975,6 +975,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
           <FinanceTab
             data={data}
             onMutate={handleMutate}
+            onSaveTransaction={(action, payload) => executeMutation(action, payload, false)}
             isSaving={isSaving}
           />
         )}

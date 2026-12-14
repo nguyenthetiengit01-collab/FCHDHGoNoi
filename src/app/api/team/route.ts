@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Player } from "@/types/app";
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -404,6 +405,69 @@ export async function POST(req: NextRequest) {
         );
       }
       validatedMember = auth.player;
+    }
+
+    async function saveFinanceTransaction(
+      write: (targetDb: AsyncDbTx) => Promise<NextResponse | undefined>
+    ) {
+      const key = payload?.request_key;
+      if (key === undefined) return write(db);
+      if (typeof key !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key)) {
+        return NextResponse.json({ error: "Mã yêu cầu lưu không hợp lệ." }, { status: 400 });
+      }
+      if (!session) {
+        return NextResponse.json({ error: "Yêu cầu đăng nhập tài khoản." }, { status: 401 });
+      }
+
+      const receiptId = [session.playerId, action, key.toLowerCase()];
+      const fields = Object.entries(payload).filter(([name]) => name !== "request_key");
+      fields.sort(([a], [b]) => a.localeCompare(b));
+      const fingerprint = createHash("sha256").update(JSON.stringify(fields)).digest("hex");
+
+      const error = await db.transaction(async (tx) => {
+        // Keep receipts independent of individual ledger rows so a delayed retry cannot restore a deleted row.
+        await tx.run(`CREATE TABLE IF NOT EXISTS finance_write_receipts (
+          actor_id INTEGER NOT NULL,
+          action TEXT NOT NULL,
+          request_key TEXT NOT NULL,
+          fingerprint TEXT NOT NULL,
+          PRIMARY KEY (actor_id, action, request_key)
+        )`);
+        const claim = await tx.run(
+          `INSERT INTO finance_write_receipts (actor_id, action, request_key, fingerprint)
+           VALUES (?, ?, ?, ?) ON CONFLICT (actor_id, action, request_key) DO NOTHING`,
+          [...receiptId, fingerprint]
+        );
+        const receiptPredicate = "WHERE actor_id = ? AND action = ? AND request_key = ?";
+        if (!claim.changes) {
+          const receipt = await tx.queryOne<{ fingerprint: string }>(
+            "SELECT fingerprint FROM finance_write_receipts " + receiptPredicate,
+            receiptId
+          );
+          if (receipt?.fingerprint === fingerprint) return undefined;
+          return NextResponse.json(
+            { error: "Giao dịch đã được lưu với nội dung trước đó. Hãy tải lại Sổ quỹ và mở giao dịch đã lưu để sửa." },
+            { status: 409 }
+          );
+        }
+
+        const rejected = await write(tx);
+        if (rejected) {
+          await tx.run("DELETE FROM finance_write_receipts " + receiptPredicate, receiptId);
+          return rejected;
+        }
+        await recordAuditLog({
+          actorId: session.playerId,
+          actorName: session.fullName,
+          actorRole: session.accessRole,
+          action,
+          summary: "Thực hiện thao tác " + action,
+          tx,
+        });
+        return undefined;
+      });
+      if (!error) auditRecordedInTx = true;
+      return error;
     }
 
     switch (action) {
@@ -1527,79 +1591,83 @@ export async function POST(req: NextRequest) {
       }
 
       case "upsert_expense": {
-        const {
-          id,
-          expense_date,
-          category,
-          description,
-          amount,
-          payer,
-          match_id,
-        } = payload || {};
+        const error = await saveFinanceTransaction(async (targetDb) => {
+          const {
+            id,
+            expense_date,
+            category,
+            description,
+            amount,
+            payer,
+            match_id,
+          } = payload || {};
 
-        const amountCheck = parseNonNegativeIntVnd(amount, "Số tiền chi");
-        if (!amountCheck.ok) {
-          return NextResponse.json(
-            { error: amountCheck.error },
-            { status: 400 }
-          );
-        }
-
-        let validMatchId: number | null = null;
-        if (match_id !== undefined && match_id !== null && match_id !== "") {
-          const matchIdCheck = parsePositiveIntId(match_id, "Mã trận đấu");
-          if (!matchIdCheck.ok) {
+          const amountCheck = parseNonNegativeIntVnd(amount, "Số tiền chi");
+          if (!amountCheck.ok) {
             return NextResponse.json(
-              { error: matchIdCheck.error },
+              { error: amountCheck.error },
               { status: 400 }
             );
           }
-          const matchRow = await db.queryOne<{ id: number }>(
-            "SELECT id FROM matches WHERE id = ?",
-            [matchIdCheck.value]
-          );
-          if (!matchRow) {
-            return NextResponse.json(
-              { error: "Không tìm thấy trận đấu." },
-              { status: 404 }
+
+          let validMatchId: number | null = null;
+          if (match_id !== undefined && match_id !== null && match_id !== "") {
+            const matchIdCheck = parsePositiveIntId(match_id, "Mã trận đấu");
+            if (!matchIdCheck.ok) {
+              return NextResponse.json(
+                { error: matchIdCheck.error },
+                { status: 400 }
+              );
+            }
+            const matchRow = await targetDb.queryOne<{ id: number }>(
+              "SELECT id FROM matches WHERE id = ?",
+              [matchIdCheck.value]
+            );
+            if (!matchRow) {
+              return NextResponse.json(
+                { error: "Không tìm thấy trận đấu." },
+                { status: 404 }
+              );
+            }
+            validMatchId = matchIdCheck.value;
+          }
+
+          if (id !== undefined && id !== null && id !== "") {
+            const idCheck = parsePositiveIntId(id, "Mã khoản chi");
+            if (!idCheck.ok) {
+              return NextResponse.json({ error: idCheck.error }, { status: 400 });
+            }
+            await targetDb.run(
+              `UPDATE expenses
+              SET expense_date = ?, category = ?, description = ?, amount = ?, payer = ?, match_id = ?
+              WHERE id = ?`,
+              [
+                expense_date || "2026-11-03",
+                category || "Tiền sân",
+                description || "",
+                amountCheck.value,
+                payer || "",
+                validMatchId,
+                idCheck.value,
+              ]
+            );
+          } else {
+            await targetDb.run(
+              `INSERT INTO expenses (expense_date, category, description, amount, payer, match_id)
+              VALUES (?, ?, ?, ?, ?, ?)`,
+              [
+                expense_date || new Date().toISOString().slice(0, 10),
+                category || "Tiền sân",
+                description || "",
+                amountCheck.value,
+                payer || "",
+                validMatchId,
+              ]
             );
           }
-          validMatchId = matchIdCheck.value;
-        }
-
-        if (id !== undefined && id !== null && id !== "") {
-          const idCheck = parsePositiveIntId(id, "Mã khoản chi");
-          if (!idCheck.ok) {
-            return NextResponse.json({ error: idCheck.error }, { status: 400 });
-          }
-          await db.run(
-            `UPDATE expenses
-            SET expense_date = ?, category = ?, description = ?, amount = ?, payer = ?, match_id = ?
-            WHERE id = ?`,
-            [
-              expense_date || "2026-11-03",
-              category || "Tiền sân",
-              description || "",
-              amountCheck.value,
-              payer || "",
-              validMatchId,
-              idCheck.value,
-            ]
-          );
-        } else {
-          await db.run(
-            `INSERT INTO expenses (expense_date, category, description, amount, payer, match_id)
-            VALUES (?, ?, ?, ?, ?, ?)`,
-            [
-              expense_date || new Date().toISOString().slice(0, 10),
-              category || "Tiền sân",
-              description || "",
-              amountCheck.value,
-              payer || "",
-              validMatchId,
-            ]
-          );
-        }
+          return undefined;
+        });
+        if (error) return error;
         break;
       }
 
@@ -1610,82 +1678,86 @@ export async function POST(req: NextRequest) {
       }
 
       case "upsert_other_income": {
-        const { id, income_date, contributor, amount, fund_type, note, sponsor_id } =
-          payload || {};
-        const amountCheck = parseNonNegativeIntVnd(amount, "Số tiền thu");
-        if (!amountCheck.ok) {
-          return NextResponse.json(
-            { error: amountCheck.error },
-            { status: 400 }
-          );
-        }
-        const sponsorCheck = await validateSponsorIdForIncome(db, sponsor_id);
-        if (!sponsorCheck.ok) {
-          return NextResponse.json({ error: sponsorCheck.error }, { status: 400 });
-        }
-        if (id !== undefined && id !== null && id !== "") {
-          const idCheck = parsePositiveIntId(id, "Mã khoản thu");
-          if (!idCheck.ok) {
-            return NextResponse.json({ error: idCheck.error }, { status: 400 });
-          }
-          if (sponsorCheck.columnSupported) {
-            await db.run(
-              `UPDATE other_incomes
-              SET income_date = ?, contributor = ?, amount = ?, fund_type = ?, note = ?, sponsor_id = ?
-              WHERE id = ?`,
-              [
-                income_date || "2026-11-03",
-                contributor || "",
-                amountCheck.value,
-                fund_type || "Quỹ sinh hoạt",
-                note || "",
-                sponsorCheck.sponsorId,
-                idCheck.value,
-              ]
+        const error = await saveFinanceTransaction(async (targetDb) => {
+          const { id, income_date, contributor, amount, fund_type, note, sponsor_id } =
+            payload || {};
+          const amountCheck = parseNonNegativeIntVnd(amount, "Số tiền thu");
+          if (!amountCheck.ok) {
+            return NextResponse.json(
+              { error: amountCheck.error },
+              { status: 400 }
             );
+          }
+          const sponsorCheck = await validateSponsorIdForIncome(targetDb, sponsor_id);
+          if (!sponsorCheck.ok) {
+            return NextResponse.json({ error: sponsorCheck.error }, { status: 400 });
+          }
+          if (id !== undefined && id !== null && id !== "") {
+            const idCheck = parsePositiveIntId(id, "Mã khoản thu");
+            if (!idCheck.ok) {
+              return NextResponse.json({ error: idCheck.error }, { status: 400 });
+            }
+            if (sponsorCheck.columnSupported) {
+              await targetDb.run(
+                `UPDATE other_incomes
+                SET income_date = ?, contributor = ?, amount = ?, fund_type = ?, note = ?, sponsor_id = ?
+                WHERE id = ?`,
+                [
+                  income_date || "2026-11-03",
+                  contributor || "",
+                  amountCheck.value,
+                  fund_type || "Quỹ sinh hoạt",
+                  note || "",
+                  sponsorCheck.sponsorId,
+                  idCheck.value,
+                ]
+              );
+            } else {
+              await targetDb.run(
+                `UPDATE other_incomes
+                SET income_date = ?, contributor = ?, amount = ?, fund_type = ?, note = ?
+                WHERE id = ?`,
+                [
+                  income_date || "2026-11-03",
+                  contributor || "",
+                  amountCheck.value,
+                  fund_type || "Quỹ sinh hoạt",
+                  note || "",
+                  idCheck.value,
+                ]
+              );
+            }
           } else {
-            await db.run(
-              `UPDATE other_incomes
-              SET income_date = ?, contributor = ?, amount = ?, fund_type = ?, note = ?
-              WHERE id = ?`,
-              [
-                income_date || "2026-11-03",
-                contributor || "",
-                amountCheck.value,
-                fund_type || "Quỹ sinh hoạt",
-                note || "",
-                idCheck.value,
-              ]
-            );
+            if (sponsorCheck.columnSupported) {
+              await targetDb.run(
+                `INSERT INTO other_incomes (income_date, contributor, amount, fund_type, note, sponsor_id)
+                VALUES (?, ?, ?, ?, ?, ?)`,
+                [
+                  income_date || new Date().toISOString().slice(0, 10),
+                  contributor || "",
+                  amountCheck.value,
+                  fund_type || "Quỹ sinh hoạt",
+                  note || "",
+                  sponsorCheck.sponsorId,
+                ]
+              );
+            } else {
+              await targetDb.run(
+                `INSERT INTO other_incomes (income_date, contributor, amount, fund_type, note)
+                VALUES (?, ?, ?, ?, ?)`,
+                [
+                  income_date || new Date().toISOString().slice(0, 10),
+                  contributor || "",
+                  amountCheck.value,
+                  fund_type || "Quỹ sinh hoạt",
+                  note || "",
+                ]
+              );
+            }
           }
-        } else {
-          if (sponsorCheck.columnSupported) {
-            await db.run(
-              `INSERT INTO other_incomes (income_date, contributor, amount, fund_type, note, sponsor_id)
-              VALUES (?, ?, ?, ?, ?, ?)`,
-              [
-                income_date || new Date().toISOString().slice(0, 10),
-                contributor || "",
-                amountCheck.value,
-                fund_type || "Quỹ sinh hoạt",
-                note || "",
-                sponsorCheck.sponsorId,
-              ]
-            );
-          } else {
-            await db.run(
-              `INSERT INTO other_incomes (income_date, contributor, amount, fund_type, note)
-              VALUES (?, ?, ?, ?, ?)`,
-              [
-                income_date || new Date().toISOString().slice(0, 10),
-                contributor || "",
-                amountCheck.value,
-                fund_type || "Quỹ sinh hoạt",
-                note || "",
-              ]
-            );
-          }
-        }
+          return undefined;
+        });
+        if (error) return error;
         break;
       }
 

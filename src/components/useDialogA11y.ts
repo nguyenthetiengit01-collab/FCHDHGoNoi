@@ -149,6 +149,7 @@ interface UseDialogA11yOptions {
   containerRef: RefObject<HTMLElement | null>;
   initialFocusRef?: RefObject<HTMLElement | null>;
   handleEscape?: boolean;
+  dismissDisabled?: boolean;
 }
 
 /**
@@ -163,13 +164,16 @@ export function useDialogA11y({
   containerRef,
   initialFocusRef,
   handleEscape = true,
+  dismissDisabled = false,
 }: UseDialogA11yOptions) {
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
+  const dismissDisabledRef = useRef(dismissDisabled);
 
   useEffect(() => {
     onCloseRef.current = onClose;
-  }, [onClose]);
+    dismissDisabledRef.current = dismissDisabled;
+  }, [onClose, dismissDisabled]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -221,10 +225,14 @@ export function useDialogA11y({
       );
     };
 
+    const requestDismiss = () => {
+      if (!dismissDisabledRef.current) coordinator.notifyOnce();
+    };
+
     const handleNativeCancel = (e: Event) => {
-      if (handleEscape) {
+      if (handleEscape || dismissDisabledRef.current) {
         e.preventDefault();
-        coordinator.notifyOnce();
+        if (handleEscape) requestDismiss();
       }
     };
 
@@ -257,7 +265,7 @@ export function useDialogA11y({
       handleDialogKeyDownEvent(
         e,
         containerRef.current,
-        () => coordinator.notifyOnce(),
+        requestDismiss,
         { handleEscape }
       );
     };

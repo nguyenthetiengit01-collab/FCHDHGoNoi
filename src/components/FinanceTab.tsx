@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import {
   Plus,
   Download,
@@ -36,10 +36,11 @@ import { FinanceTransactionModal } from "./finance/FinanceTransactionModal";
 interface FinanceTabProps {
   data: FullAppData;
   onMutate: MutateActionFn;
+  onSaveTransaction: (action: string, payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
   isSaving: boolean;
 }
 
-export function FinanceTab({ data, onMutate, isSaving }: FinanceTabProps) {
+export function FinanceTab({ data, onMutate, onSaveTransaction, isSaving }: FinanceTabProps) {
   const { expenses, otherIncomes, summary, settings, matches } = data;
   const latestMatch = matches[matches.length - 1];
 
@@ -112,7 +113,28 @@ export function FinanceTab({ data, onMutate, isSaving }: FinanceTabProps) {
     settings.tournament_fund_note
   );
 
+  const savingTransaction = useRef(false);
+  const requestKey = useRef<string | null>(null);
+  const [transactionSaveError, setTransactionSaveError] = useState<string | null>(null);
+
+  async function saveTransaction(action: string, payload: Record<string, unknown>) {
+    if (isSaving || savingTransaction.current) return false;
+
+    savingTransaction.current = true;
+    setTransactionSaveError(null);
+    try {
+      requestKey.current ??= crypto.randomUUID();
+      const result = await onSaveTransaction(action, { ...payload, request_key: requestKey.current });
+      if (!result.ok) setTransactionSaveError(result.error || "Không thể xác nhận giao dịch đã lưu.");
+      return result.ok;
+    } finally {
+      savingTransaction.current = false;
+    }
+  }
+
   function openAddExpense() {
+    requestKey.current = null;
+    setTransactionSaveError(null);
     setEditingExpense(null);
     setExpDate(new Date().toISOString().slice(0, 10));
     setExpCategory("Tiền sân");
@@ -123,6 +145,8 @@ export function FinanceTab({ data, onMutate, isSaving }: FinanceTabProps) {
   }
 
   function openEditExpense(exp: ExpenseRecord) {
+    requestKey.current = null;
+    setTransactionSaveError(null);
     setEditingExpense(exp);
     setExpDate(exp.expense_date);
     setExpCategory(exp.category);
@@ -134,8 +158,7 @@ export function FinanceTab({ data, onMutate, isSaving }: FinanceTabProps) {
 
   async function handleSaveExpense(e: React.FormEvent) {
     e.preventDefault();
-    if (isSaving) return;
-    await onMutate("upsert_expense", {
+    const saved = await saveTransaction("upsert_expense", {
       id: editingExpense?.id,
       expense_date: expDate,
       category: expCategory,
@@ -144,10 +167,12 @@ export function FinanceTab({ data, onMutate, isSaving }: FinanceTabProps) {
       payer: expPayer,
       match_id: editingExpense?.match_id ?? null,
     });
-    setExpModalOpen(false);
+    if (saved) setExpModalOpen(false);
   }
 
   function openAddIncome() {
+    requestKey.current = null;
+    setTransactionSaveError(null);
     setEditingIncome(null);
     setIncDate(new Date().toISOString().slice(0, 10));
     setIncContributor("");
@@ -159,6 +184,8 @@ export function FinanceTab({ data, onMutate, isSaving }: FinanceTabProps) {
   }
 
   function openEditIncome(inc: OtherIncome) {
+    requestKey.current = null;
+    setTransactionSaveError(null);
     setEditingIncome(inc);
     setIncDate(inc.income_date);
     setIncContributor(inc.contributor);
@@ -172,8 +199,7 @@ export function FinanceTab({ data, onMutate, isSaving }: FinanceTabProps) {
 
   async function handleSaveIncome(e: React.FormEvent) {
     e.preventDefault();
-    if (isSaving) return;
-    await onMutate("upsert_other_income", {
+    const saved = await saveTransaction("upsert_other_income", {
       id: editingIncome?.id,
       income_date: incDate,
       contributor: incContributor,
@@ -182,7 +208,7 @@ export function FinanceTab({ data, onMutate, isSaving }: FinanceTabProps) {
       sponsor_id: incSponsorId ? Number(incSponsorId) : null,
       note: incNote,
     });
-    setIncModalOpen(false);
+    if (saved) setIncModalOpen(false);
   }
 
   async function handleSaveSettings(e: React.FormEvent) {
@@ -711,6 +737,7 @@ export function FinanceTab({ data, onMutate, isSaving }: FinanceTabProps) {
         sponsors={data.sponsors || []}
         expModalOpen={expModalOpen}
         setExpModalOpen={setExpModalOpen}
+        transactionSaveError={transactionSaveError}
         editingExpense={editingExpense}
         expDate={expDate}
         setExpDate={setExpDate}
