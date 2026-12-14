@@ -1,4 +1,8 @@
-# PWA Real-Device Verification Checklist — FC HĐH Gò Nổi
+# Nghiệm thu PWA và đổi PIN — FC HĐH Gò Nổi tại TP.HCM
+
+**Ngày 14/12/2026 · `c924502` · 12/13 tiêu chí đạt.** Người nghiệm thu xác nhận A1–A4 và I1–I4 trên Production, P1–P4 trên Preview Staging. Xem [biên bản sau PR #46](./post-pr-46-acceptance.md) để phân biệt kết quả thủ công với kiểm thử tự động.
+
+**A5 chờ phiên bản có service worker mới.** Giữ bản đã cài trên Android. Trước khi cập nhật, mở thêm một tab và nhập nháp dữ liệu giả. Kiểm tra thông báo, cập nhật đúng tab và xác nhận tab còn lại giữ nguyên bản nháp. Ghi phiên bản trước và sau, thiết bị, trình duyệt và kết quả. Nếu chưa có bản chờ cập nhật, tiếp tục để trống A5.
 
 Tài liệu phân biệt rõ **kiểm thử tự động (Playwright/Vitest)** và **kiểm thử thủ công trên thiết bị thật** (Android Chrome & iOS Safari) cho `https://fchdhgonoi.vercel.app/`.
 
@@ -24,31 +28,31 @@ Chạy `npm run test:e2e -- pwa-offline.spec.ts force-must-change-pin.spec.ts` �
 ## 2. Checklist Thiết Bị Thật — Android (Chrome)
 *Mở `https://fchdhgonoi.vercel.app/` trên Chrome Android mới nhất:*
 
-- [ ] **Cài đặt (Installability)**: Banner cài đặt PWA hoặc menu Chrome hiển thị tùy chọn **"Install app" / "Cài đặt ứng dụng"**.
-- [ ] **Icon & Maskable**: Biểu tượng FC HĐH Gò Nổi hiển thị tròn/bo góc đúng safe-zone trên launcher Android (không bị cắt viền logo).
-- [ ] **Chế độ Standalone**: Mở từ màn hình chính không còn thanh URL trình duyệt, thanh trạng thái dùng màu `#040e1a`.
-- [ ] **Chế độ Offline**: Bật chế độ Máy bay → mở lại app hoặc chuyển trang bất kỳ → hiển thị trang **"BẠN ĐANG NGOẠI TUYẾN"** và nút **"THỬ TẢI LẠI"** hoạt động khi bật mạng lại.
-- [ ] **Cập nhật phiên bản mới**: Khi có bản SW mới ở trạng thái `waiting`, thông báo nằm phía trên thanh điều hướng, không che nút và chỉ tải lại khi bấm **Cập nhật**.
+- [x] **A1** · **Cài đặt (Installability)**: Banner cài đặt PWA hoặc menu Chrome hiển thị tùy chọn **"Install app" / "Cài đặt ứng dụng"**.
+- [x] **A2** · **Icon & Maskable**: Biểu tượng FC HĐH Gò Nổi hiển thị tròn/bo góc đúng safe-zone trên launcher Android (không bị cắt viền logo).
+- [x] **A3** · **Chế độ Standalone**: Mở từ màn hình chính không còn thanh URL trình duyệt, thanh trạng thái dùng màu `#040e1a`.
+- [x] **A4** · **Chế độ Offline**: Bật chế độ Máy bay → mở lại app hoặc chuyển trang bất kỳ → hiển thị trang **"BẠN ĐANG NGOẠI TUYẾN"** và liên kết **"THỬ TẢI LẠI"** hoạt động khi bật mạng lại.
+- [ ] **A5** · **Cập nhật phiên bản mới**: Khi có bản SW mới ở trạng thái `waiting`, thông báo nằm phía trên thanh điều hướng, không che nút và chỉ tải lại khi bấm **Cập nhật**.
 
 ---
 
 ## 3. Checklist Thiết Bị Thật — iOS (Safari)
 *Mở `https://fchdhgonoi.vercel.app/` trên Safari iOS:*
 
-- [ ] **Add to Home Screen**: Bấm nút Chia sẻ (Share) → **"Thêm vào MH chính" (Add to Home Screen)** hiển thị đúng tên **"FC Gò Nổi"** và icon `apple-touch-icon.png` (`180×180`).
-- [ ] **Chế độ Standalone**: Mở từ màn hình chính chạy full-screen (`apple-mobile-web-app-capable`), status bar `black-translucent` đọc rõ chữ.
-- [ ] **Điều hướng & Chạm**: Toàn bộ nút, menu, form đăng nhập và bảng báo cáo tài chính thao tác mượt, không bị che khuất bởi notch/home indicator.
-- [ ] **Chế độ Offline**: Bật chế độ Máy bay → điều hướng trang → hiển thị trang fallback `/offline` và khôi phục bình thường khi có mạng.
+- [x] **I1** · **Add to Home Screen**: Bấm nút Chia sẻ (Share) → **"Thêm vào MH chính" (Add to Home Screen)** hiển thị đúng tên **"FC Gò Nổi"** và icon `apple-touch-icon.png` (`180×180`).
+- [x] **I2** · **Chế độ Standalone**: Mở từ màn hình chính chạy full-screen (`apple-mobile-web-app-capable`), status bar `black-translucent` đọc rõ chữ.
+- [x] **I3** · **Điều hướng & Chạm**: Toàn bộ nút, menu, form đăng nhập và bảng báo cáo tài chính thao tác mượt, không bị che khuất bởi notch/home indicator.
+- [x] **I4** · **Chế độ Offline**: Bật chế độ Máy bay → điều hướng trang → hiển thị trang fallback `/offline` và khôi phục bình thường khi có mạng.
 
 ---
 
-## 4. Đổi PIN bắt buộc trên thiết bị thật
+## 4. Đổi PIN bắt buộc trên Preview Staging
 
 Dùng tài khoản QA được phép thử trên đúng môi trường. Không lưu PIN, mã phiên hay ảnh chứa thông tin cá nhân trong biên bản.
 
-- [ ] Tài khoản đang buộc đổi PIN chỉ vào được biểu mẫu hoặc đăng xuất. Tải lại vẫn bị khoá.
-- [ ] Khi mở bàn phím, cuộn được đến nút lưu và đọc được báo lỗi. PIN trùng mã hiện tại bị từ chối.
-- [ ] Ngắt mạng trước khi gửi. Tài khoản vẫn bị khoá. Kết nối lại và thử lại với mã mới, xác nhận chỉ mở khoá sau khi lưu thành công.
-- [ ] Đăng xuất, đăng nhập lại bằng mã mới và kiểm tra không còn yêu cầu đổi PIN.
+- [x] **P1** · Tài khoản đang buộc đổi PIN chỉ vào được biểu mẫu hoặc đăng xuất. Tải lại vẫn bị khoá.
+- [x] **P2** · Khi mở bàn phím, cuộn được đến nút lưu và đọc được báo lỗi. PIN trùng mã hiện tại bị từ chối.
+- [x] **P3** · Ngắt mạng trước khi gửi. Tài khoản vẫn bị khoá. Kết nối lại và thử lại với mã mới, xác nhận chỉ mở khoá sau khi lưu thành công.
+- [x] **P4** · Đăng xuất, đăng nhập lại bằng mã mới và kiểm tra không còn yêu cầu đổi PIN.
 
-Ghi riêng từng lần kiểm tra theo môi trường, commit, thiết bị, phiên bản hệ điều hành, trình duyệt, kết quả và bước gặp lỗi. Chỉ đánh dấu mục đã trực tiếp kiểm tra.
+Ở các lần kiểm tra tiếp theo, ghi rõ môi trường, commit, thiết bị, phiên bản hệ điều hành, trình duyệt, kết quả và bước gặp lỗi. Chỉ đánh dấu mục đã trực tiếp kiểm tra.

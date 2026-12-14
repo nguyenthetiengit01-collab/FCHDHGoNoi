@@ -445,10 +445,10 @@ describe("Phase 5.2 (P1): Financial API Validation & Transaction Atomicity", () 
     expect(unrelatedRow).toEqual({ amount: 777000, match_id: null });
   });
 
-  it("rejects invalid attended, paid, and walk_in values with 400 instead of coercing to 0", async () => {
-    const invalidFlags: unknown[] = [2, -1, 1.5, "abc", "yes", {}, []];
-
-    for (const bad of invalidFlags) {
+  const invalidFlags: unknown[] = [2, -1, 1.5, "abc", "yes", {}, []];
+  it.each(invalidFlags.map(bad => ({ bad })))(
+    "rejects invalid attended, paid, and walk_in values with 400 (case %#)",
+    async ({ bad }) => {
       const r1 = await callTeamPost({
         action: "collect_match_fee",
         payload: {
@@ -525,8 +525,9 @@ describe("Phase 5.2 (P1): Financial API Validation & Transaction Atomicity", () 
       });
       expect(r6.status).toBe(400);
     }
+  );
 
-    // Missing attended or paid (undefined/null) must also be rejected with 400
+  it("rejects missing attendance and payment flags with 400", async () => {
     for (const missing of [undefined, null]) {
       const m1 = await callTeamPost({
         action: "collect_match_fee",

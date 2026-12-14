@@ -33,17 +33,18 @@ for (const width of [360, 390]) {
     expect(cached.paths.some(url => url.startsWith("/api/") || url === path)).toBe(false);
     expect(await page.evaluate(() => sessionStorage.getItem("qa-document-loads"))).toBe("1");
 
+    const target = "/hoat-dong?qa=offline";
     try {
       await context.setOffline(true);
-      await page.goto("/hoat-dong", { waitUntil: "domcontentloaded" });
+      await page.goto(target, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { name: "BẠN ĐANG NGOẠI TUYẾN" })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     } finally {
       await context.setOffline(false);
     }
-    await page.getByRole("button", { name: "Thử tải lại" }).click();
+    await page.getByRole("link", { name: "Thử tải lại" }).click();
     await expect(page.getByRole("heading", { name: "BẠN ĐANG NGOẠI TUYẾN" })).toHaveCount(0);
-    await expect(page).toHaveURL(/\/hoat-dong$/);
+    await expect(page).toHaveURL(target);
     await expect(page.locator("main").first()).toBeVisible();
   });
 }

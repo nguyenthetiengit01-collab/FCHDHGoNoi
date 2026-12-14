@@ -243,6 +243,22 @@ describe("Phase 1 – Security Hardening Suite", () => {
       expect(publicDto.hometown).toBe("Điện Quang");
     });
 
+    it("omits internal storage fields and other players' PIN change state", () => {
+      const row = { ...mockPlayer, gallery_urls_json: "[]", must_change_pin: 1 };
+      const input = { ...mockFullAppData, players: [row] };
+      const guest = sanitizeDataForPublic(input).players[0];
+      const peer = sanitizeDataForPlayer(input, row.id + 1).players[0];
+      const self = sanitizeDataForPlayer(input, row.id).players[0];
+      for (const player of [guest, peer, self]) {
+        expect(player).not.toHaveProperty("gallery_urls_json");
+      }
+      for (const player of [guest, peer]) {
+        expect(player).not.toHaveProperty("must_change_pin");
+      }
+      expect(self.must_change_pin).toBe(1);
+      expect(self.username).toBe(row.username);
+    });
+
     it("sanitizeDataForPublic strips all contact info and private financial ledgers", () => {
       const publicData = sanitizeDataForPublic(mockFullAppData);
 
