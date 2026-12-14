@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import fs from "node:fs";
 import path from "node:path";
+import { loginQaMember } from "./qaLogin";
 import { SCREENSHOT_DIR } from "./qaPaths";
 
 const ALL_VIEWPORTS = [360, 390, 767, 768, 1024, 1440] as const;
@@ -13,19 +14,7 @@ test.beforeAll(() => {
 
 async function loginAs(page: Page, username: string, pin = "0000") {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/", { waitUntil: "load" });
-  const loginBtn = page.getByRole("button", { name: /Đăng nhập/i }).first();
-  await expect(loginBtn).toBeVisible();
-  const userField = page.locator("#login-username-field");
-  await expect(async () => {
-    if (!(await userField.isVisible())) {
-      await loginBtn.click();
-    }
-    await expect(userField).toBeVisible({ timeout: 2000 });
-  }).toPass({ timeout: 15_000 });
-  await userField.fill(username);
-  await page.locator('dialog input[type="password"]').fill(pin);
-  await page.locator('dialog button[type="submit"]').click();
+  await loginQaMember(page, username, pin);
 }
 
 async function assertNoGlobalHorizontalOverflow(

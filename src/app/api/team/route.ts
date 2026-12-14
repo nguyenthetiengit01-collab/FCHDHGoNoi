@@ -837,6 +837,12 @@ export async function POST(req: NextRequest) {
         }
 
         if (cleanNewPin) {
+          if (cleanNewPin === providedOldPin) {
+            return NextResponse.json(
+              { error: "Vui lòng chọn mã PIN mới khác mã hiện tại." },
+              { status: 400 }
+            );
+          }
           const strength = validatePasswordStrength(cleanNewPin, cleanNewUser || row.username);
           if (!strength.valid) {
             return NextResponse.json(

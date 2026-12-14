@@ -1320,6 +1320,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
       </ModalDialog>
 
       <ForceChangePinModal
+        key={mustEnforcePinChange ? session.playerId : "unlocked"}
         isOpen={mustEnforcePinChange}
         playerName={session.fullName}
         username={

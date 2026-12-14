@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { useDialogA11y } from "./useDialogA11y";
 import { Eye, EyeOff, KeyRound, Loader2, LogOut, ShieldAlert } from "lucide-react";
 
 interface ForceChangePinModalProps {
@@ -28,23 +29,26 @@ export function ForceChangePinModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const oldPinInputRef = useRef<HTMLInputElement>(null);
 
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const alertRef = useRef<HTMLDivElement>(null);
+
+  useDialogA11y({
+    isOpen,
+    containerRef: dialogRef,
+    initialFocusRef: oldPinInputRef,
+    dismissDisabled: true,
+    onClose: () => {},
+  });
+
   useEffect(() => {
-    if (!isOpen) return;
-    setErrorMessage("");
-    oldPinInputRef.current?.focus();
-  }, [isOpen]);
+    if (errorMessage) alertRef.current?.focus();
+  }, [errorMessage]);
 
   if (!isOpen) return null;
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const cleanOld = oldPin.trim();
     const cleanNew = newPin.trim();
     const cleanConfirm = confirmPin.trim();
@@ -66,6 +70,10 @@ export function ForceChangePinModal({
       setErrorMessage("Không thể sử dụng mật khẩu mặc định hoặc quá đơn giản.");
       return;
     }
+    if (cleanNew === cleanOld) {
+      setErrorMessage("Vui lòng chọn mã PIN mới khác mã hiện tại.");
+      return;
+    }
     if (username && cleanNew.toLowerCase() === username.trim().toLowerCase()) {
       setErrorMessage("Mật khẩu mới không được trùng với tên đăng nhập.");
       return;
@@ -75,6 +83,9 @@ export function ForceChangePinModal({
       return;
     }
 
+    setShowOld(false);
+    setShowNew(false);
+    setShowConfirm(false);
     setIsSubmitting(true);
     setErrorMessage("");
     try {
@@ -99,14 +110,13 @@ export function ForceChangePinModal({
   };
 
   return (
-    <div
-      role="dialog"
+    <dialog
+      ref={dialogRef}
       aria-modal="true"
       aria-labelledby="force-change-pin-title"
       aria-describedby="force-change-pin-desc"
       data-testid="force-change-pin-modal"
-      onKeyDown={handleKeyDown}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/90 backdrop-blur-md p-3 sm:p-5 overflow-y-auto"
+      className="ds-dialog-sm ds-dialog-dark overflow-y-auto"
     >
       <div className="w-full max-w-md rounded-xl border border-gold-400/30 bg-navy-900 text-slate-100 shadow-2xl overflow-hidden">
         <div className="border-b border-white/10 bg-navy-950/80 px-5 py-4 flex items-start gap-3">
@@ -132,6 +142,8 @@ export function ForceChangePinModal({
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           {errorMessage && (
             <div
+              ref={alertRef}
+              tabIndex={-1}
               role="alert"
               className="rounded-lg border border-rose-400/40 bg-rose-950/60 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-rose-200"
             >
@@ -157,7 +169,7 @@ export function ForceChangePinModal({
                 value={oldPin}
                 onChange={(e) => setOldPin(e.target.value)}
                 disabled={isSubmitting}
-                className="w-full min-h-11 rounded-lg border border-white/15 bg-navy-950/80 px-3.5 pr-11 text-sm text-white placeholder:text-slate-500 focus:border-gold-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-400"
+                className="w-full min-h-11 rounded-lg border border-white/15 bg-navy-950/80 px-3.5 pr-11 text-base sm:text-sm text-white placeholder:text-slate-500 focus:border-gold-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-400"
                 placeholder="Nhập PIN tạm thời hoặc PIN hiện tại"
               />
               <button
@@ -189,7 +201,7 @@ export function ForceChangePinModal({
                 value={newPin}
                 onChange={(e) => setNewPin(e.target.value)}
                 disabled={isSubmitting}
-                className="w-full min-h-11 rounded-lg border border-white/15 bg-navy-950/80 px-3.5 pr-11 text-sm text-white placeholder:text-slate-500 focus:border-gold-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-400"
+                className="w-full min-h-11 rounded-lg border border-white/15 bg-navy-950/80 px-3.5 pr-11 text-base sm:text-sm text-white placeholder:text-slate-500 focus:border-gold-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-400"
                 placeholder="Tối thiểu 6 ký tự"
               />
               <button
@@ -221,7 +233,7 @@ export function ForceChangePinModal({
                 value={confirmPin}
                 onChange={(e) => setConfirmPin(e.target.value)}
                 disabled={isSubmitting}
-                className="w-full min-h-11 rounded-lg border border-white/15 bg-navy-950/80 px-3.5 pr-11 text-sm text-white placeholder:text-slate-500 focus:border-gold-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-400"
+                className="w-full min-h-11 rounded-lg border border-white/15 bg-navy-950/80 px-3.5 pr-11 text-base sm:text-sm text-white placeholder:text-slate-500 focus:border-gold-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-400"
                 placeholder="Nhập lại mật khẩu / PIN mới"
               />
               <button
@@ -266,6 +278,6 @@ export function ForceChangePinModal({
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   );
 }
