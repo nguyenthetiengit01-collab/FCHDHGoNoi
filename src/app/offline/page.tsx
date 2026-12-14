@@ -1,5 +1,3 @@
-"use client";
-
 import React from "react";
 import Link from "next/link";
 import { Home, RefreshCw, WifiOff } from "lucide-react";
@@ -37,14 +35,14 @@ export default function OfflinePage() {
         </div>
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
+          {/* Resolve against the requested URL, even before React loads. */}
+          <a
+            href=""
             className="min-h-11 w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-gold-500 hover:bg-gold-300 text-navy-950 text-xs font-extrabold uppercase tracking-wider transition"
           >
             <RefreshCw className="h-4 w-4" />
             Thử tải lại
-          </button>
+          </a>
 
           <Link
             href="/"

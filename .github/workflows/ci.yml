@@ -66,6 +66,7 @@ jobs:
           TMP="${{ runner.temp }}/nextjs-build" \
           TMPDIR="${{ runner.temp }}/nextjs-build" \
           npm run build
+          node scripts/check-build-traces.mjs
           echo "::endgroup::"
 
   e2e-visual-qa:

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "fc-gonoi-static-";
-const CACHE_VERSION = CACHE_PREFIX + "v2";
+const CACHE_VERSION = CACHE_PREFIX + "v3";
 const OFFLINE_URL = "/offline";
 const PRECACHE_URLS = [
   OFFLINE_URL,

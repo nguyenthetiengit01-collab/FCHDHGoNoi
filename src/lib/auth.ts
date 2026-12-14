@@ -874,7 +874,7 @@ export function sanitizeDataForPublic(data: FullAppData): FullAppData {
       tournament_fund_note: "", // Ẩn ghi chú nội bộ
     },
     players: data.players.map((p) => ({
-      ...p,
+      ...sanitizePlayerForPublic(p),
       phone: "",
       username: "",
       pin_code: "",
@@ -908,12 +908,17 @@ export function sanitizeDataForPlayer(
     players: data.players.map((p) => {
       if (p.id === currentUserId) {
         return {
-          ...p,
+          ...sanitizePlayerForPublic(p),
+          phone: p.phone,
+          username: p.username,
+          notes: p.notes,
+          access_role: p.access_role,
+          must_change_pin: p.must_change_pin,
           pin_code: "", // Tuyệt đối không truyền mã PIN / hash qua mạng
         };
       }
       return {
-        ...p,
+        ...sanitizePlayerForPublic(p),
         phone: "",
         username: "",
         pin_code: "",

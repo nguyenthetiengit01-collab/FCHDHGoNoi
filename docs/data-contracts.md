@@ -43,6 +43,8 @@ Tài liệu chuẩn hóa 3 hợp đồng dữ liệu theo cấp quyền (**PUBLI
 | `position`, `birth_year`, `role`, `status`, `avatar_url` | `string` | Required | Non-null | Cho phép | Cho phép | Cho phép | Cho phép |
 | `profile_image_url`, `bio`, `hometown`, `nickname`, `playing_style` | `string` | Optional | `undefined` | Cho phép | Cho phép | Cho phép | Cho phép |
 | `gallery_urls` | `string[]` | Optional | `undefined` | Cho phép | Cho phép | Cho phép | Cho phép |
+| `must_change_pin` | `number` | Optional | `undefined` | Không gửi | Của mình | Không gửi | Cho phép |
+| `gallery_urls_json` | Chuỗi lưu trong DB | Nội bộ | — | Không gửi | Không gửi | Không gửi | Có thể có trong dữ liệu quản trị |
 | `phone` | `string` | Required | Non-null | `""` | Giá trị thật | `""` | Giá trị thật |
 | `username` | `string` | Optional | `undefined` | `""` | Giá trị thật | `""` | Giá trị thật |
 | `notes` | `string` | Required | Non-null | `""` | Giá trị thật | `""` | Giá trị thật |
