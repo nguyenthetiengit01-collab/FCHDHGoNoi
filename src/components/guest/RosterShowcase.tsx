@@ -79,9 +79,9 @@ function CompactPlayerRow({
       aria-pressed={isSelected}
       aria-label={`Xem thẻ cầu thủ ${player.full_name}`}
       aria-controls="selected-player-profile"
-      className={`group w-full text-left flex items-center justify-between p-3 rounded-lg transition-colors border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900 ${isSelected
-        ? "bg-navy-950 text-white border-l-4 border-l-gold-400 border-y-navy-950 border-r-navy-950"
-        : "bg-white text-navy-950 border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+      className={`group w-full text-left flex items-center justify-between p-3 rounded-lg transition-colors border focus-visible:outline-2 focus-visible:outline-offset-2 ${isSelected
+        ? "bg-navy-950 text-white border-l-4 border-l-gold-400 border-y-navy-950 border-r-navy-950 focus-visible:outline-focus-on-dark"
+        : "bg-white text-navy-950 border-slate-200 hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-navy-900"
         }`}
     >
       <div className="flex items-center gap-3 min-w-0">
