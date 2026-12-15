@@ -59,7 +59,7 @@ export function MatchdaySection({
     <>
       <nav
         aria-label="Thanh nhảy nhanh chuyên mục"
-        className="sticky top-[60px] sm:top-[68px] z-30 bg-navy-950/95 backdrop-blur-md border-y border-gold-400/25 shadow-lg py-2.5"
+        className="sticky top-[60px] sm:top-[68px] z-30 bg-white/95 backdrop-blur-md border-y border-slate-200 py-2.5"
       >
         <div className={`${WRAP} flex items-center justify-between gap-3 overflow-x-auto gn-hide-scroll`}>
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -70,12 +70,12 @@ export function MatchdaySection({
                   key={l.id}
                   type="button"
                   onClick={() => go(l.id)}
-                  className="inline-flex min-h-9 items-center gap-1.5 px-3 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-600 border border-white/10 hover:border-gold-400/60 text-xs font-bold text-slate-200 hover:text-white transition whitespace-nowrap cursor-pointer shrink-0 group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark"
+                  className="inline-flex min-h-9 items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 hover:border-slate-300 text-xs font-bold text-slate-700 hover:text-navy-950 transition whitespace-nowrap cursor-pointer shrink-0 group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900"
                 >
-                  <Icon className="h-3.5 w-3.5 text-gold-400" aria-hidden="true" />
+                  <Icon className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
                   <span>{l.label}</span>
                   {l.badge && (
-                    <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded bg-gold-400/15 text-gold-300 border border-gold-400/30">
+                    <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
                       {l.badge}
                     </span>
                   )}
@@ -84,11 +84,11 @@ export function MatchdaySection({
             })}
           </div>
 
-          <div className="hidden md:flex items-center gap-2 shrink-0 pl-3 border-l border-white/10 text-xs">
-            <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">
+          <div className="hidden md:flex items-center gap-2 shrink-0 pl-3 border-l border-slate-200 text-xs">
+            <span className="text-[10px] uppercase tracking-wider text-slate-700 font-bold">
               FC HĐH Gò Nổi:
             </span>
-            <span className="font-extrabold text-gold-300 tabular-nums">
+            <span className="font-extrabold text-navy-950 tabular-nums">
               {totalPlayerCount}+ Cầu Thủ
             </span>
           </div>
@@ -97,9 +97,9 @@ export function MatchdaySection({
 
       {/* ===================== BANNER ĐƠN VỊ TÀI TRỢ & ĐỐI TÁC TRANG CHỦ ===================== */}
       {homeBanners.length > 0 && (
-        <section className="relative bg-navy-900 py-6 sm:py-8 border-b border-white/10">
+        <section className="relative bg-slate-50 py-6 sm:py-8 border-b border-slate-200">
           <div className={WRAP}>
-            <div className="relative rounded-xl overflow-hidden border border-gold-500/40 shadow-2xl bg-gradient-to-r from-navy-900 to-navy-700">
+            <div className="relative rounded-xl overflow-hidden border border-white/10 bg-navy-950">
               {/* Slide hình ảnh Banner */}
               <div className="relative aspect-[21/9] sm:aspect-[24/9] min-h-[180px] w-full overflow-hidden">
                 {homeBanners.map((sp, idx) => {

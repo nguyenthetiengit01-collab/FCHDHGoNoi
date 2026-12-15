@@ -305,8 +305,8 @@ export default function HoatDongPage() {
                 onClick={() => setSelectedCategory(cat.id)}
                 className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold uppercase tracking-wider transition cursor-pointer ${
                   isSelected
-                    ? "bg-gold-500 text-slate-950 shadow-[0_0_15px_rgba(212,175,55,0.4)]"
-                    : "bg-navy-800/80 text-sky-200 hover:bg-navy-500 hover:text-white border border-white/10"
+                    ? "bg-gold-500 text-slate-950"
+                    : "bg-navy-900 text-slate-200 hover:bg-navy-800 hover:text-white border border-white/10"
                 }`}
               >
                 {getCategoryIcon(cat.id)}
@@ -354,7 +354,7 @@ export default function HoatDongPage() {
                 return (
                   <article
                     key={post.id}
-                    className="group flex flex-col rounded-xl overflow-hidden bg-gradient-to-b from-navy-700 to-navy-900 border border-gold-500/30 hover:border-gold-500 shadow-xl hover:shadow-[0_20px_40px_rgba(212,175,55,0.15)] transition duration-300"
+                    className="group flex flex-col rounded-xl overflow-hidden bg-navy-900 border border-white/10 hover:border-gold-400/50 transition-colors"
                   >
                     {/* Ảnh bài viết */}
                     <div className="relative aspect-video overflow-hidden">

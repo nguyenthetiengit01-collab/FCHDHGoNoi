@@ -38,8 +38,8 @@ export function GuestHeaderNav({
   return (
       <header
         className={`fixed inset-x-0 top-0 z-40 transition-all duration-300 ${scrolled
-          ? "bg-navy-950/95 backdrop-blur-lg pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-gold-500/25 shadow-lg"
-          : "bg-gradient-to-b from-navy-950/90 via-navy-950/55 to-transparent pb-4 pt-[max(1rem,env(safe-area-inset-top))]"
+          ? "bg-navy-950/92 backdrop-blur-md pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-white/[0.08]"
+          : "bg-navy-950/80 backdrop-blur-sm pb-4 pt-[max(1rem,env(safe-area-inset-top))] border-b border-transparent"
           }`}
       >
         <PageContainer variant="broadcast" className="flex items-center justify-between gap-4">
@@ -55,7 +55,7 @@ export function GuestHeaderNav({
               width={44}
               height={44}
               priority
-              className="h-11 w-11 rounded-full object-contain bg-white p-0.5 ring-2 ring-gold-500/80 group-hover:ring-gold-300 transition shadow-md"
+              className="h-11 w-11 rounded-full object-contain bg-white p-0.5 ring-1 ring-white/20 group-hover:ring-gold-400/70 transition"
             />
             <div className="text-left hidden sm:block">
               <span className="font-display font-extrabold uppercase text-xl sm:text-2xl tracking-wide leading-none text-white block whitespace-nowrap">
@@ -127,7 +127,7 @@ export function GuestHeaderNav({
             aria-modal="true"
             aria-labelledby={mobileNavTitleId}
             tabIndex={-1}
-            className="lg:hidden fixed inset-x-0 top-[60px] sm:top-[68px] bottom-0 bg-navy-950/98 backdrop-blur-xl z-50 overflow-y-auto border-t border-gold-500/30 shadow-2xl p-5 flex flex-col justify-between focus-visible:outline-2 focus-visible:outline-focus-on-dark"
+            className="lg:hidden fixed inset-x-0 top-[60px] sm:top-[68px] bottom-0 bg-navy-950 z-50 overflow-y-auto border-t border-white/10 p-5 flex flex-col justify-between focus-visible:outline-2 focus-visible:outline-focus-on-dark"
           >
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/15">
