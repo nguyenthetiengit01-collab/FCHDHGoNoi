@@ -44,10 +44,10 @@ function SponsorCard({
 
   return (
     <article
-      className={`rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row items-center sm:items-start gap-5 border transition ${
+      className={`rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row items-center sm:items-start gap-5 border transition-colors ${
         highlight
-          ? "bg-gradient-to-br from-[#0e2e5c] via-navy-800 to-[#06152b] border-gold-500/70 shadow-[0_10px_30px_rgba(212,175,55,0.12)]"
-          : "bg-navy-900/90 border-white/10 hover:border-gold-500/50"
+          ? "bg-navy-950/80 border-gold-400/40 hover:border-gold-400/65"
+          : "bg-navy-900/90 border-white/10 hover:border-white/25"
       }`}
     >
       <div className="h-20 w-20 sm:h-24 sm:w-24 shrink-0 rounded-lg bg-white p-2 border border-gold-500/40 shadow-sm flex items-center justify-center overflow-hidden">

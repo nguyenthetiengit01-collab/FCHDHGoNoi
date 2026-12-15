@@ -162,7 +162,7 @@ export function PlayerProfileClient({
                   <Link
                     key={tm.id}
                     href={`/cau-thu/${tm.id}`}
-                    className="group rounded-xl p-3 bg-navy-800/80 hover:bg-navy-500 border border-white/10 hover:border-gold-400/70 transition-all flex flex-col items-center text-center shadow-sm hover:shadow-[0_8px_25px_rgba(20,70,140,0.5)] cursor-pointer"
+                    className="group rounded-xl p-3 bg-navy-900 hover:bg-navy-800 border border-white/10 hover:border-gold-400/50 transition-colors flex flex-col items-center text-center cursor-pointer"
                   >
                     <div className="relative h-16 w-14 rounded-lg overflow-hidden border border-white/20 group-hover:border-gold-400 transition mb-2 bg-slate-900">
                       {/* eslint-disable-next-line @next/next/no-img-element */}

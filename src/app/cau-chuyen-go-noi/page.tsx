@@ -76,7 +76,7 @@ export default function CauChuyenGoNoiPage() {
       <main id="main-content">
         <PageContainer variant="workspace" className="space-y-10 py-8 sm:py-12">
         {/* Hero Section */}
-        <section className="overflow-hidden rounded-xl border border-gold-500/30 bg-gradient-to-br from-navy-900 via-navy-850 to-navy-950 shadow-lg">
+        <section className="overflow-hidden rounded-xl border border-white/10 bg-navy-900">
           <div className="grid grid-cols-1 gap-6 p-6 sm:p-8 lg:grid-cols-12 lg:items-center">
             <div className="space-y-4 lg:col-span-7">
               <div className="flex flex-wrap items-center gap-2">
