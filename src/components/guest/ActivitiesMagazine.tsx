@@ -41,23 +41,23 @@ export function ActivitiesMagazine({
     <>
       <section
         id="activities"
-        className="relative bg-navy-950 text-white py-16 sm:py-24 border-b border-white/10"
+        className="relative bg-white text-slate-900 py-16 sm:py-24 border-b border-slate-200"
       >
         <PageContainer variant="broadcast">
           <Reveal>
-            <div className="pb-6 border-b border-white/10">
+            <div className="pb-6 border-b border-slate-200">
               <SectionHeader
                 eyebrow="02 // BÀI VIẾT & HOẠT ĐỘNG CLB • KHO TƯ LIỆU THỰC TẾ"
                 title="Hoạt động & Ký ức sân cỏ"
                 description="Nơi ghi dấu những trận cầu nảy lửa, giải đấu truyền thống, khoảnh khắc giao lưu anh em đồng hương Điện Quang, Điện Trung, Điện Phong và tình cảm của các nhà tài trợ."
-                surface="dark"
+                surface="light"
                 displayFont
                 actions={
                   <Link
                     href="/hoat-dong"
-                    className="inline-flex min-h-11 items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-950 bg-gold-500 hover:bg-gold-400 px-5 py-2.5 rounded-[10px] transition shadow-md shrink-0 ds-focus-dark"
+                    className="inline-flex min-h-11 items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-white bg-navy-950 hover:bg-navy-800 px-5 py-2.5 rounded-[10px] transition shrink-0"
                   >
-                    <BookOpen className="h-4 w-4" aria-hidden="true" />
+                    <BookOpen className="h-4 w-4 text-gold-400" aria-hidden="true" />
                     <span>Xem kho bài viết hoàn chỉnh</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
@@ -66,11 +66,11 @@ export function ActivitiesMagazine({
             </div>
 
             {/* Bộ lọc Năm & 5 Chuyên mục */}
-            <FilterBar surface="dark" className="mt-6 flex-col items-stretch gap-3">
+            <FilterBar surface="light" className="mt-6 flex-col items-stretch gap-3">
               {/* Dòng thời gian CLB theo năm */}
               <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs font-bold uppercase tracking-wider w-full">
-                <span className="text-gold-300 font-extrabold text-[10px] uppercase mr-1 shrink-0 flex items-center gap-1">
-                  <Calendar className="h-3.5 w-3.5 text-gold-400" aria-hidden="true" />
+                <span className="text-slate-600 font-extrabold text-[10px] uppercase mr-1 shrink-0 flex items-center gap-1">
+                  <Calendar className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
                   <span>Niên khóa:</span>
                 </span>
                 {CLUB_TIMELINE_YEARS.map((y) => (
@@ -78,9 +78,9 @@ export function ActivitiesMagazine({
                     key={y.id}
                     type="button"
                     onClick={() => setSelectedTimelineYear(y.id)}
-                    className={`min-h-9 px-3 py-1.5 rounded-lg whitespace-nowrap transition cursor-pointer border text-xs flex items-center gap-1.5 ds-focus-dark ${selectedTimelineYear === y.id
-                      ? "bg-gold-400 text-slate-950 font-black border-gold-400 shadow-sm"
-                      : "bg-navy-900 text-slate-200 border-white/15 hover:border-white/30 hover:text-white"
+                    className={`min-h-9 px-3 py-1.5 rounded-lg whitespace-nowrap transition cursor-pointer border text-xs flex items-center gap-1.5 ${selectedTimelineYear === y.id
+                      ? "bg-navy-950 text-white font-bold border-navy-950"
+                      : "bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:text-navy-950"
                       }`}
                   >
                     <span>{y.label}</span>
@@ -96,9 +96,9 @@ export function ActivitiesMagazine({
                     key={cat.id}
                     type="button"
                     onClick={() => setActiveActivityCategory(cat.id)}
-                    className={`min-h-9 px-3.5 py-1.5 rounded-lg whitespace-nowrap transition cursor-pointer border ds-focus-dark ${activeActivityCategory === cat.id
-                      ? "bg-navy-600 text-gold-300 border-gold-400/70 shadow-sm font-black"
-                      : "bg-navy-900 text-slate-200 border-white/15 hover:border-white/30 hover:text-white"
+                    className={`min-h-9 px-3.5 py-1.5 rounded-lg whitespace-nowrap transition cursor-pointer border ${activeActivityCategory === cat.id
+                      ? "bg-amber-50 text-amber-900 border-amber-300 font-extrabold"
+                      : "bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:text-navy-950"
                       }`}
                   >
                     {cat.label}
@@ -117,7 +117,7 @@ export function ActivitiesMagazine({
 
           {/* EDITORIAL MAGAZINE GRID (7 COLS BÀI TIÊU ĐIỂM + 5 COLS DÒNG TIN HOẠT ĐỘNG) */}
           {filteredActivityPosts.length === 0 ? (
-            <div className="mt-10 p-12 text-center rounded-xl bg-navy-700 border border-white/15 text-sky-200 text-sm">
+            <div className="mt-10 p-12 text-center rounded-xl bg-slate-50 border border-slate-200 text-slate-600 text-sm">
               Chưa có bài viết nào trong chuyên mục hoặc năm đã chọn.
             </div>
           ) : (
@@ -129,10 +129,10 @@ export function ActivitiesMagazine({
                   <div className="lg:col-span-7">
                     <Link
                       href={`/hoat-dong/${filteredActivityPosts[0].id}`}
-                      className="group block bg-navy-900 rounded-xl overflow-hidden border border-white/10 hover:border-gold-400/40 transition-colors"
+                      className="group block bg-slate-50 rounded-xl overflow-hidden border border-slate-200 hover:border-slate-300 transition-colors"
                     >
                       {/* Ảnh đại diện tỷ lệ 16:9 thoáng sạch theo tinh thần Tórshavn */}
-                      <div className="relative aspect-[16/9] w-full overflow-hidden bg-navy-950">
+                      <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-200">
                         <Image
                           src={filteredActivityPosts[0].featuredImage}
                           alt={filteredActivityPosts[0].title}
@@ -144,45 +144,45 @@ export function ActivitiesMagazine({
                       </div>
 
                       {/* Thân bài viết tiêu điểm */}
-                      <div className="p-6 sm:p-7 space-y-3.5 border-t border-white/[0.08]">
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-300">
-                          <span className="uppercase tracking-[0.14em] text-gold-300 font-bold">
+                      <div className="p-6 sm:p-7 space-y-3.5 border-t border-slate-200 bg-white">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-600">
+                          <span className="uppercase tracking-[0.14em] text-amber-700 font-bold">
                             {filteredActivityPosts[0].categoryLabel}
                           </span>
                           {filteredActivityPosts[0].eventYear && (
                             <>
-                              <span className="text-white/25" aria-hidden="true">•</span>
-                              <span className="tabular-nums text-slate-300">{filteredActivityPosts[0].eventYear}</span>
+                              <span className="text-slate-300" aria-hidden="true">•</span>
+                              <span className="tabular-nums text-slate-700">{filteredActivityPosts[0].eventYear}</span>
                             </>
                           )}
-                          <span className="text-white/25" aria-hidden="true">•</span>
-                          <span className="inline-flex items-center gap-1 text-slate-400">
+                          <span className="text-slate-300" aria-hidden="true">•</span>
+                          <span className="inline-flex items-center gap-1 text-slate-500">
                             <Camera className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>{1 + (filteredActivityPosts[0].galleryImages?.length || 0)} ảnh</span>
                           </span>
-                          <span className="inline-flex items-center gap-1 text-slate-400">
+                          <span className="inline-flex items-center gap-1 text-slate-500">
                             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>{filteredActivityPosts[0].readingTime}</span>
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-2 text-xs text-slate-400">
+                        <div className="flex items-center gap-2 text-xs text-slate-500">
                           <Calendar className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                           <span>{filteredActivityPosts[0].publishedDate}</span>
                           <span>•</span>
                           <span>Tác giả: {filteredActivityPosts[0].author}</span>
                         </div>
 
-                        <h3 className="font-display font-extrabold uppercase text-2xl sm:text-3xl text-white group-hover:text-gold-300 transition leading-snug">
+                        <h3 className="font-display font-extrabold uppercase text-2xl sm:text-3xl text-navy-950 group-hover:text-amber-700 transition leading-snug">
                           {filteredActivityPosts[0].title}
                         </h3>
 
-                        <p className="text-slate-300 text-sm leading-relaxed">
+                        <p className="text-slate-600 text-sm leading-relaxed">
                           {filteredActivityPosts[0].summary}
                         </p>
 
                         {filteredActivityPosts[0].quote && (
-                          <div className="p-3.5 rounded-lg bg-navy-950/70 border-l-2 border-gold-400/70 text-xs italic text-slate-300">
+                          <div className="p-3.5 rounded-lg bg-slate-50 border-l-2 border-gold-500 text-xs italic text-slate-700">
                             &ldquo;{filteredActivityPosts[0].quote}&rdquo;
                           </div>
                         )}
@@ -198,7 +198,7 @@ export function ActivitiesMagazine({
                                 (name) => (
                                   <span
                                     key={name}
-                                    className="px-2 py-0.5 rounded bg-navy-800 text-sky-200 text-[10px] font-semibold border border-white/15"
+                                    className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold border border-slate-200"
                                   >
                                     {name}
                                   </span>
@@ -207,12 +207,12 @@ export function ActivitiesMagazine({
                             </div>
                           )}
 
-                        <div className="pt-4 border-t border-white/10 flex items-center justify-between text-xs font-bold text-gold-400">
+                        <div className="pt-4 border-t border-slate-200 flex items-center justify-between text-xs font-bold text-navy-950">
                           <span className="group-hover:translate-x-1 transition inline-flex items-center gap-1.5">
                             <span>Đọc bài viết chi tiết &amp; xem album ảnh</span>
-                            <ArrowRight className="h-4 w-4 text-gold-400" />
+                            <ArrowRight className="h-4 w-4 text-amber-600" />
                           </span>
-                          <span className="text-sky-200/80 group-hover:text-white">
+                          <span className="text-slate-500 group-hover:text-navy-950">
                             Chi tiết bài viết →
                           </span>
                         </div>
@@ -222,25 +222,25 @@ export function ActivitiesMagazine({
                 )}
 
                 {/* 5 COLS: DÒNG TIN HOẠT ĐỘNG (SECONDARY EDITORIAL FEED) */}
-                <div className="lg:col-span-5 bg-navy-700 rounded-xl border border-white/15 shadow-xl p-5 sm:p-6 space-y-4">
-                  <div className="flex items-center justify-between pb-3 border-b border-white/15">
-                    <span className="text-xs uppercase font-extrabold tracking-widest text-gold-400 flex items-center gap-1.5">
-                      <BookOpen className="h-4 w-4" />
+                <div className="lg:col-span-5 bg-slate-50 rounded-xl border border-slate-200 p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                    <span className="text-xs uppercase font-extrabold tracking-widest text-navy-950 flex items-center gap-1.5">
+                      <BookOpen className="h-4 w-4 text-amber-600" />
                       <span>Dòng tin hoạt động gần đây</span>
                     </span>
-                    <span className="text-[11px] text-sky-200">
+                    <span className="text-[11px] text-slate-500">
                       {filteredActivityPosts.length} bài viết
                     </span>
                   </div>
 
-                  <div className="divide-y divide-white/10">
+                  <div className="divide-y divide-slate-200">
                     {filteredActivityPosts.slice(1, 4).map((post) => (
                       <Link
                         key={post.id}
                         href={`/hoat-dong/${post.id}`}
                         className="group py-3.5 flex gap-3.5 items-center cursor-pointer"
                       >
-                        <div className="relative h-20 w-24 sm:h-22 sm:w-28 rounded-lg overflow-hidden shrink-0 bg-navy-800 border border-white/15">
+                        <div className="relative h-20 w-24 sm:h-22 sm:w-28 rounded-lg overflow-hidden shrink-0 bg-slate-200 border border-slate-200">
                           <Image
                             src={post.featuredImage}
                             alt={post.title}
@@ -250,26 +250,26 @@ export function ActivitiesMagazine({
                             className="object-cover group-hover:scale-105 transition duration-300"
                           />
                           {post.eventYear && (
-                            <span className="absolute bottom-1 right-1 text-[9px] font-black px-1.5 py-0.2 rounded bg-black/85 text-gold-300">
+                            <span className="absolute bottom-1 right-1 text-[9px] font-bold px-1.5 py-0.2 rounded bg-navy-950/85 text-white">
                               {post.eventYear}
                             </span>
                           )}
                         </div>
 
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 text-[10px] text-sky-300 font-semibold mb-0.5">
-                            <span className="text-gold-400 uppercase font-bold">
+                          <div className="flex items-center gap-2 text-[10px] text-slate-500 font-semibold mb-0.5">
+                            <span className="text-amber-700 uppercase font-bold">
                               {post.categoryLabel}
                             </span>
                             <span>•</span>
                             <span>{post.publishedDate}</span>
                           </div>
 
-                          <h4 className="font-display font-bold uppercase text-xs sm:text-sm text-white group-hover:text-gold-400 transition line-clamp-2 leading-snug">
+                          <h4 className="font-display font-bold uppercase text-xs sm:text-sm text-navy-950 group-hover:text-amber-700 transition line-clamp-2 leading-snug">
                             {post.title}
                           </h4>
 
-                          <p className="mt-1 line-clamp-1 text-sky-200/80 font-light text-[11px]">
+                          <p className="mt-1 line-clamp-1 text-slate-600 text-[11px]">
                             {post.summary}
                           </p>
                         </div>
@@ -277,10 +277,10 @@ export function ActivitiesMagazine({
                     ))}
                   </div>
 
-                  <div className="pt-3 border-t border-white/10 text-center">
+                  <div className="pt-3 border-t border-slate-200 text-center">
                     <Link
                       href="/hoat-dong"
-                      className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gold-400 hover:text-gold-300"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-navy-950 hover:text-amber-700"
                     >
                       <span>Xem toàn bộ chuyên mục hoạt động</span>
                       <ArrowRight className="h-3.5 w-3.5" />
@@ -291,8 +291,8 @@ export function ActivitiesMagazine({
 
               {/* CÁC BÀI VIẾT BỔ SUNG (NẾU CÒN) TRÌNH BÀY DẠNG 3 CỘT GỌN GÀNG */}
               {filteredActivityPosts.length > 4 && (
-                <div className="pt-6 border-t border-white/15">
-                  <h4 className="text-xs uppercase font-extrabold tracking-widest text-sky-300 mb-4">
+                <div className="pt-6 border-t border-slate-200">
+                  <h4 className="text-xs uppercase font-extrabold tracking-widest text-slate-500 mb-4">
                     Bài viết lưu trữ khác ({filteredActivityPosts.length - 4})
                   </h4>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -300,25 +300,25 @@ export function ActivitiesMagazine({
                       <Link
                         key={post.id}
                         href={`/hoat-dong/${post.id}`}
-                        className="group bg-navy-700 rounded-xl overflow-hidden border border-white/15 hover:border-gold-400/70 shadow-lg hover:shadow-xl transition flex flex-col justify-between p-5"
+                        className="group bg-white rounded-xl overflow-hidden border border-slate-200 hover:border-slate-300 transition flex flex-col justify-between p-5"
                       >
                         <div>
-                          <div className="flex items-center justify-between text-[11px] text-sky-300 mb-2">
-                            <span className="font-bold uppercase text-gold-400">
+                          <div className="flex items-center justify-between text-[11px] text-slate-500 mb-2">
+                            <span className="font-bold uppercase text-amber-700">
                               {post.categoryLabel}
                             </span>
                             <span>{post.publishedDate}</span>
                           </div>
-                          <h5 className="font-display font-bold uppercase text-sm sm:text-base text-white group-hover:text-gold-400 transition line-clamp-2">
+                          <h5 className="font-display font-bold uppercase text-sm sm:text-base text-navy-950 group-hover:text-amber-700 transition line-clamp-2">
                             {post.title}
                           </h5>
-                          <p className="mt-2 text-xs text-sky-200/80 line-clamp-2 font-light">
+                          <p className="mt-2 text-xs text-slate-600 line-clamp-2">
                             {post.summary}
                           </p>
                         </div>
-                        <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-xs font-bold text-gold-400">
+                        <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-navy-950">
                           <span>Xem chi tiết</span>
-                          <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-1 transition" />
+                          <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-1 transition text-amber-600" />
                         </div>
                       </Link>
                     ))}
@@ -329,13 +329,13 @@ export function ActivitiesMagazine({
           )}
         </PageContainer>
       </section>
-      <section id="gallery" className="bg-navy-900">
+      <section id="gallery" className="bg-slate-50 text-slate-900">
         <PageContainer variant="broadcast" className="pt-16 sm:pt-24 pb-10">
           <Reveal>
             <SectionHeader
               eyebrow="06 // TƯ LIỆU SÂN CỎ • HÌNH ẢNH THỰC TẾ"
               title="Khoảnh khắc của đội"
-              surface="dark"
+              surface="light"
               displayFont
             />
           </Reveal>
@@ -383,25 +383,25 @@ export function ActivitiesMagazine({
         </div>
 
         {/* Fanpage Facebook */}
-        <div className="bg-navy-900 border-t border-white/10">
+        <div className="bg-white border-t border-slate-200">
           <PageContainer
             variant="broadcast"
             className="py-16 sm:py-20 grid grid-cols-1 lg:grid-cols-2 gap-12 items-center"
           >
             <Reveal>
-              <h3 className="font-display font-bold uppercase leading-[0.85] text-6xl sm:text-8xl text-white">
-                Theo dõi <span className="text-gold-500">Fanpage</span>
+              <h3 className="font-display font-bold uppercase leading-[0.88] text-5xl sm:text-7xl text-navy-950">
+                Theo dõi <span className="text-amber-600">Fanpage</span>
               </h3>
-              <p className="mt-5 max-w-md text-lg text-sky-100 font-light leading-relaxed">
+              <p className="mt-5 max-w-md text-base sm:text-lg text-slate-600 leading-relaxed">
                 Ảnh, video bàn thắng và tin nóng của đội bóng được cập nhật sau mỗi trận. Anh em đồng hương muốn giao lưu hoặc gia nhập đội thì nhắn thẳng cho chúng mình nhé!
               </p>
               <a
                 href={fanpageUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-8 inline-flex items-center gap-3 bg-gradient-to-r from-gold-500 to-gold-450 hover:from-gold-450 hover:to-gold-300 text-slate-950 font-bold px-7 py-4 text-sm uppercase tracking-widest rounded-xl transition shadow-lg"
+                className="mt-8 inline-flex items-center gap-3 bg-navy-950 hover:bg-navy-800 text-white font-bold px-7 py-4 text-sm uppercase tracking-widest rounded-xl transition"
               >
-                Mở Facebook <ArrowUpRight className="h-5 w-5" />
+                Mở Facebook <ArrowUpRight className="h-5 w-5 text-gold-400" />
               </a>
             </Reveal>
             <div className="flex lg:justify-end">

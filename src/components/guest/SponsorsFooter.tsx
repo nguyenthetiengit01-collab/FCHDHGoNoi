@@ -26,24 +26,24 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
     <>
       <section
         id="partners-section"
-        className="relative bg-navy-900 py-16 sm:py-20 border-t border-white/10"
+        className="relative bg-white text-slate-900 py-16 sm:py-20 border-t border-slate-200"
       >
         <PageContainer variant="broadcast">
           <Reveal>
-            <div className="pb-8 border-b border-white/10">
+            <div className="pb-8 border-b border-slate-200">
               <SectionHeader
                 eyebrow="Tri Ân & Đồng Hành Phong Trào"
                 title="Đồng Hành Cùng FC HĐH Gò Nổi"
                 description="Xin chân thành cảm ơn các cơ quan đoàn thể, doanh nghiệp, mạnh thường quân và những người con Gò Nổi xa quê đã chung tay tiếp lửa cho màu cờ sắc áo của đội bóng."
-                surface="dark"
+                surface="light"
                 displayFont
                 actions={
                   <Link
                     href="/nha-tai-tro"
-                    className="inline-flex min-h-11 items-center gap-2 rounded-[10px] bg-white/10 hover:bg-gold-500 text-gold-300 hover:text-slate-950 font-bold px-4 py-2 text-xs uppercase tracking-wider border border-gold-500/40 transition ds-focus-dark"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-[10px] bg-navy-950 hover:bg-navy-800 text-white font-bold px-4 py-2 text-xs uppercase tracking-wider transition"
                   >
                     <span>Trang Nhà Tài Trợ &amp; Đối Tác</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    <ArrowRight className="h-3.5 w-3.5 text-gold-400" aria-hidden="true" />
                   </Link>
                 }
               />
@@ -57,8 +57,8 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
 
               if (!hasAny) {
                 return (
-                  <div className="mt-12 rounded-xl bg-white/5 border border-white/10 p-10 text-center max-w-xl mx-auto">
-                    <p className="text-sm text-slate-300">
+                  <div className="mt-12 rounded-xl bg-slate-50 border border-slate-200 p-10 text-center max-w-xl mx-auto">
+                    <p className="text-sm text-slate-600">
                       CLB luôn trân trọng chào đón các đơn vị tài trợ và quý mạnh thường quân đồng hành cùng giải đấu và hoạt động phong trào thường niên.
                     </p>
                   </div>
@@ -71,7 +71,7 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
                   {grouped.title.length > 0 && (
                     <div className="space-y-4">
                       <div className="text-center">
-                        <span className="text-xs font-bold uppercase tracking-[0.2em] text-gold-300">
+                        <span className="text-xs font-bold uppercase tracking-[0.2em] text-amber-700">
                           Đơn vị bảo trợ &amp; Tài trợ Kim Cương
                         </span>
                       </div>
@@ -79,10 +79,10 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
                         {grouped.title.map((sp) => (
                           <div
                             key={sp.id}
-                            className="rounded-xl bg-navy-950/70 border border-gold-400/35 hover:border-gold-400/60 p-6 flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left transition-colors"
+                            className="rounded-xl bg-slate-50 border border-amber-300/80 hover:border-amber-400 p-6 flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left transition-colors"
                           >
                             {sp.logo_url && (
-                              <div className="relative h-20 w-20 shrink-0 rounded-xl bg-white p-2 border border-white/15 overflow-hidden">
+                              <div className="relative h-20 w-20 shrink-0 rounded-xl bg-white p-2 border border-slate-200 overflow-hidden">
                                 <Image
                                   src={sp.logo_url}
                                   alt={sp.name}
@@ -94,11 +94,11 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
                               </div>
                             )}
                             <div className="space-y-1 min-w-0">
-                              <h3 className="font-display font-extrabold uppercase text-lg sm:text-xl text-white">
+                              <h3 className="font-display font-extrabold uppercase text-lg sm:text-xl text-navy-950">
                                 {sp.name}
                               </h3>
                               {sp.description && (
-                                <p className="text-xs text-sky-200/90 font-light line-clamp-3">
+                                <p className="text-xs text-slate-600 line-clamp-3">
                                   {sp.description}
                                 </p>
                               )}
@@ -107,7 +107,7 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
                                   href={sp.website_url}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex items-center gap-1 text-xs font-bold text-gold-300 hover:underline pt-1"
+                                  className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 hover:underline pt-1"
                                 >
                                   <span>Tìm hiểu thêm</span>
                                   <ArrowUpRight className="h-3 w-3" />
@@ -124,18 +124,18 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
                   {(grouped.gold.length > 0 || grouped.silver.length > 0) && (
                     <div className="space-y-4">
                       <div className="text-center">
-                        <span className="text-xs font-bold uppercase tracking-widest text-slate-300">
-                          Nhà Tài Trợ Vàng & Bạc
+                        <span className="text-xs font-bold uppercase tracking-widest text-slate-500">
+                          Nhà Tài Trợ Vàng &amp; Bạc
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center justify-center gap-4 max-w-5xl mx-auto">
                         {[...grouped.gold, ...grouped.silver].map((sp) => (
                           <div
                             key={sp.id}
-                            className="rounded-xl bg-navy-700 border border-white/15 hover:border-gold-500/60 p-4 flex items-center gap-3.5 transition hover:bg-navy-600 min-w-[240px] max-w-sm"
+                            className="rounded-xl bg-white border border-slate-200 hover:border-slate-300 p-4 flex items-center gap-3.5 transition-colors min-w-[240px] max-w-sm"
                           >
                             {sp.logo_url ? (
-                              <div className="relative h-12 w-12 shrink-0 rounded-lg bg-white p-1 border border-slate-200 overflow-hidden shadow-xs">
+                              <div className="relative h-12 w-12 shrink-0 rounded-lg bg-white p-1 border border-slate-200 overflow-hidden">
                                 <Image
                                   src={sp.logo_url}
                                   alt={sp.name}
@@ -146,7 +146,7 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
                                 />
                               </div>
                             ) : (
-                              <div className="h-12 w-12 shrink-0 rounded-lg bg-slate-800 flex items-center justify-center font-black text-xs text-slate-400">
+                              <div className="h-12 w-12 shrink-0 rounded-lg bg-slate-100 flex items-center justify-center font-black text-xs text-slate-500">
                                 LOGO
                               </div>
                             )}
@@ -157,7 +157,7 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
                               >
                                 {(SPONSOR_TIERS[sp.tier] || SPONSOR_TIERS.gold).label}
                               </span>
-                              <h3 className="font-bold text-sm text-white truncate mt-0.5">
+                              <h3 className="font-bold text-sm text-navy-950 truncate mt-0.5">
                                 {sp.name}
                               </h3>
                             </div>
@@ -169,20 +169,20 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
 
                   {/* Đối Tác & Đơn Vị Hỗ Trợ */}
                   {(grouped.partner.length > 0 || grouped.supporter.length > 0) && (
-                    <div className="space-y-4 pt-4 border-t border-white/10 max-w-5xl mx-auto">
+                    <div className="space-y-4 pt-4 border-t border-slate-200 max-w-5xl mx-auto">
                       <div className="text-center">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                          Đối Tác Đồng Hành & Đơn Vị Hỗ Trợ
+                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                          Đối Tác Đồng Hành &amp; Đơn Vị Hỗ Trợ
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center justify-center gap-3">
                         {[...grouped.partner, ...grouped.supporter].map((sp) => (
                           <div
                             key={sp.id}
-                            className="rounded-lg bg-white/5 border border-white/10 px-3.5 py-2 flex items-center gap-2.5 transition hover:bg-white/10"
+                            className="rounded-lg bg-slate-50 border border-slate-200 px-3.5 py-2 flex items-center gap-2.5 transition hover:bg-slate-100"
                           >
                             {sp.logo_url && (
-                              <div className="relative h-6 w-6 rounded bg-white p-0.5 shrink-0 overflow-hidden">
+                              <div className="relative h-6 w-6 rounded bg-white p-0.5 shrink-0 overflow-hidden border border-slate-200">
                                 <Image
                                   src={sp.logo_url}
                                   alt=""
@@ -193,7 +193,7 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
                                 />
                               </div>
                             )}
-                            <span className="text-xs font-semibold text-slate-200">
+                            <span className="text-xs font-semibold text-slate-700">
                               {sp.name}
                             </span>
                           </div>
