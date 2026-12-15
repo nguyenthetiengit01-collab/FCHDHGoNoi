@@ -85,7 +85,7 @@ export function MatchdaySection({
           </div>
 
           <div className="hidden md:flex items-center gap-2 shrink-0 pl-3 border-l border-slate-200 text-xs">
-            <span className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+            <span className="text-[10px] uppercase tracking-wider text-slate-700 font-bold">
               FC HĐH Gò Nổi:
             </span>
             <span className="font-extrabold text-navy-950 tabular-nums">

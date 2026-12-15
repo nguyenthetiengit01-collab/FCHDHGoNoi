@@ -191,7 +191,7 @@ export function ActivitiesMagazine({
                           filteredActivityPosts[0].taggedPlayerNames.length >
                           0 && (
                             <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-white/10">
-                              <span className="text-[10px] uppercase font-bold text-sky-300 mr-1">
+                              <span className="text-[10px] uppercase font-bold text-slate-600 mr-1">
                                 Cầu thủ:
                               </span>
                               {filteredActivityPosts[0].taggedPlayerNames.map(

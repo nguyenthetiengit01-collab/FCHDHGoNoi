@@ -52,6 +52,14 @@ interface CompactPlayerRowProps {
   onSelect: () => void;
 }
 
+const LIGHT_POSITION_BADGE_CLASS: Record<string, string> = {
+  GK: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  DF: "bg-blue-50 text-blue-800 border-blue-200",
+  MF: "bg-amber-50 text-amber-800 border-amber-200",
+  FW: "bg-rose-50 text-rose-800 border-rose-200",
+  ĐN: "bg-purple-50 text-purple-800 border-purple-200",
+};
+
 function CompactPlayerRow({
   player,
   isSelected,
@@ -59,6 +67,10 @@ function CompactPlayerRow({
 }: CompactPlayerRowProps) {
   const posBadge = getPlayerPositionBadge(player);
   const hamlet = getPlayerHamlet(player);
+  const effectiveBadgeClass = isSelected
+    ? posBadge.badgeClass
+    : LIGHT_POSITION_BADGE_CLASS[posBadge.code] ||
+      "bg-slate-100 text-slate-800 border-slate-300";
 
   return (
     <button
@@ -107,7 +119,7 @@ function CompactPlayerRow({
           </div>
           <div className="flex items-center gap-2 mt-0.5">
             <span
-              className={`text-[10px] font-black uppercase tracking-wider px-1.5 py-0.2 rounded border ${posBadge.badgeClass}`}
+              className={`text-[10px] font-black uppercase tracking-wider px-1.5 py-0.2 rounded border ${effectiveBadgeClass}`}
             >
               {posBadge.code}
             </span>
@@ -299,7 +311,7 @@ export function RosterShowcase({
                   ref={profileLinkRef}
                   href={`/cau-thu/${selectedPlayer.id}`}
                   aria-label={`Mở hồ sơ công khai của ${selectedPlayer.full_name}`}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gold-400/60 px-3 py-2 text-sm font-bold text-gold-300 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-navy-950 hover:bg-navy-950 hover:text-white hover:border-navy-950 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900"
                 >
                   Mở hồ sơ công khai
                   <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
