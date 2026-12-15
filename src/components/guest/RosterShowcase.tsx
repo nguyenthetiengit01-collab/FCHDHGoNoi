@@ -67,17 +67,17 @@ function CompactPlayerRow({
       aria-pressed={isSelected}
       aria-label={`Xem thẻ cầu thủ ${player.full_name}`}
       aria-controls="selected-player-profile"
-      className={`group w-full text-left flex items-center justify-between p-3 rounded-lg transition-all border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark ${isSelected
-        ? "bg-navy-500 border-l-4 border-l-gold-400 border-y-gold-400/70 border-r-gold-400/70 shadow-[0_4px_25px_rgba(20,70,140,0.5)]"
-        : "bg-navy-700 border border-white/15 hover:border-sky-300/40 hover:bg-navy-500"
+      className={`group w-full text-left flex items-center justify-between p-3 rounded-lg transition-colors border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark ${isSelected
+        ? "bg-navy-800 border-l-2 border-l-gold-400 border-y-white/15 border-r-white/15"
+        : "bg-navy-950/60 border border-white/[0.08] hover:border-white/20 hover:bg-navy-800/70"
         }`}
     >
       <div className="flex items-center gap-3 min-w-0">
-        <div className="h-10 w-10 rounded-md bg-navy-800 border border-gold-400/60 flex items-center justify-center shrink-0 font-display font-black text-base text-gold-400">
+        <div className="h-10 w-10 rounded-md bg-navy-900 border border-white/10 flex items-center justify-center shrink-0 font-display font-black text-base text-gold-300 tabular-nums">
           #{player.jersey_number ?? "--"}
         </div>
 
-        <div className="relative h-11 w-11 rounded-md overflow-hidden bg-navy-800 border border-white/20 shrink-0">
+        <div className="relative h-11 w-11 rounded-md overflow-hidden bg-navy-900 border border-white/10 shrink-0">
           {player.avatar_url ? (
             <Image
               src={player.avatar_url}

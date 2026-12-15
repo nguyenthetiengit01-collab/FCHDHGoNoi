@@ -129,73 +129,60 @@ export function ActivitiesMagazine({
                   <div className="lg:col-span-7">
                     <Link
                       href={`/hoat-dong/${filteredActivityPosts[0].id}`}
-                      className="group block bg-navy-700 rounded-xl overflow-hidden border border-white/15 hover:border-gold-400/70 shadow-xl transition-all duration-300"
+                      className="group block bg-navy-900 rounded-xl overflow-hidden border border-white/10 hover:border-gold-400/40 transition-colors"
                     >
-                      {/* Ảnh đại diện tỷ lệ 16:9 với overlay thông số */}
-                      <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-900">
+                      {/* Ảnh đại diện tỷ lệ 16:9 thoáng sạch theo tinh thần Tórshavn */}
+                      <div className="relative aspect-[16/9] w-full overflow-hidden bg-navy-950">
                         <Image
                           src={filteredActivityPosts[0].featuredImage}
                           alt={filteredActivityPosts[0].title}
                           fill
                           sizes="(max-width: 1024px) 100vw, 58vw"
                           unoptimized={!filteredActivityPosts[0].featuredImage.startsWith("/")}
-                          className="object-cover group-hover:scale-105 transition duration-700"
+                          className="object-cover group-hover:scale-[1.03] transition duration-500"
                         />
-                        <div
-                          aria-hidden="true"
-                          className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent"
-                        />
-
-                        {/* Badges chuyên mục và năm */}
-                        <div className="absolute top-4 left-4 flex items-center gap-2">
-                          <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded bg-navy-500 text-gold-400 border border-gold-400/40 shadow-sm">
-                            TIÊU ĐIỂM // {filteredActivityPosts[0].categoryLabel}
-                          </span>
-                          {filteredActivityPosts[0].eventYear && (
-                            <span className="text-[10px] font-black uppercase px-2 py-1 rounded bg-gold-500 text-slate-950 shadow-sm">
-                              {filteredActivityPosts[0].eventYear}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Metadata ảnh và thời gian đọc */}
-                        <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-white text-xs">
-                          <span className="inline-flex items-center gap-1.5 bg-black/60 backdrop-blur-sm px-2.5 py-1 rounded border border-white/15">
-                            <Camera className="h-3.5 w-3.5 text-gold-500" />
-                            <span>
-                              Album{" "}
-                              {1 +
-                                (filteredActivityPosts[0].galleryImages?.length ||
-                                  0)}{" "}
-                              ảnh
-                            </span>
-                          </span>
-                          <span className="inline-flex items-center gap-1 bg-black/60 backdrop-blur-sm px-2.5 py-1 rounded border border-white/15 text-sky-200">
-                            <Clock className="h-3.5 w-3.5" />
-                            <span>{filteredActivityPosts[0].readingTime}</span>
-                          </span>
-                        </div>
                       </div>
 
                       {/* Thân bài viết tiêu điểm */}
-                      <div className="p-6 sm:p-7 space-y-3.5">
-                        <div className="flex items-center gap-2 text-xs font-semibold text-sky-200">
-                          <Calendar className="h-3.5 w-3.5 text-gold-400" />
+                      <div className="p-6 sm:p-7 space-y-3.5 border-t border-white/[0.08]">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-slate-300">
+                          <span className="uppercase tracking-[0.14em] text-gold-300 font-bold">
+                            {filteredActivityPosts[0].categoryLabel}
+                          </span>
+                          {filteredActivityPosts[0].eventYear && (
+                            <>
+                              <span className="text-white/25" aria-hidden="true">•</span>
+                              <span className="tabular-nums text-slate-300">{filteredActivityPosts[0].eventYear}</span>
+                            </>
+                          )}
+                          <span className="text-white/25" aria-hidden="true">•</span>
+                          <span className="inline-flex items-center gap-1 text-slate-400">
+                            <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{1 + (filteredActivityPosts[0].galleryImages?.length || 0)} ảnh</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-slate-400">
+                            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{filteredActivityPosts[0].readingTime}</span>
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2 text-xs text-slate-400">
+                          <Calendar className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                           <span>{filteredActivityPosts[0].publishedDate}</span>
                           <span>•</span>
                           <span>Tác giả: {filteredActivityPosts[0].author}</span>
                         </div>
 
-                        <h3 className="font-display font-black uppercase text-2xl sm:text-3xl text-white group-hover:text-gold-400 transition leading-snug">
+                        <h3 className="font-display font-extrabold uppercase text-2xl sm:text-3xl text-white group-hover:text-gold-300 transition leading-snug">
                           {filteredActivityPosts[0].title}
                         </h3>
 
-                        <p className="text-sky-100 text-sm leading-relaxed font-light">
+                        <p className="text-slate-300 text-sm leading-relaxed">
                           {filteredActivityPosts[0].summary}
                         </p>
 
                         {filteredActivityPosts[0].quote && (
-                          <div className="p-3.5 rounded-lg bg-navy-800 border-l-4 border-gold-400 text-xs italic text-sky-200">
+                          <div className="p-3.5 rounded-lg bg-navy-950/70 border-l-2 border-gold-400/70 text-xs italic text-slate-300">
                             &ldquo;{filteredActivityPosts[0].quote}&rdquo;
                           </div>
                         )}

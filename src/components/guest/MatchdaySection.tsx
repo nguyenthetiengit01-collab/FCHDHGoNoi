@@ -59,7 +59,7 @@ export function MatchdaySection({
     <>
       <nav
         aria-label="Thanh nhảy nhanh chuyên mục"
-        className="sticky top-[60px] sm:top-[68px] z-30 bg-navy-950/95 backdrop-blur-md border-y border-gold-400/25 shadow-lg py-2.5"
+        className="sticky top-[60px] sm:top-[68px] z-30 bg-navy-950/92 backdrop-blur-md border-y border-white/[0.08] py-2.5"
       >
         <div className={`${WRAP} flex items-center justify-between gap-3 overflow-x-auto gn-hide-scroll`}>
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -99,7 +99,7 @@ export function MatchdaySection({
       {homeBanners.length > 0 && (
         <section className="relative bg-navy-900 py-6 sm:py-8 border-b border-white/10">
           <div className={WRAP}>
-            <div className="relative rounded-xl overflow-hidden border border-gold-500/40 shadow-2xl bg-gradient-to-r from-navy-900 to-navy-700">
+            <div className="relative rounded-xl overflow-hidden border border-white/10 bg-navy-950">
               {/* Slide hình ảnh Banner */}
               <div className="relative aspect-[21/9] sm:aspect-[24/9] min-h-[180px] w-full overflow-hidden">
                 {homeBanners.map((sp, idx) => {

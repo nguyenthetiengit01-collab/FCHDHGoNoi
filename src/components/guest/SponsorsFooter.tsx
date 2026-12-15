@@ -71,18 +71,18 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
                   {grouped.title.length > 0 && (
                     <div className="space-y-4">
                       <div className="text-center">
-                        <span className="inline-flex items-center gap-2 rounded-full bg-gold-500/20 border border-gold-500/50 px-4 py-1 text-xs font-black uppercase tracking-widest text-gold-300">
-                          ★ Đơn Vị Bảo Trợ & Tài Trợ Kim Cương ★
+                        <span className="text-xs font-bold uppercase tracking-[0.2em] text-gold-300">
+                          Đơn vị bảo trợ &amp; Tài trợ Kim Cương
                         </span>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
                         {grouped.title.map((sp) => (
                           <div
                             key={sp.id}
-                            className="rounded-xl bg-gradient-to-br from-navy-600 via-navy-600 to-navy-900 border-2 border-gold-500 p-6 shadow-[0_10px_40px_rgba(212,175,55,0.2)] flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left transition hover:scale-[1.02]"
+                            className="rounded-xl bg-navy-950/70 border border-gold-400/35 hover:border-gold-400/60 p-6 flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left transition-colors"
                           >
                             {sp.logo_url && (
-                              <div className="relative h-20 w-20 shrink-0 rounded-xl bg-white p-2 border border-gold-500/60 shadow-md overflow-hidden">
+                              <div className="relative h-20 w-20 shrink-0 rounded-xl bg-white p-2 border border-white/15 overflow-hidden">
                                 <Image
                                   src={sp.logo_url}
                                   alt={sp.name}
@@ -208,11 +208,11 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
         </PageContainer>
       </section>
 
-      {/* ===================== CTA + FOOTER SANG TRỌNG (70-25-5 DEEP NAVY) ===================== */}
-      <footer className="relative bg-navy-950 text-slate-100 border-t-2 border-gold-500/50 overflow-hidden">
+      {/* ===================== CTA + FOOTER TĨNH LẶNG THEO TINH THẦN TÓRSHAVN ===================== */}
+      <footer className="relative bg-navy-950 text-slate-100 border-t border-white/10 overflow-hidden">
         <PageContainer variant="broadcast" className="pt-14 sm:pt-20 pb-10">
           <Reveal>
-            <div className="rounded-xl border border-gold-500/35 bg-gradient-to-br from-navy-900 via-navy-850 to-navy-950 p-6 sm:p-10 shadow-2xl">
+            <div className="rounded-xl border border-white/10 bg-navy-900 p-6 sm:p-10">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
                 <div className="lg:col-span-8 space-y-3">
                   <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.22em] text-gold-300">
