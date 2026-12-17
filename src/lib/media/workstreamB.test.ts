@@ -214,6 +214,15 @@ describe("Workstream B — Public Homepage DTO & Legacy Compatibility", () => {
       expect(legacyRes.status).toBe(200);
       expect(legacyRes.headers.get("content-type")).toBe("image/webp");
       expect(Buffer.from(await legacyRes.arrayBuffer()).equals(webpBuf)).toBe(true);
+      const tag = legacyRes.headers.get("etag");
+      expect(tag).toBeTruthy();
+      const cached = await getLegacyMediaRoute(new NextRequest(
+        "http://localhost" + home.players[0].avatar_url,
+        { headers: { "If-None-Match": "W/" + tag } }
+      ));
+      expect(cached.status).toBe(304);
+      expect(cached.headers.get("etag")).toBe(tag);
+      expect(await cached.text()).toBe("");
     } finally {
       try {
         raw.close();

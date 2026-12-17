@@ -220,6 +220,8 @@ export function BroadcastAthleteCard({
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
+              loading={player.publicSeasons ? "lazy" : undefined}
+              decoding="async"
               src={player.avatar_url || "/uploads/avatars/member-1.jpg"}
               alt={player.full_name}
               className="h-28 w-24 rounded-lg object-cover border-2 border-gold-400 shadow-lg bg-slate-800 filter brightness-110 contrast-105 group-hover:scale-105 transition"
@@ -371,6 +373,8 @@ export function BroadcastAthleteCard({
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
+              loading={player.publicSeasons ? "lazy" : undefined}
+              decoding="async"
               src={profileImageSrc}
               alt={`${player.full_name} - Ảnh Giới Thiệu Profile`}
               className="w-full h-full object-cover object-center filter brightness-105 group-hover:scale-105 transition duration-700"
@@ -396,6 +400,8 @@ export function BroadcastAthleteCard({
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
+              loading={player.publicSeasons ? "lazy" : undefined}
+              decoding="async"
               src={player.avatar_url || "/uploads/avatars/member-1.jpg"}
               alt={player.full_name}
               className="w-full h-full object-cover object-top filter brightness-110 contrast-105 saturate-105 group-hover:scale-105 transition duration-500"
@@ -624,6 +630,8 @@ export function BroadcastAthleteCard({
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
+            loading={player.publicSeasons ? "lazy" : undefined}
+            decoding="async"
             src={profileImageSrc || player.avatar_url || "/uploads/avatars/member-1.jpg"}
             alt={`${player.full_name} - Ảnh Giới Thiệu Profile`}
             className="w-full h-full object-cover object-center filter brightness-105 group-hover:scale-105 transition duration-700"
@@ -649,6 +657,8 @@ export function BroadcastAthleteCard({
             <div className="relative h-16 w-12 rounded-lg overflow-hidden border border-white/30 bg-slate-800 shrink-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
+                loading={player.publicSeasons ? "lazy" : undefined}
+                decoding="async"
                 src={player.avatar_url || "/uploads/avatars/member-1.jpg"}
                 alt="Avatar 3:4"
                 className="h-full w-full object-cover object-top filter brightness-110"

@@ -137,12 +137,21 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Legacy media not found" }, { status: 404 });
     }
 
+    const etag = '"' + (version ?? getLegacyPlayerPhotoVersion(rawMedia!)) + '"';
+    const cacheHeaders = {
+      ETag: etag,
+      "Cache-Control": "public, max-age=300, stale-while-revalidate=600",
+    };
+    const validators = req.headers.get("if-none-match")?.split(",") ?? [];
+    if (validators.some(tag => tag.trim().replace(/^W\//, "") === etag || tag.trim() === "*")) {
+      return new NextResponse(null, { status: 304, headers: cacheHeaders });
+    }
     return new NextResponse(new Uint8Array(parsed.buffer), {
       status: 200,
       headers: {
         "Content-Type": parsed.mimeType,
         "Content-Length": String(parsed.buffer.length),
-        "Cache-Control": "public, max-age=300, stale-while-revalidate=600",
+        ...cacheHeaders,
         "X-Content-Type-Options": "nosniff",
       },
     });

@@ -1,3 +1,4 @@
+import { toPublicMediaSrc } from "./media/publicSource";
 import { isUpcomingMatch } from "./teamStatistics";
 import { publicAttendance } from "./publicAttendance";
 import { NextRequest } from "next/server";
@@ -901,6 +902,8 @@ export function sanitizeDataForPublic(data: FullAppData): FullAppData {
         username: "",
         pin_code: "",
         notes: "",
+        avatar_url: toPublicMediaSrc(p.avatar_url, { entity: "player", id: p.id, field: "avatar" }),
+        profile_image_url: toPublicMediaSrc(p.profile_image_url, { entity: "player", id: p.id, field: "profile" }),
         gallery_urls: [],
         access_role: "player" as const,
       })),
@@ -910,8 +913,19 @@ export function sanitizeDataForPublic(data: FullAppData): FullAppData {
     otherIncomes: [], // Ẩn sổ chi tiết từng khoản ngoài
     expenses: [], // Ẩn sổ chứng từ chi tiêu chi tiết
     summary: data.summary,
-    posts: data.posts,
-    sponsors: data.sponsors?.filter(sp => sp.is_active).map(sp => ({ ...sp, note: "" })),
+    posts: data.posts?.map(post => ({
+      ...post,
+      featuredImage: toPublicMediaSrc(post.featuredImage, { entity: "post", id: post.id, field: "featured" }),
+      galleryImages: post.galleryImages?.map((src, index) =>
+        toPublicMediaSrc(src, { entity: "post", id: post.id, field: "gallery", index })
+      ) ?? [],
+    })),
+    sponsors: data.sponsors?.filter(sp => sp.is_active).map(sp => ({
+      ...sp,
+      logo_url: toPublicMediaSrc(sp.logo_url, { entity: "sponsor", id: sp.id, field: "logo" }),
+      banner_url: toPublicMediaSrc(sp.banner_url, { entity: "sponsor", id: sp.id, field: "banner" }),
+      note: "",
+    })),
   };
 }
 
