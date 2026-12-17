@@ -1,3 +1,4 @@
+import { privateResponse } from "@/lib/privateResponse";
 import { createHash } from "node:crypto";
 import type { Player } from "@/types/app";
 import { NextRequest, NextResponse } from "next/server";
@@ -293,6 +294,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  return privateResponse(await handlePOST(req));
+}
+
+async function handlePOST(req: NextRequest) {
   try {
     // 1. Chống CSRF trên toàn bộ mutating actions
     if (!verifyCsrfOrigin(req)) {

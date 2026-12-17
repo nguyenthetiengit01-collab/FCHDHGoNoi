@@ -86,3 +86,27 @@ Workflow [turso-backup.yml](../.github/workflows/turso-backup.yml) chỉ kích h
    - Rollback nhanh trên Vercel Dashboard về Deployment Production ổn định trước đó.
 3. Nếu liên quan đến `AUTH_SECRET` hoặc `TURSO_AUTH_TOKEN`:
    - Chủ sở hữu kiểm tra trực tiếp trên **Vercel Dashboard → Project Settings → Environment Variables** (tách riêng `Preview` và `Production`).
+
+## 6. Trực vận hành và phục hồi
+
+Mục tiêu đề xuất để Ban Quản Lý duyệt. Chủ kho mã phân công người trực kỹ thuật và người thay thế. Thủ quỹ xác nhận số dư, trưởng Ban Quản Lý quyết định mở lại ghi dữ liệu. Ghi người phụ trách và thời điểm vào biên bản nội bộ trước mỗi lần phục hồi.
+
+- RPO mục tiêu 7 ngày theo lịch sao lưu tuần. Tính khoảng mất dữ liệu thực tế từ thời điểm chụp bản gần nhất đã kiểm chứng. Lịch có thể chạy trễ. Chạy thêm bản thủ công trước các đợt thu chi lớn và trước thay đổi schema. Nếu bản gần nhất quá 7 ngày, báo người trực và chạy lại trên main.
+- RTO mục tiêu 4 giờ kể từ lúc xác nhận ngừng dịch vụ. Mỗi quý diễn tập giải mã và phục hồi trên máy cách ly. Ghi thời lượng, kiểm tra khóa ngoại, số dòng, tổng thu, chi và số dư trước khi kết luận. Thử lại sau mỗi thay đổi định dạng sao lưu.
+- Sau mỗi lần sao lưu, kiểm tra bước phục hồi SQLite và tệp .enc có dung lượng dương. Khi GitHub Actions báo lỗi, kiểm tra bước hỏng, giữ nguyên bản tốt gần nhất, sửa nguyên nhân rồi chạy lại. Người trực cần bật thông báo Actions thất bại trong tài khoản GitHub. Nếu tác vụ không khởi chạy, kiểm tra trực tiếp lịch sử Actions.
+- API sức khỏe trả 503 khi truy vấn báo lỗi hoặc chờ quá 5 giây. Giới hạn này chỉ áp dụng cho thời gian chờ phản hồi của API. Khi có lỗi, kiểm tra lại từ mạng khác và xem trạng thái Turso, Vercel trước khi rollback.
+
+### Mức độ và xử lý
+
+| Mức | Dấu hiệu | Việc cần làm |
+| --- | --- | --- |
+| SEV1 | Lộ khóa, mất dữ liệu, sai quyền hoặc ghi trùng tiền | Cô lập luồng bị ảnh hưởng ngay, báo trưởng BQL, bảo toàn nhật ký và đối soát trước khi mở lại |
+| SEV2 | Website gián đoạn, thiếu bản sao còn hiệu lực | Người trực xác minh trong 30 phút, chuyển bản ổn định nếu lỗi ứng dụng, kiểm tra lại health |
+| SEV3 | Một chức năng lỗi có cách thay thế | Ghi bước tái hiện và giao người xử lý trong ngày |
+| SEV4 | Lỗi trình bày nhỏ | Đưa vào đợt bảo trì kế tiếp |
+
+Khi lộ khóa, thu hồi khóa bị lộ tại nhà cung cấp, cấp lại đúng phạm vi, cập nhật các môi trường liên quan và triển khai lại. Kiểm tra khóa cũ đã mất hiệu lực và rà nhật ký truy cập. Không đưa khóa hoặc dữ liệu thành viên vào báo cáo.
+
+Nếu thay đổi schema, ưu tiên bổ sung tương thích ngược. Chỉ chuyển ứng dụng về bản cũ khi đã xác nhận tương thích với schema hiện hành. Với thay đổi phá vỡ tương thích, dừng ghi, giữ bản hiện trạng và thử sửa tiến trên bản sao. Đối soát giao dịch phát sinh sau mốc sao lưu trước khi chuyển dữ liệu.
+
+Mẫu cập nhật nội bộ — [giờ Việt Nam] [mức độ] [phạm vi ảnh hưởng] [việc đã làm] [người trực] [giờ cập nhật tiếp]. Trong 48 giờ sau SEV1 hoặc SEV2, ghi diễn biến, nguyên nhân, thiệt hại, bằng chứng phục hồi và người chịu trách nhiệm từng việc phòng ngừa kèm thời hạn.

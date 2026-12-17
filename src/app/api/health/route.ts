@@ -5,23 +5,29 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const dbStatus = await pingDatabase();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const dbStatus = await Promise.race([
+      pingDatabase(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Health check timeout")), 5000);
+      }),
+    ]).finally(() => clearTimeout(timer));
     return NextResponse.json(
       {
-        status: "ok",
+        status: dbStatus.ok ? "ok" : "degraded",
         db: dbStatus.ok ? "connected" : "error",
         latencyMs: dbStatus.latencyMs,
         timestamp: new Date().toISOString(),
       },
       {
-        status: 200,
+        status: dbStatus.ok ? 200 : 503,
         headers: {
           "Cache-Control": "no-store, no-cache, must-revalidate",
         },
       }
     );
-  } catch (error) {
-    console.error("GET /api/health error:", error);
+  } catch {
+    console.error("GET /api/health: database unavailable");
     return NextResponse.json(
       {
         status: "degraded",

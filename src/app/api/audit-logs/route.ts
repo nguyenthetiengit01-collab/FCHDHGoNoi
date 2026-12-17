@@ -1,3 +1,4 @@
+import { privateResponse } from "@/lib/privateResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { requireManagerSession } from "@/lib/auth";
 import { getAuditLogs } from "@/lib/db";
@@ -5,6 +6,10 @@ import { getAuditLogs } from "@/lib/db";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  return privateResponse(await handleGET(req));
+}
+
+async function handleGET(req: NextRequest) {
   const auth = await requireManagerSession(req);
   if (!auth.authorized) {
     return NextResponse.json(
