@@ -1,5 +1,6 @@
 "use client";
 
+import { ManagerPinStatus } from "./ManagerPinStatus";
 import { ClubLogo } from "@/components/ClubLogo";
 import React, { useState } from "react";
 import {
@@ -485,6 +486,8 @@ export function PlayersTab({
           )}
         </div>
       </div>
+
+      {isManager && <ManagerPinStatus players={players} />}
 
       {/* Khu vực thống kê tổng quan đội hình (100% từ dữ liệu thực tế) */}
       <section
