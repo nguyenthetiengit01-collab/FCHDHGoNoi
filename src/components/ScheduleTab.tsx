@@ -1,5 +1,6 @@
 "use client";
 
+import { ClubLogo } from "@/components/ClubLogo";
 import React, { useState } from "react";
 import {
   MapPin,
@@ -30,7 +31,7 @@ import type {
   MatchRecord,
   AuthSession,
 } from "@/types/app";
-import { FANPAGE_URL, OFFICIAL_LOGO_URL } from "@/types/app";
+import { FANPAGE_URL } from "@/types/app";
 import { formatVND, formatDateVN, normalizeRosterTerm } from "@/lib/format";
 import { useRsvpFlowOpen } from "@/lib/analytics/clientTracker";
 import {
@@ -583,13 +584,14 @@ export function ScheduleTab({
     <div className="space-y-5">
       {/* THANH CHUYỂN ĐỔI 2 KHÔNG GIAN RIÊNG BIỆT: LỊCH TUẦN HIỆN TẠI vs TRẬN ĐẤU ĐÃ KẾT THÚC */}
       <div className="rounded-xl bg-white p-3.5 sm:p-4 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-        <div className="inline-flex rounded-lg bg-slate-100 p-1 border border-slate-200">
+        <div className="grid grid-cols-2 rounded-lg bg-navy-950 p-1 border border-navy-700">
           <button
             type="button"
+            aria-pressed={spaceMode === "upcoming"}
             onClick={() => setSpaceMode("upcoming")}
-            className={`inline-flex items-center gap-2 min-h-11 md:min-h-9 rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-extrabold transition ${spaceMode === "upcoming"
-                ? "bg-navy-600 text-gold-300 shadow-xs"
-                : "text-slate-700 hover:text-slate-900"
+            className={`inline-flex justify-center items-center gap-2 min-h-11 rounded-md px-2 py-1.5 text-xs sm:text-sm font-extrabold transition ${spaceMode === "upcoming"
+                ? "bg-gold-300 text-navy-950 shadow-xs"
+                : "text-slate-200 hover:bg-white/10"
               }`}
           >
             <BellRing className="h-4 w-4" />
@@ -598,10 +600,11 @@ export function ScheduleTab({
 
           <button
             type="button"
+            aria-pressed={spaceMode === "finished"}
             onClick={() => setSpaceMode("finished")}
-            className={`inline-flex items-center gap-2 min-h-11 md:min-h-9 rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-extrabold transition ${spaceMode === "finished"
-                ? "bg-navy-600 text-gold-300 shadow-xs"
-                : "text-slate-700 hover:text-slate-900"
+            className={`inline-flex justify-center items-center gap-2 min-h-11 rounded-md px-2 py-1.5 text-xs sm:text-sm font-extrabold transition ${spaceMode === "finished"
+                ? "bg-gold-300 text-navy-950 shadow-xs"
+                : "text-slate-200 hover:bg-white/10"
               }`}
           >
             <Archive className="h-4 w-4" />
@@ -799,9 +802,7 @@ export function ScheduleTab({
             <section className="lg:col-span-5 rounded-xl bg-white border border-slate-200 p-4 sm:p-5 space-y-4 shadow-2xs">
               <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2.5">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={OFFICIAL_LOGO_URL}
+                  <ClubLogo
                     alt="Logo FC HĐH Gò Nổi"
                     className="h-10 w-10 rounded-xl object-contain border border-gold-400 bg-white p-0.5 shrink-0"
                   />
@@ -1912,7 +1913,7 @@ export function ScheduleTab({
                   required
                   value={pwdOldPin}
                   onChange={(e) => setPwdOldPin(e.target.value)}
-                  placeholder="Nhập mật khẩu hiện tại (mặc định 1234)"
+                  placeholder="Nhập mật khẩu hiện tại"
                   className="w-full rounded-xl border border-slate-300 pl-3 pr-12 py-2 text-sm text-slate-900 focus:border-royal-600 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-on-light"
                 />
                 <button

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { CLUB_ACTIVITIES_POSTS } from "@/data/clubActivities";
-import { getFullAppData } from "@/lib/db";
+import { getAsyncDb } from "@/lib/db";
+import { toPublicMediaSrc } from "@/lib/publicHome";
 import { buildPageMetadata, DEFAULT_OG_IMAGE } from "@/lib/seo";
 
 interface LayoutProps {
@@ -14,17 +15,17 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  let posts = CLUB_ACTIVITIES_POSTS;
-  try {
-    const data = await getFullAppData();
-    if (Array.isArray(data.posts) && data.posts.length > 0) {
-      posts = data.posts;
-    }
-  } catch {
-    // Fallback to static posts
-  }
-
-  const post = posts.find((p) => p.id === id || p.slug === id);
+  const row = await Promise.resolve().then(() => getAsyncDb().queryOne<{
+    id: string; title: string; summary: string; featured_image: string;
+  }>(
+    `SELECT id, title, summary, featured_image FROM club_posts
+     WHERE id = ? OR slug = ?
+     ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END, published_date DESC, rowid DESC LIMIT 1`,
+    [id, id, id]
+  )).catch(() => null);
+  const post = row
+    ? { ...row, featuredImage: toPublicMediaSrc(row.featured_image, { entity: "post", id: row.id, field: "featured" }) }
+    : CLUB_ACTIVITIES_POSTS.find(p => p.id === id || p.slug === id);
   if (!post) {
     return buildPageMetadata({
       title: "Chi Tiết Hoạt Động CLB | FC HĐH Gò Nổi tại TP.HCM",

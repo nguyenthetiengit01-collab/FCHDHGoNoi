@@ -1,5 +1,6 @@
 "use client";
 
+import { ClubLogo } from "@/components/ClubLogo";
 import React, { useRef, useState } from "react";
 import {
   Camera,
@@ -10,6 +11,8 @@ import {
   Quote,
 } from "lucide-react";
 import type { Player, MatchAttendance, MatchRecord } from "@/types/app";
+import { seasonFixtures, seasonResults } from "@/lib/seasonStats";
+import { formatAttendanceRate } from "@/lib/teamStatistics";
 import type { LightboxImage } from "./ImageLightboxModal";
 import { PlayerProfileShareActions } from "./shared/PlayerProfileShareActions";
 import {
@@ -41,7 +44,6 @@ export {
 export interface BroadcastAthleteCardProps {
   player: Player;
   attendances?: Attendance[];
-  totalMatchesCount?: number;
   matches?: Match[];
   layout?: "stacked" | "split" | "compact";
   actions?: React.ReactNode;
@@ -55,7 +57,6 @@ export interface BroadcastAthleteCardProps {
 export function BroadcastAthleteCard({
   player,
   attendances = [],
-  totalMatchesCount,
   matches,
   layout = "stacked",
   actions,
@@ -94,13 +95,43 @@ export function BroadcastAthleteCard({
   const posBadge = getPlayerPositionBadge(player);
   const hamlet = getPlayerHamlet(player);
 
-  const myAtts = attendances.filter((a) => a.player_id === player.id);
-  const matchesPlayed = myAtts.filter(
-    (a) => a.attended === 1 || a.paid === 1 || a.rsvp_status === "registered"
-  ).length;
-
-  const totalMatches =
-    totalMatchesCount ?? (matches ? matches.length : 17);
+  const [selectedYear, setSelectedYear] = useState<string>();
+  const { year, games, years } = seasonFixtures(matches ?? [], selectedYear);
+  const { matchesPlayed, eligibleMatchesCount, attendanceRate, wins, draws, losses } =
+    seasonResults(player.id, games, attendances);
+  const period = year === "all" ? "Tất cả các năm" : "Mùa " + year;
+  const scored = wins + draws + losses;
+  const seasonPanel = (
+    <section aria-label="Thành tích theo mùa" className="rounded-lg border border-white/15 bg-navy-950 p-3 text-slate-100">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-display text-lg font-bold uppercase text-gold-300">{period}</h3>
+        {years.length > 0 && (
+          <select data-export-ignore="true" aria-label="Mùa thi đấu của cầu thủ"
+            className="min-h-11 max-w-full rounded-lg border border-white/25 bg-navy-900 px-3 text-sm text-white"
+            value={year} onChange={e => setSelectedYear(e.target.value)}>
+            {years.map(y => <option key={y} value={y}>{y}</option>)}
+            <option value="all">Tất cả các năm</option>
+          </select>
+        )}
+      </div>
+      <div aria-live="polite">
+        {scored > 0 && (
+          <dl className="mt-2 grid grid-cols-3 divide-x divide-white/15 text-center">
+            {[["Thắng", wins], ["Hòa", draws], ["Thua", losses]].map(([label, count]) => (
+              <div key={label}>
+                <dt className="text-xs text-slate-300">{label}</dt>
+                <dd className="text-xl font-bold tabular-nums">{count}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <p className="mt-2 text-xs text-slate-300">
+          {!games.length ? "Chưa có trận kết thúc." : !matchesPlayed ? "Chưa ghi nhận lần ra sân nào." :
+            "Kết quả của đội trong " + scored + "/" + matchesPlayed + " trận ra sân đã có tỷ số."}
+        </p>
+      </div>
+    </section>
+  );
 
   const cleanBirthYear = formatBirthYear(player.birth_year);
   const playerAge = getPlayerAgeText(player.birth_year);
@@ -248,9 +279,7 @@ export function BroadcastAthleteCard({
         {/* Chân trang nhận diện bản quyền khi xuất ảnh */}
         <div className="mt-3 pt-2.5 border-t border-white/15 flex items-center justify-between text-[9px] text-slate-300">
           <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-gold-400">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/images/logo.jpg"
+            <ClubLogo
               alt="FC HĐH Gò Nổi"
               className="h-3.5 w-3.5 rounded-full object-contain bg-white shrink-0"
             />
@@ -431,17 +460,17 @@ export function BroadcastAthleteCard({
               )}
             </div>
 
-            {/* 4 Chỉ số thực tế */}
+            {seasonPanel}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-center">
               <div className="bg-navy-700/85 p-2.5 rounded-lg border border-sky-300/25 backdrop-blur-xs">
                 <span className="text-[10px] uppercase font-bold tracking-wider text-sky-200 block">
-                  Ra Sân Mùa Này
+                  Ra sân
                 </span>
                 <span className="text-lg font-display font-black text-gold-400 block mt-0.5">
-                  {matchesPlayed}/{totalMatches} trận
+                  {matchesPlayed}/{eligibleMatchesCount} trận
                 </span>
                 <span className="text-[9px] text-sky-200/80 block mt-0.5">
-                  Đội hình chính
+                  Chuyên cần {formatAttendanceRate(attendanceRate)}
                 </span>
               </div>
               <div className="bg-navy-700/85 p-2.5 rounded-lg border border-sky-300/25 backdrop-blur-xs">
@@ -495,9 +524,7 @@ export function BroadcastAthleteCard({
         {/* Chân trang nhận diện bản quyền khi xuất ảnh */}
         <div className="pt-3 border-t border-white/15 flex items-center justify-between text-[11px] text-slate-300">
           <div className="flex items-center gap-2 font-bold uppercase tracking-wider text-gold-400">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/images/logo.jpg"
+            <ClubLogo
               alt="FC HĐH Gò Nổi"
               className="h-4 w-4 rounded-full object-contain bg-white shrink-0"
             />
@@ -537,7 +564,7 @@ export function BroadcastAthleteCard({
               </span>
             </div>
             <span className="text-xs text-sky-100 font-medium block mt-1">
-              Chiến binh FC HĐH Gò Nổi • Mùa giải 2026
+              FC HĐH Gò Nổi tại TP.HCM
             </span>
           </div>
         </div>
@@ -678,17 +705,17 @@ export function BroadcastAthleteCard({
         )}
       </div>
 
-      {/* 4 Chỉ số thực tế của cầu thủ (Real Stat Grid) */}
+      {seasonPanel}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-white/15 text-center">
         <div className="bg-navy-700/85 p-2.5 sm:p-3 rounded-lg border border-sky-300/25 backdrop-blur-xs">
           <span className="text-[10px] uppercase font-bold tracking-wider text-sky-200 block">
-            Ra Sân Mùa Này
+            Ra sân
           </span>
           <span className="text-lg sm:text-xl font-display font-black text-gold-400 block mt-0.5">
-            {matchesPlayed > 0 ? `${matchesPlayed} trận` : "Sẵn sàng"}
+            {matchesPlayed}/{eligibleMatchesCount} trận
           </span>
           <span className="text-[9px] text-sky-200/80 block mt-0.5">
-            Sân 7 người
+            Chuyên cần {formatAttendanceRate(attendanceRate)}
           </span>
         </div>
         <div className="bg-navy-700/85 p-2.5 sm:p-3 rounded-lg border border-sky-300/25 backdrop-blur-xs">
@@ -740,9 +767,7 @@ export function BroadcastAthleteCard({
       {/* Chân trang nhận diện bản quyền khi xuất ảnh */}
       <div className="pt-3 border-t border-white/15 flex items-center justify-between text-[11px] text-slate-300">
         <div className="flex items-center gap-2 font-bold uppercase tracking-wider text-gold-400">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/images/logo.jpg"
+          <ClubLogo
             alt="FC HĐH Gò Nổi"
             className="h-4 w-4 rounded-full object-contain bg-white shrink-0"
           />

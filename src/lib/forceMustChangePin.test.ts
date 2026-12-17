@@ -288,6 +288,38 @@ describe("Force must_change_pin Enforcement & Atomic PIN Change", () => {
     ).toBe(true);
   });
 
+  it("rejects shared PINs and requires a private temporary PIN after a manager reset", async () => {
+    vi.stubEnv("AUTH_SECRET", TEST_SECRET);
+    const { raw, db } = createIsolatedDb();
+    seedPlayer(raw, { must_change_pin: 0 });
+    seedPlayer(raw, { id: 2, username: "member37", access_role: "player", pin_code: "1234", must_change_pin: 0 });
+    vi.spyOn(dbModule, "getAsyncDb").mockReturnValue(db);
+    const token = (id: number) => createSessionToken(raw.prepare("SELECT * FROM players WHERE id = ?").get(id) as unknown as Player);
+    const manager = token(1);
+    const stale = token(2);
+    const post = (cookie: string, action: string, payload: object) => postTeamRoute(new NextRequest("http://localhost:3000/api/team", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost:3000", host: "localhost:3000", cookie: SESSION_COOKIE_NAME + "=" + cookie },
+      body: JSON.stringify({ action, payload }),
+    }));
+    expect((await post(stale, "change_own_password", { player_id: 2, old_pin: "1234", new_pin: "TestOnly!37" })).status).toBe(401);
+    for (const new_pin of ["", "1234", "123456", hashPassword("1234")]) {
+      expect((await post(manager, "reset_player_password", { player_id: 2, new_pin })).status).toBe(400);
+    }
+    const temporary = "Private!37";
+    const response = await post(manager, "reset_player_password", { player_id: 2, new_pin: temporary });
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    expect(body).not.toContain(temporary);
+    expect(body).not.toContain("scrypt$");
+    const row = raw.prepare("SELECT * FROM players WHERE id = 2").get() as unknown as Player;
+    expect(row.must_change_pin).toBe(1);
+    expect(row.pin_code).toMatch(/^scrypt\$/);
+    expect(verifyPassword(temporary, row.pin_code)).toBe(true);
+    expect((await verifyCredentials("member37", temporary, "127.0.0.37")).mustChangePassword).toBe(true);
+    expect((await post(stale, "change_own_password", { player_id: 2, old_pin: temporary, new_pin: "NewPrivate!37" })).status).toBe(401);
+  }, 15000);
+
   it("4-5. Login API and GET /api/auth propagate mustChangePassword=true without clearing must_change_pin or exposing pin_code", async () => {
     vi.stubEnv("AUTH_SECRET", TEST_SECRET);
     const { raw, db } = createIsolatedDb();
@@ -803,7 +835,7 @@ describe("Force must_change_pin Enforcement & Atomic PIN Change", () => {
       })
     );
     expect(authGet.status).toBe(200);
-    expect((await authGet.json()).mustChangePassword).toBe(true);
+    expect(await authGet.json()).toMatchObject({ authenticated: false, player: null });
 
     const logoutPost = await postAuthRoute(
       new NextRequest("http://localhost:3000/api/auth", {

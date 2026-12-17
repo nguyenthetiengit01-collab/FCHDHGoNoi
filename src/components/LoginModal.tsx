@@ -1,5 +1,6 @@
 "use client";
 
+import { ClubLogo } from "@/components/ClubLogo";
 import React, { useState, useEffect, useRef } from "react";
 import {
   User,
@@ -14,7 +15,7 @@ import {
   CheckCircle2,
   PhoneCall,
 } from "lucide-react";
-import { OFFICIAL_LOGO_URL, type Player } from "@/types/app";
+import { type Player } from "@/types/app";
 import { useDialogA11y } from "./useDialogA11y";
 
 interface LoginModalProps {
@@ -151,9 +152,7 @@ export function LoginModal({ isOpen, onClose, onSuccess }: LoginModalProps) {
         {/* Header huy hiệu CLB Hoàng Gia Sapphire & Gold */}
         <div className="p-6 pb-4 border-b border-white/15 bg-gradient-to-r from-navy-500 to-navy-600 relative">
           <div className="flex items-center gap-3.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={OFFICIAL_LOGO_URL}
+            <ClubLogo
               alt="Logo FC HĐH Gò Nổi"
               className="h-13 w-13 rounded-xl object-contain bg-white p-0.5 border-2 border-gold-400 shadow-md shrink-0"
             />

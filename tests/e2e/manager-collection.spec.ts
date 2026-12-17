@@ -75,7 +75,15 @@ for (const width of [360, 390, 1440]) {
       await expect(playerRow.getByText("Đã ra sân", { exact: true })).toBeVisible();
       await expect(playerRow.getByText("Chưa nộp", { exact: true })).toBeVisible();
 
+      const progress = page.getByRole("progressbar", { name: "Tỷ lệ người đã nộp tiền trận" });
+      await expect(progress).toHaveAttribute("value", "0");
+      const search = page.getByRole("searchbox", { name: "Tìm cầu thủ trong phiếu thu" });
+      await search.fill("nguyen van qa mot");
+      await expect(teammateRow).toBeVisible();
+      await expect(playerRow).toHaveCount(0);
+      await search.clear();
       await paid.press("Enter");
+      await expect(progress).toHaveAttribute("value", "1");
       await amountInput.fill("125000");
       await expect(paid).toHaveAttribute("aria-pressed", "true");
       await expect(attended).toHaveAttribute("aria-pressed", "false");

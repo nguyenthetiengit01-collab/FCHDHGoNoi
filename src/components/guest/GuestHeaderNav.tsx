@@ -1,14 +1,14 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import Image from "next/image";
 import { ArrowUpRight, LogIn, Menu, X } from "lucide-react";
 import { OFFICIAL_LOGO_URL } from "@/types/app";
 import { Badge, Button, PageContainer } from "@/components/ui";
-import { type GuestNavLink } from "./shared";
+import { CLUB_LINKS, type GuestNavLink } from "./shared";
 
 export interface GuestHeaderNavProps {
-  scrolled: boolean;
   navLinks: GuestNavLink[];
   mobileNavOpen: boolean;
   setMobileNavOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -23,7 +23,6 @@ export interface GuestHeaderNavProps {
 }
 
 export function GuestHeaderNav({
-  scrolled,
   navLinks,
   mobileNavOpen,
   setMobileNavOpen,
@@ -35,7 +34,32 @@ export function GuestHeaderNav({
   go,
   onOpenLogin,
 }: GuestHeaderNavProps) {
+  const [scrolled, setScrolled] = React.useState(false);
+  const [active, setActive] = React.useState("banner-hero");
+  React.useEffect(() => {
+    let frame = 0;
+    function measure() {
+      frame = 0;
+      setScrolled(window.scrollY > 40);
+      const sections = document.querySelectorAll<HTMLElement>("[data-club-portal] section[id]");
+      let current = "banner-hero";
+      for (const section of sections) {
+        if (section.getBoundingClientRect().top <= 120) current = section.id;
+      }
+      setActive(current);
+    }
+    const track = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    measure();
+    window.addEventListener("scroll", track, { passive: true });
+    window.addEventListener("resize", track);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", track);
+      window.removeEventListener("resize", track);
+    };
+  }, []);
   return (
+    <>
       <header
         className={`fixed inset-x-0 top-0 z-40 transition-all duration-300 ${scrolled
           ? "bg-navy-950/92 backdrop-blur-md pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-white/[0.08]"
@@ -69,14 +93,14 @@ export function GuestHeaderNav({
 
           <nav
             aria-label="Điều hướng trang khách"
-            className="hidden lg:flex items-center gap-4 xl:gap-6 text-xs uppercase font-bold tracking-[0.08em] xl:tracking-[0.12em] text-slate-200"
+            className="hidden xl:flex items-center gap-4 2xl:gap-6 text-xs uppercase font-bold tracking-wide text-slate-200"
           >
             {navLinks.map((l) => (
               <button
                 key={l.id}
                 type="button"
-                onClick={() => go(l.id)}
-                className="relative py-1.5 hover:text-gold-300 cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:scale-x-0 hover:after:scale-x-100 after:bg-gold-400 after:transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark rounded"
+                aria-current={active === l.id ? "location" : undefined} onClick={() => go(l.id)}
+                className="relative py-1.5 aria-[current=location]:text-gold-300 aria-[current=location]:after:scale-x-100 hover:text-gold-300 cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:scale-x-0 hover:after:scale-x-100 after:bg-gold-400 after:transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark rounded"
               >
                 <span>{l.label}</span>
               </button>
@@ -108,16 +132,17 @@ export function GuestHeaderNav({
             <button
               type="button"
               onClick={() => setMobileNavOpen((prev) => !prev)}
-              aria-label={mobileNavOpen ? "Đóng menu điều hướng" : "Mở menu điều hướng"}
+              aria-label="Mở menu điều hướng"
               aria-expanded={mobileNavOpen}
               aria-controls={mobileNavDrawerId}
-              className="lg:hidden inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark"
+              className="xl:hidden inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark"
             >
               {mobileNavOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
             </button>
           </div>
         </PageContainer>
 
+      </header>
         {/* ===================== MOBILE NAVIGATION DRAWER ===================== */}
         {mobileNavOpen && (
           <div
@@ -127,7 +152,7 @@ export function GuestHeaderNav({
             aria-modal="true"
             aria-labelledby={mobileNavTitleId}
             tabIndex={-1}
-            className="lg:hidden fixed inset-x-0 top-[60px] sm:top-[68px] bottom-0 bg-navy-950 z-50 overflow-y-auto border-t border-white/10 p-5 flex flex-col justify-between focus-visible:outline-2 focus-visible:outline-focus-on-dark"
+            className="xl:hidden fixed inset-0 overscroll-contain bg-navy-950 z-50 overflow-y-auto border-t border-white/10 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col justify-between focus-visible:outline-2 focus-visible:outline-focus-on-dark"
           >
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/15">
@@ -153,18 +178,18 @@ export function GuestHeaderNav({
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 {navLinks.map((l) => {
                   const Icon = l.icon;
                   return (
                     <button
                       key={l.id}
                       type="button"
-                      onClick={() => go(l.id)}
-                      className="min-h-11 flex items-center justify-between p-3.5 rounded-xl bg-surface-dark hover:bg-navy-600 border border-white/10 text-left transition cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark"
+                      aria-current={active === l.id ? "location" : undefined} onClick={() => go(l.id)}
+                      className="min-h-11 flex items-center justify-between p-2 rounded-xl aria-[current=location]:border-gold-300 aria-[current=location]:bg-navy-700 bg-surface-dark hover:bg-navy-600 border border-white/10 text-left transition cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark"
                     >
-                      <div className="flex items-center gap-3">
-                        <div className="p-2 rounded-lg bg-navy-950 text-gold-300 border border-gold-500/30">
+                      <div className="flex items-center gap-1.5">
+                        <div className="p-1 rounded-lg bg-navy-950 text-gold-300 border border-gold-500/30">
                           <Icon className="h-4 w-4" aria-hidden="true" />
                         </div>
                         <span className="font-bold text-sm text-white group-hover:text-gold-300 transition">
@@ -172,19 +197,26 @@ export function GuestHeaderNav({
                         </span>
                       </div>
                       {l.badge && (
-                        <Badge variant="gold" surface="dark" size="sm">
+                        <span className="hidden sm:block"><Badge variant="gold" surface="dark" size="sm">
                           {l.badge}
-                        </Badge>
+                        </Badge></span>
                       )}
                     </button>
                   );
                 })}
 
+                <h2 className="col-span-2 mt-3 text-xs font-bold uppercase tracking-wider text-gold-300">Khám phá CLB</h2>
+                {CLUB_LINKS.map(link => (
+                  <Link key={link.href} href={link.href} onClick={() => setMobileNavOpen(false)}
+                    className="flex min-h-12 items-center justify-between gap-1 rounded-lg border border-white/15 px-3 py-2 text-sm font-semibold text-white ds-focus-dark">
+                    {link.label}<ArrowUpRight className="h-4 w-4 shrink-0 text-gold-300" aria-hidden="true" />
+                  </Link>
+                ))}
                 <a
                   href={fanpageUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-11 flex items-center justify-between p-3.5 rounded-xl bg-surface-dark hover:bg-navy-600 border border-white/15 text-left transition group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark"
+                  className="col-span-2 min-h-11 flex items-center justify-between p-3.5 rounded-xl bg-surface-dark hover:bg-navy-600 border border-white/15 text-left transition group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-on-dark"
                 >
                   <div className="flex items-center gap-3">
                     <div className="p-2 rounded-lg bg-sky-600 text-white">
@@ -224,6 +256,6 @@ export function GuestHeaderNav({
             </div>
           </div>
         )}
-      </header>
+    </>
   );
 }

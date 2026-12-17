@@ -595,6 +595,13 @@ test.describe("Phase 3.5 Integrated UAT", () => {
         .getByRole("button", { name: /Quỹ & Thông Tin Chung/i })
         .click();
       await expect(drawer).toBeHidden();
+      await expect(playerPage.getByRole("region", { name: "Tổng hợp tài chính đội bóng" })).toBeVisible();
+      await expect(playerPage.getByRole("button", { name: "Sổ chi", exact: true })).toHaveCount(0);
+      const criteria = playerPage.getByRole("group", { name: "Tiêu chí xếp hạng" });
+      await expect(criteria.getByRole("button", { name: "Chuyên cần" })).toHaveAttribute("aria-pressed", "true");
+      await playerPage.getByRole("combobox", { name: "Mùa xếp hạng" }).selectOption("all");
+      await criteria.getByRole("button", { name: "Đóng quỹ" }).click();
+      await expect(criteria.getByRole("button", { name: "Đóng quỹ" })).toHaveAttribute("aria-pressed", "true");
       await expect(feedbackBtn).not.toHaveAttribute("aria-current", "page");
     } finally {
       await playerCtx.close();

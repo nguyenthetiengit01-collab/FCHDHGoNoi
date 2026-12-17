@@ -124,6 +124,11 @@ export interface SessionPayload {
  * Băm mật khẩu một chiều an toàn bằng Scrypt và Salt ngẫu nhiên 16 bytes
  * Định dạng lưu trữ: scrypt$<saltHex>$<derivedKeyHex>
  */
+// No shared credential for imported or walk-in accounts. A manager must issue a PIN.
+export function unissuedPinHash(): string {
+  return hashPassword(crypto.randomBytes(32).toString("base64url"));
+}
+
 export function hashPassword(password: string): string {
   const clean = String(password || "").trim();
   const salt = crypto.randomBytes(16).toString("hex");
@@ -456,6 +461,7 @@ export function verifySessionToken(
       typeof payload.playerId !== "number" ||
       !Number.isInteger(payload.playerId) ||
       typeof payload.exp !== "number" ||
+      typeof payload.pwdFingerprint !== "string" || !payload.pwdFingerprint ||
       (payload.accessRole !== "manager" && payload.accessRole !== "player")
     ) {
       return null;
@@ -637,10 +643,10 @@ export async function verifyCredentials(
     [matched.id]
   );
 
-  const storedPinOrHash = pinRow?.pin_code || "1234";
+  const storedPinOrHash = pinRow?.pin_code || "";
   const isMatch = verifyPassword(cleanPin, storedPinOrHash);
 
-  if (!isMatch) {
+  if (!isMatch || !storedPinOrHash || cleanPin === "1234") {
     // Nếu tài khoản vẫn đang dùng plaintext PIN cũ, chạy thêm dummy Scrypt để tránh short-circuit qua SHA-256 nhanh
     if (needsRehash(storedPinOrHash)) {
       runDummyScryptVerification(cleanPin, "legacy_wrong_pin");
@@ -660,9 +666,10 @@ export async function verifyCredentials(
   if (needsRehash(storedPinOrHash)) {
     try {
       const secureHash = hashPassword(cleanPin);
-      await db.run("UPDATE players SET pin_code = ? WHERE id = ?", [
+      await db.run("UPDATE players SET pin_code = ? WHERE id = ? AND pin_code = ?", [
         secureHash,
         matched.id,
+        storedPinOrHash,
       ]);
       finalPinCode = secureHash;
     } catch (err) {
@@ -677,7 +684,7 @@ export async function verifyCredentials(
       [matched.id]
     )) || undefined;
 
-  if (!hydratedPlayer) {
+  if (!hydratedPlayer || hydratedPlayer.status === "inactive" || hydratedPlayer.pin_code !== finalPinCode) {
     return {
       success: false,
       status: 401,
@@ -747,7 +754,7 @@ export function verifyCsrfOrigin(req: NextRequest): boolean {
 
 async function validateActivePlayerSession(
   req: NextRequest,
-  options: { requireManager: boolean; allowPendingPinChange?: boolean }
+  options: { requireManager: boolean; allowPendingPinChange?: boolean; requireMatchingRole?: boolean }
 ): Promise<AuthCheckResult> {
   const session = getAuthSession(req);
   if (!session) {
@@ -775,6 +782,10 @@ async function validateActivePlayerSession(
     };
   }
 
+  if (options.requireMatchingRole && session.accessRole !== (player.access_role || "player")) {
+    return { authorized: false, status: 401, error: "Quyền tài khoản đã thay đổi. Vui lòng đăng nhập lại." };
+  }
+
   if (options.requireManager && player.access_role !== "manager") {
     return {
       authorized: false,
@@ -794,6 +805,10 @@ async function validateActivePlayerSession(
           "Phiên đăng nhập đã hết hạn do mật khẩu đã thay đổi. Vui lòng đăng nhập lại.",
       };
     }
+  }
+
+  if (options.allowPendingPinChange && isDefaultPassword(player.pin_code)) {
+    return { authorized: false, status: 401, error: "Liên hệ Ban Quản Lý để cấp PIN riêng." };
   }
 
   if (!options.allowPendingPinChange && requiresMandatoryPinChange(player)) {
@@ -817,6 +832,7 @@ export async function requireManagerSession(
 ): Promise<AuthCheckResult> {
   return validateActivePlayerSession(req, {
     requireManager: true,
+    requireMatchingRole: true,
     allowPendingPinChange: false,
   });
 }
@@ -826,10 +842,11 @@ export async function requireManagerSession(
  */
 export async function requirePlayerSession(
   req: NextRequest,
-  options?: { allowPendingPinChange?: boolean }
+  options?: { allowPendingPinChange?: boolean; requireMatchingRole?: boolean }
 ): Promise<AuthCheckResult> {
   return validateActivePlayerSession(req, {
     requireManager: false,
+    requireMatchingRole: options?.requireMatchingRole,
     allowPendingPinChange: options?.allowPendingPinChange,
   });
 }
@@ -871,6 +888,8 @@ export function sanitizeDataForPublic(data: FullAppData): FullAppData {
   return {
     settings: {
       ...data.settings,
+      bank_account_no: "",
+      bank_account_name: "",
       tournament_fund_note: "", // Ẩn ghi chú nội bộ
     },
     players: data.players.map((p) => ({
@@ -882,13 +901,16 @@ export function sanitizeDataForPublic(data: FullAppData): FullAppData {
       gallery_urls: [],
       access_role: "player" as const,
     })),
-    matches: data.matches,
-    attendances: data.attendances,
+    matches: data.matches.map(m => ({ ...m, payer_name: "", notes: "" })),
+    attendances: data.attendances.map(({ id, match_id, player_id, rsvp_status, attended }) => ({
+      id, match_id, player_id, rsvp_status, attended,
+      paid: 0, amount: 0, walk_in: 0, collected_by: "", note: "",
+    })),
     otherIncomes: [], // Ẩn sổ chi tiết từng khoản ngoài
     expenses: [], // Ẩn sổ chứng từ chi tiêu chi tiết
     summary: data.summary,
     posts: data.posts,
-    sponsors: data.sponsors,
+    sponsors: data.sponsors?.filter(sp => sp.is_active).map(sp => ({ ...sp, note: "" })),
   };
 }
 
@@ -932,6 +954,6 @@ export function sanitizeDataForPlayer(
     expenses: data.expenses,
     summary: data.summary,
     posts: data.posts,
-    sponsors: data.sponsors,
+    sponsors: data.sponsors?.filter(sp => sp.is_active).map(sp => ({ ...sp, note: "" })),
   };
 }

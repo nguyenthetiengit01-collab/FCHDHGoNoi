@@ -1,5 +1,6 @@
 "use client";
 
+import { normalizeRosterTerm } from "@/lib/format";
 import React, { useState } from "react";
 import type { FullAppData, AuthSession, MutateActionFn } from "@/types/app";
 import {
@@ -36,6 +37,7 @@ import {
   convertFileToWebp,
   convertMultipleFilesToWebp,
 } from "@/lib/imageToWebp";
+import { uploadGalleryImages } from "@/lib/media/galleryUpload";
 import { resolvePublicMediaUpload } from "@/lib/media/clientUpload";
 
 interface Props {
@@ -100,7 +102,7 @@ export default function ClubPostsTab({
   const [readingTime, setReadingTime] = useState("4 phút đọc");
   const [featuredImage, setFeaturedImage] = useState("");
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
-  const [eventYear, setEventYear] = useState<string>("2026");
+  const [eventYear, setEventYear] = useState<string>(() => String(new Date().getFullYear()));
   const [taggedPlayerNames, setTaggedPlayerNames] = useState<string[]>([]);
 
   // WebP conversion state
@@ -212,7 +214,7 @@ export default function ClubPostsTab({
     setReadingTime("4 phút đọc");
     setFeaturedImage("/images/hinhanh-webp/giaidau/DSC06522.webp");
     setGalleryImages([]);
-    setEventYear("2026");
+    setEventYear(String(new Date().getFullYear()));
     setTaggedPlayerNames([]);
     setFeaturedWebpInfo("");
     setGalleryWebpInfo("");
@@ -234,7 +236,7 @@ export default function ClubPostsTab({
     setReadingTime(post.readingTime || "4 phút đọc");
     setFeaturedImage(post.featuredImage);
     setGalleryImages(post.galleryImages || []);
-    setEventYear(post.eventYear || post.publishedDate?.slice(0, 4) || "2026");
+    setEventYear(post.eventYear || "unknown");
     setTaggedPlayerNames(post.taggedPlayerNames || []);
     setFeaturedWebpInfo("");
     setGalleryWebpInfo("");
@@ -289,22 +291,20 @@ export default function ClubPostsTab({
         quality: 0.85,
         mode: "contain",
       });
-      const newUrls = await Promise.all(
-        convertedList.map((c) =>
-          resolvePublicMediaUpload({
-            dataUrl: c.dataUrl,
-            entity: "post",
-            maxWidth: 1280,
-            maxHeight: 960,
-            quality: 0.85,
-          })
-        )
+      const newUrls = await uploadGalleryImages(convertedList, galleryImages, dataUrl =>
+        resolvePublicMediaUpload({
+          dataUrl,
+          entity: "post",
+          maxWidth: 1280,
+          maxHeight: 960,
+          quality: 0.85,
+        })
       );
       const totalOrig = convertedList.reduce((s, c) => s + c.originalSizeKB, 0);
       const totalWebp = convertedList.reduce((s, c) => s + c.webpSizeKB, 0);
       setGalleryImages((prev) => [...prev, ...newUrls]);
       setGalleryWebpInfo(
-        `Đã tự động chuyển ${convertedList.length} ảnh sang WebP (${totalOrig}KB -> ${totalWebp}KB)`
+        `Đã thêm ${newUrls.length} ảnh, bỏ qua ${convertedList.length - newUrls.length} ảnh trùng. Dung lượng chuyển đổi ${totalOrig} KB → ${totalWebp} KB.`
       );
     } catch {
       setGalleryWebpInfo("Không thể chuyển đổi ảnh album sang WebP.");
@@ -381,10 +381,15 @@ export default function ClubPostsTab({
     }
   }
 
-  const filteredPosts =
-    filterCategory === "all"
-      ? posts
-      : posts.filter((p) => p.category === filterCategory);
+  const [query, setQuery] = useState("");
+  const [year, setYear] = useState("");
+  const years = [...new Set(posts.map(p => p.eventYear).filter(Boolean))].sort().reverse();
+  const term = normalizeRosterTerm(query);
+  const filteredPosts = posts.filter(p =>
+    (filterCategory === "all" || p.category === filterCategory) &&
+    (!year || p.eventYear === year) &&
+    normalizeRosterTerm([p.title, p.summary, p.author, ...(p.taggedPlayerNames ?? [])].join(" ")).includes(term)
+  ).sort((a, b) => b.publishedDate.localeCompare(a.publishedDate));
 
   return (
     <div className="space-y-6">
@@ -428,7 +433,20 @@ export default function ClubPostsTab({
         </div>
       </div>
 
-      {/* Category Filter Pills */}
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <input type="search" aria-label="Tìm bài viết" placeholder="Tên bài, tác giả, cầu thủ…"
+          className="min-w-0 flex-auto rounded-lg border border-slate-300 bg-white px-3 py-3 text-slate-900"
+          value={query} onChange={e => setQuery(e.target.value)} />
+        <select aria-label="Năm hoạt động" className="rounded-lg border border-slate-300 bg-white px-3 py-3 text-slate-900"
+          value={year} onChange={e => setYear(e.target.value)}>
+          <option value="">Tất cả các năm</option>
+          {years.map(y => <option key={y} value={y}>{y}</option>)}
+        </select>
+        <span role="status">{filteredPosts.length} / {posts.length} bài viết</span>
+        {(query || year || filterCategory !== "all") &&
+          <button className="min-h-11 font-semibold underline" onClick={() => { setQuery(""); setYear(""); setFilterCategory("all"); }}>Xóa bộ lọc</button>}
+      </div>
+
       <FilterBar className="overflow-x-auto flex-nowrap sm:flex-wrap">
         {ACTIVITY_CATEGORIES.map((cat) => (
           <button
@@ -451,8 +469,8 @@ export default function ClubPostsTab({
       {filteredPosts.length === 0 ? (
         <EmptyState
           icon={<Newspaper className="h-5 w-5" />}
-          title="Chưa có bài viết nào trong chuyên mục này"
-          description="Hãy chọn chuyên mục khác hoặc đăng bài viết hoạt động mới cho CLB."
+          title="Không tìm thấy bài viết phù hợp"
+          description="Thử thay đổi từ khóa, năm hoặc chuyên mục."
           action={
             isManager ? (
               <Button
@@ -696,10 +714,10 @@ export default function ClubPostsTab({
                 onChange={(e) => setEventYear(e.target.value)}
                 className="text-sm"
               >
-                <option value="2026">2026 (Chuyển Mình & Số Hóa)</option>
-                <option value="2025">2025 (Khẳng Định Bản Lĩnh)</option>
-                <option value="2024">2024 (Gieo Mầm Kết Nối)</option>
-                <option value="2023">2023 (Kỷ Niệm Khởi Đầu)</option>
+                <option value="unknown">Chưa xác định năm</option>
+                {Array.from({ length: 100 }, (_, i) => new Date().getFullYear() + 1 - i).map(year => (
+                  <option key={year} value={year}>{year}</option>
+                ))}
               </Select>
             </FormField>
           </div>

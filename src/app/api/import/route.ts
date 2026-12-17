@@ -12,7 +12,7 @@ import {
   requireManagerSession,
   requiresMandatoryPinChange,
   verifyCsrfOrigin,
-  hashPassword,
+  unissuedPinHash,
 } from "@/lib/auth";
 import { recordPlayerLifecycleEvent } from "@/lib/analytics/lifecycle";
 import type { Player } from "@/types/app";
@@ -760,7 +760,7 @@ export async function POST(req: NextRequest) {
       const avatarIdx = ((stt - 1) % 14) + 1;
       const birthYear = 1986 + ((stt * 3) % 12);
 
-      const preservedPinCode = existing?.pin_code || hashPassword("1234");
+      const preservedPinCode = existing?.pin_code || unissuedPinHash();
       const preservedMustChangePin = existing
         ? requiresMandatoryPinChange({
             must_change_pin: existing.must_change_pin,

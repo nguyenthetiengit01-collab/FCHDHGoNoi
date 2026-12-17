@@ -103,7 +103,7 @@ export async function getPublicHomePageData(): Promise<FullAppData> {
     db
       .queryOne<Omit<TeamSettings, "tournament_fund_note">>(
         `SELECT id, team_name, short_name, default_match_fee, bank_bin, bank_name,
-                bank_account_no, bank_account_name, tournament_fund_reserve,
+                '' AS bank_account_no, '' AS bank_account_name, tournament_fund_reserve,
                 fanpage_url
          FROM team_settings WHERE id = 1`
       )
@@ -171,26 +171,7 @@ export async function getPublicHomePageData(): Promise<FullAppData> {
          LIMIT 12`
       )
       .catch(() => null),
-    db
-      .query<{
-        id: number;
-        name: string;
-        tier: string;
-        logo_url: string;
-        banner_url: string | null;
-        website_url: string | null;
-        description: string | null;
-        start_date: string | null;
-        end_date: string | null;
-        display_positions_json: string | null;
-        is_active: number;
-        sort_order: number;
-      }>(
-        `SELECT id, name, tier, logo_url, banner_url, website_url, description,
-                start_date, end_date, display_positions_json, is_active, sort_order
-         FROM sponsors
-         ORDER BY sort_order ASC, id ASC`
-      )
+    getPublicSponsors()
       .catch(() => null),
   ]);
 
@@ -202,7 +183,7 @@ export async function getPublicHomePageData(): Promise<FullAppData> {
     bank_bin: "970422",
     bank_name: "MB Bank",
     bank_account_no: "",
-    bank_account_name: "NGUYEN THE TIENG",
+    bank_account_name: "",
     tournament_fund_reserve: 2301700,
     tournament_fund_note: "",
     fanpage_url: FANPAGE_URL,
@@ -263,7 +244,7 @@ export async function getPublicHomePageData(): Promise<FullAppData> {
           slug: r.slug,
           summary: r.summary,
           publishedDate: r.published_date,
-          eventYear: r.event_year || "2026",
+          eventYear: r.event_year || undefined,
           author: r.author,
           featuredImage: toPublicMediaSrc(r.featured_image, {
             entity: "post",
@@ -283,29 +264,7 @@ export async function getPublicHomePageData(): Promise<FullAppData> {
           highlights: [],
         }));
 
-  const sponsors: Sponsor[] = (rawSponsors || []).map((s) => ({
-    id: Number(s.id),
-    name: s.name,
-    tier: (s.tier || "partner") as SponsorTier,
-    logo_url: toPublicMediaSrc(s.logo_url, {
-      entity: "sponsor",
-      id: Number(s.id),
-      field: "logo",
-    }),
-    banner_url: toPublicMediaSrc(s.banner_url, {
-      entity: "sponsor",
-      id: Number(s.id),
-      field: "banner",
-    }),
-    website_url: s.website_url || "",
-    description: s.description || "",
-    start_date: s.start_date || "",
-    end_date: s.end_date || "",
-    display_positions: safeParseStringArray(s.display_positions_json),
-    is_active: Boolean(s.is_active),
-    sort_order: Number(s.sort_order ?? 0),
-    note: "",
-  }));
+  const sponsors = rawSponsors || [];
 
   const baseData: FullAppData = {
     settings,
@@ -331,6 +290,27 @@ export async function getPublicHomePageData(): Promise<FullAppData> {
     ...baseData,
     statistics: getTeamStatistics(baseData),
   };
+}
+
+export type PublicTeammate = Pick<Player,
+  "id" | "full_name" | "short_name" | "jersey_number" | "position" | "hometown" | "avatar_url"
+>;
+
+export async function getPublicTeammates(playerId: number): Promise<PublicTeammate[]> {
+  // Keep embedded image bytes in SQLite until a visible thumbnail is requested.
+  const rows = await getAsyncDb().query<PublicTeammate>(
+    `SELECT id, full_name, short_name, jersey_number, position,
+            COALESCE(hometown, '') AS hometown,
+            CASE WHEN avatar_url LIKE 'data:image/%'
+                 THEN '/api/media/legacy?entity=player&id=' || id || '&field=avatar'
+                 ELSE COALESCE(avatar_url, '') END AS avatar_url
+     FROM players WHERE id <> ? ORDER BY code_order, id`,
+    [playerId]
+  );
+  return rows.map((row) => ({
+    ...row,
+    avatar_url: toPublicMediaSrc(row.avatar_url, { entity: "player", id: row.id, field: "avatar" }),
+  }));
 }
 
 /**
@@ -384,8 +364,8 @@ export const getPublicPlayerProfileByIdOrJersey = cache(
     const [matches, attendances] = await Promise.all([
       db.query<MatchRecord>(
         `SELECT id, match_number, label, match_date, kickoff_time, venue, opponent,
-                fee_per_player, pitch_cost, payer_name, team_score, opponent_score,
-                status, notes
+                fee_per_player, pitch_cost, '' AS payer_name, team_score, opponent_score,
+                status, '' AS notes
          FROM matches
          ORDER BY match_number ASC, match_date ASC`
       ),
@@ -455,3 +435,52 @@ export const getPublicPlayerProfileByIdOrJersey = cache(
     };
   }
 );
+
+export async function getPublicSponsors(directoryOnly = false): Promise<Sponsor[]> {
+  const rawSponsors = await getAsyncDb()
+      .query<{
+        id: number;
+        name: string;
+        tier: string;
+        logo_url: string;
+        banner_url: string | null;
+        website_url: string | null;
+        description: string | null;
+        start_date: string | null;
+        end_date: string | null;
+        display_positions_json: string | null;
+        is_active: number;
+        sort_order: number;
+      }>(
+        `SELECT id, name, tier, logo_url, website_url, description, is_active, sort_order,
+                ${directoryOnly
+                  ? "NULL AS banner_url, NULL AS start_date, NULL AS end_date, NULL AS display_positions_json"
+                  : "banner_url, start_date, end_date, display_positions_json"}
+         FROM sponsors WHERE is_active = 1
+         ORDER BY sort_order ASC, id ASC`
+      );
+  const sponsors: Sponsor[] = (rawSponsors || []).map((s) => ({
+    id: Number(s.id),
+    name: s.name,
+    tier: (s.tier || "partner") as SponsorTier,
+    logo_url: toPublicMediaSrc(s.logo_url, {
+      entity: "sponsor",
+      id: Number(s.id),
+      field: "logo",
+    }),
+    banner_url: toPublicMediaSrc(s.banner_url, {
+      entity: "sponsor",
+      id: Number(s.id),
+      field: "banner",
+    }),
+    website_url: s.website_url || "",
+    description: s.description || "",
+    start_date: s.start_date || "",
+    end_date: s.end_date || "",
+    display_positions: safeParseStringArray(s.display_positions_json),
+    is_active: Boolean(s.is_active),
+    sort_order: Number(s.sort_order ?? 0),
+    note: "",
+  }));
+  return sponsors;
+}

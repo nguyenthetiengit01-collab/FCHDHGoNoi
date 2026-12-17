@@ -37,6 +37,11 @@ export function buildSecurityHeaders(): Array<{ key: string; value: string }> {
 }
 
 const nextConfig: NextConfig = {
+  images: {
+    // Fit narrow screens and album tiles without requesting the 640px variant.
+    deviceSizes: [400, 480, 640, 750, 828, 1080, 1200, 1920, 2048, 3840],
+    imageSizes: [16, 32, 48, 64, 96, 128, 192, 256, 320, 384],
+  },
   serverExternalPackages: ["xlsx"],
   outputFileTracingExcludes: {
     "/*": [

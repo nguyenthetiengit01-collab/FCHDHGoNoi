@@ -1,7 +1,11 @@
 "use client";
 
+import { ClubLogo } from "@/components/ClubLogo";
 import React, { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
+import { normalizeRosterTerm } from "@/lib/format";
+import type { PublicTeammate } from "@/lib/publicHome";
 import {
   ArrowLeft,
   Users,
@@ -25,14 +29,14 @@ interface PlayerProfileClientProps {
   player: Player;
   attendances: MatchAttendance[];
   matches: MatchRecord[];
-  allPlayers: Player[];
+  teammates: PublicTeammate[];
 }
 
 export function PlayerProfileClient({
   player,
   attendances,
   matches,
-  allPlayers,
+  teammates,
 }: PlayerProfileClientProps) {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxImages, setLightboxImages] = useState<LightboxImage[]>([]);
@@ -46,8 +50,12 @@ export function PlayerProfileClient({
     setLightboxOpen(true);
   };
 
-  // Teammates excluding current player
-  const teammates = allPlayers.filter((p) => p.id !== player.id);
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(12);
+  const term = normalizeRosterTerm(query).replace(/^#/, "");
+  const results = teammates.filter((p) =>
+    normalizeRosterTerm(`${p.full_name} ${p.short_name ?? ""} ${p.jersey_number ?? ""}`).includes(term)
+  );
 
   return (
     <div className="min-h-screen bg-navy-950 text-slate-100 flex flex-col selection:bg-gold-400 selection:text-slate-950">
@@ -68,9 +76,7 @@ export function PlayerProfileClient({
 
           {/* Logo & CLB */}
           <Link href="/" className="flex min-h-11 shrink-0 items-center gap-2.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={OFFICIAL_LOGO_URL}
+            <ClubLogo
               alt="FC HĐH Gò Nổi"
               className="h-9 w-9 rounded-full object-contain bg-white p-0.5 border border-gold-400/70 shrink-0"
             />
@@ -98,9 +104,9 @@ export function PlayerProfileClient({
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs sm:text-sm font-bold text-white uppercase tracking-tight">
-                  Danh Thiếp Vận Động Viên • FC HĐH Gò Nổi
-                </span>
+                <h1 className="text-xs sm:text-sm font-bold text-white uppercase tracking-tight break-words">
+                  Hồ sơ cầu thủ {player.full_name} • FC HĐH Gò Nổi
+                </h1>
                 <span
                   className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border ${posBadge.badgeClass}`}
                 >
@@ -138,36 +144,57 @@ export function PlayerProfileClient({
         {/* Khu vực Đồng Đội Trong Tuyển (Teammates Carousel / Grid) */}
         {teammates.length > 0 && (
           <section className="space-y-4 pt-4 border-t border-white/10">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Users className="h-5 w-5 text-gold-400" />
                 <h3 className="font-display font-black text-lg sm:text-xl text-white uppercase tracking-tight">
-                  Đồng Đội Trong Đội Hình ({teammates.length} cầu thủ)
+                  Đồng đội ({teammates.length})
                 </h3>
               </div>
               <Link
-                href="/"
-                className="text-xs font-bold text-sky-300 hover:text-white transition inline-flex items-center gap-1"
+                href="/#squad-section"
+                className="min-h-11 text-sm font-bold text-gold-300 hover:text-white transition inline-flex items-center gap-1"
               >
                 <span>Xem toàn đội</span>
                 <ChevronRight className="h-3.5 w-3.5" />
               </Link>
             </div>
 
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="search"
+                aria-label="Tìm đồng đội theo tên hoặc số áo"
+                placeholder="Tìm theo tên hoặc số áo"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setLimit(12);
+                }}
+                className="min-h-11 w-full sm:max-w-sm rounded-lg border border-white/20 bg-navy-900 px-3 text-base text-white placeholder:text-slate-400 focus-visible:outline-gold-300"
+              />
+              <span role="status" className="text-sm text-slate-300">
+                {results.length ? `Hiển thị ${Math.min(limit, results.length)}/${results.length} cầu thủ` : "Không tìm thấy cầu thủ. Thử tên hoặc số áo khác."}
+              </span>
+            </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-              {teammates.slice(0, 12).map((tm) => {
+              {results.slice(0, limit).map((tm) => {
                 const tmPos = getPlayerPositionBadge(tm);
-                const tmHamlet = getPlayerHamlet(tm);
+                const tmHamlet = tm.hometown?.trim() ? getPlayerHamlet({ hometown: tm.hometown, notes: "" }) : "";
                 return (
                   <Link
                     key={tm.id}
                     href={`/cau-thu/${tm.id}`}
+                    prefetch={false}
                     className="group rounded-xl p-3 bg-navy-900 hover:bg-navy-800 border border-white/10 hover:border-gold-400/50 transition-colors flex flex-col items-center text-center cursor-pointer"
                   >
                     <div className="relative h-16 w-14 rounded-lg overflow-hidden border border-white/20 group-hover:border-gold-400 transition mb-2 bg-slate-900">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={tm.avatar_url || "/uploads/avatars/member-1.jpg"}
+                      <Image
+                        fill
+                        sizes="56px"
+                        unoptimized={!(tm.avatar_url || OFFICIAL_LOGO_URL).startsWith("/")}
+                        src={tm.avatar_url || OFFICIAL_LOGO_URL}
+                        loading="lazy"
+                        decoding="async"
                         alt={tm.full_name}
                         className="h-full w-full object-cover object-top filter brightness-105 group-hover:scale-105 transition"
                       />
@@ -176,7 +203,7 @@ export function PlayerProfileClient({
                       </span>
                     </div>
 
-                    <h4 className="font-display font-bold text-xs text-white uppercase truncate max-w-full group-hover:text-gold-400 transition">
+                    <h4 className="font-display font-bold text-base text-white uppercase break-words max-w-full group-hover:text-gold-400 transition">
                       {tm.short_name || tm.full_name}
                     </h4>
 
@@ -187,13 +214,22 @@ export function PlayerProfileClient({
                         {tmPos.code}
                       </span>
                       <span className="text-[10px] text-sky-200/80 truncate">
-                        Xã {tmHamlet}
+                        {tmHamlet && `Xã ${tmHamlet}`}
                       </span>
                     </div>
                   </Link>
                 );
               })}
             </div>
+            {results.length > limit && (
+              <button
+                type="button"
+                onClick={() => setLimit((count) => count + 12)}
+                className="mx-auto block min-h-11 rounded-lg border border-gold-500/60 px-5 text-sm font-bold text-gold-300 hover:bg-white/10"
+              >
+                Xem thêm {Math.min(12, results.length - limit)} đồng đội
+              </button>
+            )}
           </section>
         )}
       </main>
@@ -202,9 +238,7 @@ export function PlayerProfileClient({
       <footer className="mt-auto border-t border-white/10 bg-navy-850 py-6 px-4 text-center text-xs text-slate-400">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2 font-bold text-gold-400">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={OFFICIAL_LOGO_URL}
+            <ClubLogo
               alt="Logo"
               className="h-5 w-5 rounded-full object-contain bg-white"
             />

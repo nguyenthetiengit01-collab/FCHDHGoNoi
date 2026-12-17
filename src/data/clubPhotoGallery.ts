@@ -1,3 +1,4 @@
+import { normalizeRosterTerm } from "@/lib/format";
 import {
   ACTIVITY_CATEGORIES,
   type ActivityCategory,
@@ -17,6 +18,7 @@ export interface ClubGalleryPhoto {
   eventYear?: string;
   publishedDate?: string;
   postId?: string;
+  searchTerms?: string;
   source: "post" | "archive";
 }
 
@@ -209,7 +211,7 @@ export function buildClubGalleryPhotos(
       seenSrc.add(src);
 
       const meta = CATEGORY_META[post.category];
-      const eventYear = post.eventYear || post.publishedDate?.slice(0, 4);
+      const eventYear = post.eventYear || undefined;
       const isCover = idx === 0;
 
       photos.push({
@@ -223,6 +225,7 @@ export function buildClubGalleryPhotos(
         eventYear,
         publishedDate: post.publishedDate,
         postId: post.id,
+        searchTerms: [post.author, ...(post.taggedPlayerNames ?? [])].join(" "),
         source: "post",
       });
     });
@@ -297,17 +300,15 @@ export function filterClubGalleryPhotos(
   }
 ): ClubGalleryPhoto[] {
   const { category = "all", year = "all", query = "" } = options;
-  const normalizedQuery = query.trim().toLowerCase();
+  const normalizedQuery = normalizeRosterTerm(query);
 
   return photos.filter((photo) => {
     const matchCategory = category === "all" || photo.category === category;
     const matchYear =
-      year === "all" ? true : photo.eventYear === year;
+      year === "all" || (photo.eventYear || "unknown") === year;
     const matchQuery =
       !normalizedQuery ||
-      photo.title.toLowerCase().includes(normalizedQuery) ||
-      photo.caption.toLowerCase().includes(normalizedQuery) ||
-      photo.categoryLabel.toLowerCase().includes(normalizedQuery);
+      normalizeRosterTerm([photo.title, photo.caption, photo.categoryLabel, photo.searchTerms].join(" ")).includes(normalizedQuery);
 
     return matchCategory && matchYear && matchQuery;
   });

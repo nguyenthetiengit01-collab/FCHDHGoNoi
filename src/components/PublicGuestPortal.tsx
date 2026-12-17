@@ -17,6 +17,7 @@ import {
   getPlayerStatistics,
   isActivePlayer,
   isCompletedMatch,
+  classifyMatchStatus,
   isUpcomingMatch,
 } from "@/lib/teamStatistics";
 import { normalizeRosterTerm } from "@/lib/format";
@@ -25,20 +26,26 @@ import {
   CLUB_ACTIVITIES_POSTS,
   type ActivityCategory,
 } from "@/data/clubActivities";
-import {
-  ImageLightboxModal,
-  type LightboxImage,
-} from "./ImageLightboxModal";
+import type { LightboxImage } from "./ImageLightboxModal";
 import { getPlayerPositionBadge } from "./BroadcastAthleteCard";
-import { MatchdayRosterPosterModal } from "./MatchdayRosterPoster";
+
 import { useDialogA11y } from "./useDialogA11y";
-import { HERO_PHOTOS } from "./guest/shared";
+import dynamic from "next/dynamic";
 import { GuestHeaderNav } from "./guest/GuestHeaderNav";
 import { HeroBanner } from "./guest/HeroBanner";
 import { MatchdaySection } from "./guest/MatchdaySection";
 import { RosterShowcase } from "./guest/RosterShowcase";
 import { ActivitiesMagazine } from "./guest/ActivitiesMagazine";
 import { SponsorsFooter } from "./guest/SponsorsFooter";
+
+const MatchdayRosterPosterModal = dynamic(
+  () => import("./MatchdayRosterPoster").then(m => m.MatchdayRosterPosterModal),
+  { ssr: false }
+);
+const ImageLightboxModal = dynamic(
+  () => import("./ImageLightboxModal").then(m => m.ImageLightboxModal),
+  { ssr: false }
+);
 
 interface PublicGuestPortalProps {
   data: FullAppData;
@@ -49,12 +56,10 @@ export function PublicGuestPortal({
   data,
   onOpenLogin,
 }: PublicGuestPortalProps) {
-  const [scrolled, setScrolled] = useState(false);
   const [matchTab, setMatchTab] = useState<"fixtures" | "results">("fixtures");
   const [squadFilter, setSquadFilter] = useState<
     "all" | "GK" | "DF" | "MF" | "FW" | "ĐN"
   >("all");
-  const [heroIdx, setHeroIdx] = useState(0);
   const [selectedPlayerId, setSelectedPlayerId] = useState<number | null>(null);
   const [playerSearchQuery, setPlayerSearchQuery] = useState("");
   const [activeActivityCategory, setActiveActivityCategory] =
@@ -66,7 +71,6 @@ export function PublicGuestPortal({
   const [lightboxIndex, setLightboxIndex] = useState(0);
   const [posterModalOpen, setPosterModalOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [activeBannerIdx, setActiveBannerIdx] = useState(0);
 
   const mobileNavRef = useRef<HTMLDivElement>(null);
   const mobileNavCloseRef = useRef<HTMLButtonElement>(null);
@@ -87,18 +91,14 @@ export function PublicGuestPortal({
   };
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 40);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    const t = setInterval(
-      () => setHeroIdx((i) => (i + 1) % HERO_PHOTOS.length),
-      8000
-    );
+    const desktop = window.matchMedia("(min-width: 80rem)");
+    const closeDrawer = () => { if (desktop.matches) setMobileNavOpen(false); };
+    desktop.addEventListener("change", closeDrawer);
     return () => {
-      window.removeEventListener("scroll", onScroll);
-      clearInterval(t);
+      desktop.removeEventListener("change", closeDrawer);
     };
   }, []);
+
 
   const players = data.players || [];
   const matches = data.matches || [];
@@ -108,9 +108,17 @@ export function PublicGuestPortal({
 
   const playerStats = data.statistics?.players ?? getPlayerStatistics(players);
   const matchStats = data.statistics?.matches ?? getMatchStatistics(matches);
-  const upcomingMatches = matches.filter(isUpcomingMatch);
-  const pastMatches = matches.filter(isCompletedMatch).slice().reverse();
-  const nextMatch = upcomingMatches[0] || matches[matches.length - 1];
+  const [selectedMatchId, selectMatch] = useState<number | null>(null);
+  const chronological = [...matches].sort((a, b) =>
+    a.match_date.localeCompare(b.match_date) ||
+    (a.kickoff_time || "99").localeCompare(b.kickoff_time || "99") ||
+    a.match_number - b.match_number
+  );
+  const live = chronological.filter(m => classifyMatchStatus(m.status) === "inProgress");
+  const upcomingMatches = [...live, ...chronological.filter(isUpcomingMatch)];
+  const pastMatches = chronological.filter(isCompletedMatch).reverse();
+  const nextMatch = [...upcomingMatches, ...pastMatches].find(m => m.id === selectedMatchId)
+    ?? upcomingMatches[0] ?? pastMatches[0];
 
   const wins = pastMatches.filter(
     (m) =>
@@ -159,23 +167,28 @@ export function PublicGuestPortal({
 
   const go = (id: string) => {
     setMobileNavOpen(false);
-    const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: "smooth" });
+    const el = document.getElementById(id === "match-center" && !nextMatch ? "fixtures-section" : id);
+    if (!el) return;
+    requestAnimationFrame(() => {
+      el.tabIndex = -1;
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    });
   };
 
   const totalPlayerCount = playerStats.total;
   const navLinks = [
     { id: "banner-hero", label: "Trang chủ", icon: Sparkles, badge: "CLB" },
-    { id: "match-center", label: "Trận đấu", icon: Trophy, badge: "Hot" },
-    { id: "activities", label: "Hoạt động", icon: Flame, badge: "Tin mới" },
+    { id: "match-center", label: "Trận đấu", icon: Trophy, badge: "Chi tiết" },
+    { id: "join-us", label: "Gia nhập đội", icon: HeartHandshake, badge: "Thành viên" },
+    { id: "fixtures-section", label: "Lịch đấu", icon: CalendarDays, badge: "Kết quả" },
     {
       id: "squad-section",
-      label: `Cầu thủ (${totalPlayerCount})`,
+      label: "Cầu thủ",
       icon: Users,
-      badge: `${totalPlayerCount}+`,
+      badge: String(totalPlayerCount),
     },
-    { id: "join-us", label: "Gia nhập đội", icon: HeartHandshake, badge: "Đón nhận" },
-    { id: "fixtures-section", label: "Lịch đấu", icon: CalendarDays, badge: "Tuần này" },
+    { id: "activities", label: "Hoạt động", icon: Flame, badge: "Tin mới" },
     { id: "gallery", label: "Khoảnh khắc", icon: Camera, badge: "Ảnh" },
     { id: "partners-section", label: "Đồng hành", icon: Award, badge: "Tri ân" },
   ];
@@ -184,13 +197,7 @@ export function PublicGuestPortal({
     (sp) => shouldShowBannerAt(sp, "home_banner") && Boolean(sp.banner_url)
   );
 
-  useEffect(() => {
-    if (homeBanners.length <= 1) return;
-    const timer = setInterval(() => {
-      setActiveBannerIdx((prev) => (prev + 1) % homeBanners.length);
-    }, 6000);
-    return () => clearInterval(timer);
-  }, [homeBanners.length]);
+
 
   const ticker = [
     `${totalPlayerCount}+ Cầu thủ nòng cốt • Mở rộng chào đón tất cả anh em Gò Nổi`,
@@ -200,12 +207,11 @@ export function PublicGuestPortal({
   ];
 
   const matchRows =
-    matchTab === "fixtures" ? upcomingMatches : pastMatches.slice(0, 8);
+    matchTab === "fixtures" ? upcomingMatches : pastMatches;
 
   return (
-    <div className="w-full font-sans text-white overflow-x-clip bg-navy-800">
+    <div data-club-portal className="w-full font-sans text-white overflow-x-clip bg-navy-800">
       <GuestHeaderNav
-        scrolled={scrolled}
         navLinks={navLinks}
         mobileNavOpen={mobileNavOpen}
         setMobileNavOpen={setMobileNavOpen}
@@ -220,7 +226,7 @@ export function PublicGuestPortal({
       />
 
       <HeroBanner
-        heroIdx={heroIdx}
+        menuOpen={mobileNavOpen}
         totalPlayerCount={totalPlayerCount}
         matchStats={matchStats}
         wins={wins}
@@ -232,12 +238,10 @@ export function PublicGuestPortal({
       <MatchdaySection
         data={data}
         fanpageUrl={fanpageUrl}
-        navLinks={navLinks}
         totalPlayerCount={totalPlayerCount}
         homeBanners={homeBanners}
-        activeBannerIdx={activeBannerIdx}
-        setActiveBannerIdx={setActiveBannerIdx}
         nextMatch={nextMatch}
+        selectMatch={selectMatch}
         upcomingMatches={upcomingMatches}
         pastMatches={pastMatches}
         matchTab={matchTab}
@@ -280,21 +284,21 @@ export function PublicGuestPortal({
         onOpenLogin={onOpenLogin}
       />
 
-      <ImageLightboxModal
+      {lightboxOpen && <ImageLightboxModal
         isOpen={lightboxOpen}
         images={lightboxImages}
         currentIndex={lightboxIndex}
         onNavigate={setLightboxIndex}
         onClose={() => setLightboxOpen(false)}
-      />
+      />}
 
-      <MatchdayRosterPosterModal
+      {posterModalOpen && <MatchdayRosterPosterModal
         isOpen={posterModalOpen}
         onClose={() => setPosterModalOpen(false)}
         match={nextMatch}
         players={players}
         attendances={attendances}
-      />
+      />}
     </div>
   );
 }

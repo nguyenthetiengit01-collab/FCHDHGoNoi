@@ -45,6 +45,11 @@ for (const width of [360, 390, 1440]) {
       await page.getByRole("navigation", { name: mobile ? "Điều hướng di động" : "Điều hướng chính" })
         .getByRole("button", { name: mobile ? "Sổ quỹ" : "Sổ Quỹ & Chi Tiêu", exact: true }).click();
 
+      const breakdown = page.locator("details").filter({ hasText: "Phân tích nguồn thu và các khoản chi" });
+      await expect(breakdown).toHaveJSProperty("open", false);
+      await breakdown.locator("summary").click();
+      await expect(breakdown).toHaveJSProperty("open", true);
+      await breakdown.locator("summary").click();
       const expensesTab = page.getByRole("button", { name: /^Sổ Chi Tiêu/ });
       const incomesTab = page.getByRole("button", { name: /^Thu Khác & Quỹ Giải/ });
       const expenseList = mobile

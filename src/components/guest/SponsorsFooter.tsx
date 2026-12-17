@@ -10,7 +10,7 @@ import {
   LogIn,
 } from "lucide-react";
 import { OFFICIAL_LOGO_URL, type FullAppData } from "@/types/app";
-import { SPONSOR_TIERS, groupSponsorsByTier } from "@/lib/sponsors";
+import { SPONSOR_TIERS, groupSponsorsByTier, getPublicActiveSponsors, sanitizeExternalUrl } from "@/lib/sponsors";
 import { Button, PageContainer, SectionHeader } from "@/components/ui";
 import { Reveal } from "./shared";
 
@@ -22,6 +22,9 @@ export interface SponsorsFooterProps {
 }
 
 export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin }: SponsorsFooterProps) {
+  const allSponsors = getPublicActiveSponsors(data.sponsors || []).map(sp => ({
+    ...sp, website_url: sanitizeExternalUrl(sp.website_url) || "",
+  }));
   return (
     <>
       <section
@@ -51,7 +54,6 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
 
             {/* Phân tầng danh sách đơn vị tài trợ */}
             {(() => {
-              const allSponsors = data.sponsors || [];
               const grouped = groupSponsorsByTier(allSponsors);
               const hasAny = allSponsors.length > 0;
 
@@ -261,13 +263,13 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
           </Reveal>
 
           {/* Hàng Logo Đối Tác Chân Trang */}
-          {(data.sponsors || []).length > 0 && (
+          {allSponsors.length > 0 && (
             <div className="mt-10 pt-6 border-t border-white/10">
               <span className="text-[11px] uppercase font-bold tracking-widest text-slate-400 block mb-3 text-center sm:text-left">
                 Đơn Vị Đồng Hành Cùng FC HĐH Gò Nổi:
               </span>
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
-                {(data.sponsors || []).map((sp) => (
+                {allSponsors.map((sp) => (
                   <div
                     key={sp.id}
                     title={sp.name}

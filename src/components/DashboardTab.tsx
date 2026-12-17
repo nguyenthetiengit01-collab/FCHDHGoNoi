@@ -1,5 +1,6 @@
 "use client";
 
+import { ClubLogo } from "@/components/ClubLogo";
 import React, { useState, useMemo } from "react";
 import {
   TrendingUp,
@@ -20,11 +21,11 @@ import {
   Receipt,
   Info,
 } from "lucide-react";
+import { seasonFixtures, seasonRanking, type RankingMetric } from "@/lib/seasonStats";
 import type { FullAppData } from "@/types/app";
-import { OFFICIAL_LOGO_URL, OFFICIAL_QR_URL } from "@/types/app";
+import { OFFICIAL_QR_URL } from "@/types/app";
 import { formatVND, formatShortVND, formatDateVN } from "@/lib/format";
 import {
-  calculatePlayerAttendanceStats,
   formatAttendanceRate,
   getMatchStatistics,
   getPlayerStatistics,
@@ -105,7 +106,7 @@ export function DashboardTab({
         matchAnalytics,
         collection,
         Boolean(onGoToCollection)
-      ),
+      ).filter((item) => onGoToCollection || item.targetTab !== "finance"),
     [data, matchAnalytics, collection, onGoToCollection]
   );
 
@@ -128,34 +129,14 @@ export function DashboardTab({
     [cashflow.points]
   );
 
-  const playerLeaderboard = useMemo(() => {
-    return players
-      .map((p) => {
-        const pAtt = attendances.filter((a) => a.player_id === p.id);
-        const attStats = calculatePlayerAttendanceStats(p.id, matches, attendances);
-        const totalPaid = pAtt
-          .filter((a) => a.paid === 1)
-          .reduce((s, a) => s + a.amount, 0);
-        const unpaid = pAtt
-          .filter((a) => a.attended === 1 && a.paid === 0)
-          .reduce((s, a) => s + a.amount, 0);
-        const voluntaryContributions = pAtt
-          .filter((a) => a.attended === 0 && a.paid === 1)
-          .reduce((s, a) => s + a.amount, 0);
-        return {
-          ...p,
-          matchesPlayed: attStats.matchesPlayed,
-          eligibleMatchesCount: attStats.eligibleMatchesCount,
-          totalPaid,
-          unpaid,
-          voluntaryContributions,
-          attendanceRate: attStats.attendanceRate,
-        };
-      })
-      .sort(
-        (a, b) => b.totalPaid - a.totalPaid || b.matchesPlayed - a.matchesPlayed
-      );
-  }, [players, attendances, matches]);
+  const [rankingYear, setRankingYear] = useState<string>();
+  const [metric, setMetric] = useState<RankingMetric>("matchesPlayed");
+  const [expanded, setExpanded] = useState(false);
+  const season = useMemo(() => seasonFixtures(matches, rankingYear), [matches, rankingYear]);
+  const playerLeaderboard = useMemo(
+    () => seasonRanking(players, season.games, attendances, metric),
+    [players, attendances, metric, season]
+  );
 
   const selectedPlayer = players.find(
     (p) => String(p.id) === selectedPlayerId
@@ -181,40 +162,27 @@ export function DashboardTab({
   return (
     <div className="space-y-6">
       {/* 1. Banner Điều Hành CLB */}
-      <section className="rounded-xl bg-gradient-to-br from-navy-800 via-navy-600 to-navy-500 text-white p-5 sm:p-6 shadow-sm border border-gold-500/40">
+      <section className="rounded-xl bg-navy-950 text-white p-4 sm:p-6 shadow-sm border border-gold-500/40">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="flex items-center gap-4">
             <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-xl bg-white p-1 border-2 border-gold-500 shrink-0 shadow-sm">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={OFFICIAL_LOGO_URL}
+              <ClubLogo
                 alt="Logo FC HĐH Gò Nổi"
                 className="h-full w-full object-contain rounded-lg"
               />
             </div>
             <div>
-              <div className="inline-flex flex-wrap items-center gap-2 rounded-md bg-white/10 px-2.5 py-1 text-xs font-bold text-gold-300 border border-white/15">
-                <span>{settings.short_name}</span>
-                <span className="text-white/40">•</span>
-                <span>Xã Gò Nổi • TP. Đà Nẵng</span>
-                <span className="text-white/40">•</span>
-                <span className="tabular-nums">{playerStats.total} Thành viên</span>
-                <span className="text-white/40">•</span>
-                <span className="tabular-nums">{matchStats.total} Trận</span>
-              </div>
-              <h2 className="mt-2 text-xl sm:text-2xl font-extrabold tracking-tight text-white">
-                {settings.team_name}{" "}
-                <span className="text-gold-300 text-sm sm:text-base font-bold">
-                  • Tại TP.HCM
-                </span>
+              <p className="text-xs font-bold text-gold-300">Xã Gò Nổi • TP. Đà Nẵng</p>
+              <h2 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold uppercase leading-tight">
+                FC HĐH Gò Nổi tại TP.HCM
               </h2>
-              <p className="mt-0.5 text-xs sm:text-sm text-sky-100/80">
-                Trung tâm điều hành tài chính minh bạch, chuyên cần & lịch thi đấu
+              <p className="mt-1 text-sm text-slate-300 tabular-nums">
+                {playerStats.total} thành viên · {matchStats.total} trận
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5">
             <Button
               variant="gold"
               onClick={() => setQrModalOpen(true)}
@@ -251,6 +219,7 @@ export function DashboardTab({
         className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5"
       >
         <StatCard
+          surface="dark"
           label="Tổng Thu Quỹ Đội"
           value={formatVND(summary.totalIncome)}
           hint={`Thu trận ${formatShortVND(summary.totalMatchIncome)} • Thu khác ${formatShortVND(summary.totalOtherIncome)}`}
@@ -258,6 +227,7 @@ export function DashboardTab({
           accent="emerald"
         />
         <StatCard
+          surface="dark"
           label="Tổng Chi Tiêu"
           value={formatVND(summary.totalExpense)}
           hint={`${expenses.length} phiếu chi đã ghi nhận`}
@@ -265,6 +235,7 @@ export function DashboardTab({
           accent="rose"
         />
         <StatCard
+          surface="dark"
           label="Tồn Quỹ Sinh Hoạt"
           value={formatVND(summary.currentBalance)}
           hint={`Thu (${formatShortVND(summary.totalIncome)}) − Chi (${formatShortVND(summary.totalExpense)})`}
@@ -272,6 +243,7 @@ export function DashboardTab({
           accent="navy"
         />
         <StatCard
+          surface="dark"
           label="Quỹ Dự Phòng Giải Đấu"
           value={formatVND(settings.tournament_fund_reserve)}
           hint={
@@ -530,23 +502,23 @@ export function DashboardTab({
                   Phân bổ theo {summary.categoryBreakdown.length} nhóm chi tiêu thực tế
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => onNavigateTab("finance")}
-                className="text-xs font-bold text-navy-600 hover:text-navy-500 inline-flex items-center gap-1 cursor-pointer"
-              >
-                <span>Sổ chi</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
+              {onGoToCollection && (
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab("finance")}
+                  className="text-xs font-bold text-navy-600 hover:text-navy-500 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Sổ chi</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              )}
             </CardHeader>
 
             <div className="space-y-3">
               {summary.categoryBreakdown.map((item) => (
-                <button
+                <div
                   key={item.category}
-                  type="button"
-                  onClick={() => onNavigateTab("finance")}
-                  className="w-full text-left space-y-1.5 rounded-lg p-1.5 -mx-1.5 hover:bg-slate-50 transition cursor-pointer"
+                  className="w-full space-y-1.5 rounded-lg p-1.5 -mx-1.5"
                 >
                   <div className="flex items-center justify-between text-sm">
                     <span className="font-semibold text-ink-primary">
@@ -577,7 +549,7 @@ export function DashboardTab({
                       }}
                     />
                   </div>
-                </button>
+                </div>
               ))}
             </div>
           </div>
@@ -746,14 +718,16 @@ export function DashboardTab({
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigateTab("finance")}
-              className="text-xs font-bold text-navy-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
-            >
-              <span>Xem tất cả</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
+            {onGoToCollection && (
+              <button
+                type="button"
+                onClick={() => onNavigateTab("finance")}
+                className="text-xs font-bold text-navy-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span>Xem tất cả</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            )}
           </CardHeader>
 
           {recentTransactions.length === 0 ? (
@@ -818,7 +792,7 @@ export function DashboardTab({
               <div>
                 <CardTitle>Bảng Vàng Chuyên Cần & Đóng Quỹ</CardTitle>
                 <p className="text-xs text-slate-500">
-                  Xếp hạng theo số trận ra sân thực tế và tổng quỹ đã đóng góp
+                  {metric === "matchesPlayed" ? "Xếp theo số trận ra sân thực tế." : "Xếp theo tiền trận đã nộp, kể cả đóng góp khi vắng."} Cùng kết quả, cùng hạng.
                 </p>
               </div>
             </div>
@@ -832,35 +806,55 @@ export function DashboardTab({
             </button>
           </CardHeader>
 
+          <div className="rounded-lg bg-navy-950 p-3 text-white">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-semibold">{season.games.length} trận đã kết thúc</span>
+              <select aria-label="Mùa xếp hạng" value={season.year}
+                onChange={e => { setRankingYear(e.target.value); setExpanded(false); }}
+                className="min-h-11 rounded-lg border border-white/25 bg-navy-900 px-2 text-sm">
+                {season.years.map(y => <option key={y} value={y}>Mùa {y}</option>)}
+                <option value="all">Tất cả các năm</option>
+              </select>
+            </div>
+            <div role="group" aria-label="Tiêu chí xếp hạng" className="mt-2 grid grid-cols-2 gap-1 rounded-lg bg-navy-700 p-1">
+              {([["matchesPlayed", "Chuyên cần"], ["totalPaid", "Đóng quỹ"]] as const).map(([key, label]) => (
+                <button key={key} type="button" aria-pressed={metric === key}
+                  onClick={() => { setMetric(key); setExpanded(false); }}
+                  className="min-h-11 rounded-md text-sm font-bold aria-pressed:bg-gold-300 aria-pressed:text-navy-950">
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
           {playerLeaderboard.length === 0 ? (
             <EmptyState
-              title="Chưa có dữ liệu cầu thủ"
-              description="Danh sách cầu thủ sẽ hiển thị khi đội bóng có thành viên."
+              title="Chưa có dữ liệu xếp hạng"
+              description={metric === "totalPaid" ? "Chưa có tiền trận đã nộp trong kỳ này." : "Chưa có cầu thủ được xác nhận ra sân trong kỳ này."}
             />
           ) : (
             <div className="divide-y divide-slate-100">
-              {playerLeaderboard.slice(0, 8).map((p, index) => (
+              {playerLeaderboard.slice(0, expanded ? undefined : 8).map((p) => (
                 <div
                   key={p.id}
-                  className="py-2.5 flex items-center justify-between gap-3 text-sm"
+                  className="py-3 flex flex-wrap items-center justify-between gap-2 text-sm"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span
-                      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-extrabold tabular-nums ${index === 0
+                      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-extrabold tabular-nums ${p.rank === 1
                           ? "bg-gold-500 text-ink-primary"
-                          : index === 1
+                          : p.rank === 2
                             ? "bg-slate-200 text-slate-800"
-                            : index === 2
+                            : p.rank === 3
                               ? "bg-amber-100 text-amber-900"
                               : "bg-slate-100 text-slate-600"
                         }`}
                     >
-                      {index + 1}
+                      {p.rank}
                     </span>
                     <div className="h-9 w-9 shrink-0 rounded-full overflow-hidden border border-navy-600/30 bg-slate-200">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={p.avatar_url || "/uploads/avatars/member-1.jpg"}
+                        src={p.avatar_url || "/images/logo.jpg"}
                         alt={p.full_name}
                         loading="lazy"
                         className="h-full w-full object-cover object-top"
@@ -868,7 +862,7 @@ export function DashboardTab({
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <p className="font-bold text-ink-primary truncate">
+                        <p className="font-bold text-ink-primary break-words">
                           {p.full_name}
                         </p>
                         <span className="text-xs font-semibold text-slate-500 tabular-nums">
@@ -885,19 +879,21 @@ export function DashboardTab({
                       </p>
                     </div>
                   </div>
-                  <div className="text-right shrink-0 tabular-nums">
+                  <div className="ml-auto text-right tabular-nums">
                     <p className="font-extrabold text-emerald-700">
                       {formatVND(p.totalPaid)}
                     </p>
-                    {p.unpaid > 0 && (
-                      <p className="text-xs font-semibold text-rose-600">
-                        Chưa đóng: {formatVND(p.unpaid)}
-                      </p>
-                    )}
+
                   </div>
                 </div>
               ))}
             </div>
+          )}
+          {playerLeaderboard.length > 8 && (
+            <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+              className="min-h-11 w-full rounded-lg border border-slate-300 text-sm font-bold text-navy-700 hover:bg-slate-50">
+              {expanded ? "Thu gọn" : "Xem đủ " + playerLeaderboard.length + " cầu thủ"}
+            </button>
           )}
         </Card>
 

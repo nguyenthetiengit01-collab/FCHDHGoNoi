@@ -136,47 +136,44 @@ export function calculateMatchStats(
   attendances: MatchAttendance[],
   expenses: ExpenseRecord[]
 ): MatchStatsItem[] {
+  const empty = () => ({
+    collected: 0, attendeesCount: 0, paidCount: 0, rsvpCount: 0,
+    unpaidCount: 0, voluntaryDonorsCount: 0,
+  });
+  const byMatch = new Map<number, ReturnType<typeof empty>>();
+  for (const row of attendances) {
+    let stats = byMatch.get(row.match_id);
+    if (!stats) {
+      stats = empty();
+      byMatch.set(row.match_id, stats);
+    }
+    if (row.paid === 1) {
+      stats.collected += Number(row.amount) || 0;
+      stats.paidCount++;
+      if (row.attended === 0) stats.voluntaryDonorsCount++;
+    }
+    if (row.attended === 1) {
+      stats.attendeesCount++;
+      if (row.paid === 0) stats.unpaidCount++;
+    }
+    if (row.rsvp_status === "registered") stats.rsvpCount++;
+  }
+  const expensesByMatch = new Map<number, number>();
+  for (const row of expenses) {
+    if (row.match_id == null) continue;
+    expensesByMatch.set(row.match_id, (expensesByMatch.get(row.match_id) ?? 0) + (Number(row.amount) || 0));
+  }
+
   return matches.map((m) => {
-    const matchAtts = attendances.filter((a) => a.match_id === m.id);
-
-    // Tiền trận đã thu
-    const collected = matchAtts
-      .filter((a) => a.paid === 1)
-      .reduce((s, a) => s + (Number(a.amount) || 0), 0);
-
-    // Người thực tế ra sân (CHUẨN HÓA: Chỉ tính a.attended === 1, KHÔNG gộp với a.paid)
-    const attendeesCount = matchAtts.filter((a) => a.attended === 1).length;
-
-    // Người đã nộp tiền
-    const paidCount = matchAtts.filter((a) => a.paid === 1).length;
-
-    // Người đăng ký tham gia trước (RSVP)
-    const rsvpCount = matchAtts.filter((a) => a.rsvp_status === "registered").length;
-
-    // Người ra sân nhưng chưa nộp quỹ
-    const unpaidCount = matchAtts.filter((a) => a.attended === 1 && a.paid === 0).length;
-
-    // Người vắng mặt nhưng tự nguyện đóng góp
-    const voluntaryDonorsCount = matchAtts.filter(
-      (a) => a.attended === 0 && a.paid === 1
-    ).length;
-
-    const matchExp = expenses
-      .filter((e) => e.match_id === m.id)
-      .reduce((s, e) => s + (Number(e.amount) || 0), 0);
-
+    const stats = byMatch.get(m.id) ?? empty();
+    const matchExp = expensesByMatch.get(m.id) ?? 0;
     const pitchOrExp = matchExp > 0 ? matchExp : (Number(m.pitch_cost) || 0);
 
     return {
       ...m,
-      collected,
-      attendeesCount,
-      paidCount,
-      rsvpCount,
-      unpaidCount,
-      voluntaryDonorsCount,
+      ...stats,
       expense: pitchOrExp,
-      net: collected - pitchOrExp,
+      net: stats.collected - pitchOrExp,
     };
   });
 }

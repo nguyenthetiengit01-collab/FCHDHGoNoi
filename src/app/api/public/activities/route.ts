@@ -39,6 +39,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Tham số limit không hợp lệ" }, { status: 400 });
     }
     const limit = limitParsed.value;
+    const archive = sp.get("archive") === "1";
+    const offset = archive ? Number(sp.get("offset") ?? 0) : 0;
+    if (!Number.isSafeInteger(offset) || offset < 0) {
+      return NextResponse.json({ error: "Vị trí không hợp lệ" }, { status: 400 });
+    }
 
     const db = getAsyncDb();
 
@@ -68,8 +73,8 @@ export async function GET(req: NextRequest) {
                   reading_time, paragraphs_json, quote, highlights_json, tagged_players_json
            FROM club_posts
            WHERE id = ? OR slug = ?
-           LIMIT 1`,
-          [idParam, idParam]
+           ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END, published_date DESC, rowid DESC LIMIT 1`,
+          [idParam, idParam, idParam]
         )
         .catch(() => null);
 
@@ -83,7 +88,7 @@ export async function GET(req: NextRequest) {
             slug: row.slug,
             summary: row.summary,
             publishedDate: row.published_date,
-            eventYear: row.event_year || "2026",
+            eventYear: row.event_year || undefined,
             author: row.author,
             featuredImage: toPublicMediaSrc(row.featured_image, {
               entity: "post",
@@ -125,22 +130,25 @@ export async function GET(req: NextRequest) {
         event_year: string;
         author: string;
         featured_image: string;
+        gallery_images_json: string;
         reading_time: string;
         tagged_players_json: string;
       }>(
         `SELECT id, category, category_label, category_badge_class, title, slug, summary,
                 published_date, event_year, author, featured_image,
-                reading_time, tagged_players_json
+                ${archive ? "gallery_images_json," : ""} reading_time, tagged_players_json
          FROM club_posts
          ORDER BY published_date DESC, rowid DESC
-         LIMIT ?`,
-        [limit]
+         LIMIT ? OFFSET ?`,
+        [archive ? limit + 1 : limit, offset]
       )
       .catch(() => null);
 
+    if (archive && !rows) return NextResponse.json({ error: "Không thể tải kho ảnh" }, { status: 503 });
+
     const posts: ClubActivityPost[] =
       rows && rows.length > 0
-        ? rows.map((row) => ({
+        ? rows.slice(0, limit).map((row) => ({
             id: row.id,
             category: row.category as ClubActivityPost["category"],
             categoryLabel: row.category_label,
@@ -149,28 +157,28 @@ export async function GET(req: NextRequest) {
             slug: row.slug,
             summary: row.summary,
             publishedDate: row.published_date,
-            eventYear: row.event_year || "2026",
+            eventYear: row.event_year || undefined,
             author: row.author,
             featuredImage: toPublicMediaSrc(row.featured_image, {
               entity: "post",
               id: row.id,
               field: "featured",
             }),
-            galleryImages: [],
+            galleryImages: archive ? toPublicGalleryArray(row.gallery_images_json, { entity: "post", id: row.id }) : [],
             readingTime: row.reading_time || "3 phút đọc",
             paragraphs: [],
             highlights: [],
             taggedPlayerNames: safeParseArr(row.tagged_players_json),
           }))
-        : CLUB_ACTIVITIES_POSTS.slice(0, limit).map((p) => ({
+        : CLUB_ACTIVITIES_POSTS.slice(0, offset ? 0 : limit).map((p) => ({
             ...p,
-            galleryImages: [],
+            galleryImages: archive ? p.galleryImages : [],
             paragraphs: [],
             highlights: [],
           }));
 
     return NextResponse.json(
-      { posts },
+      { posts, ...(archive ? { more: (rows?.length ?? 0) > limit } : {}) },
       { status: 200, headers: { "Cache-Control": "public, max-age=60, stale-while-revalidate=300" } }
     );
   } catch {

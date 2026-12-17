@@ -47,14 +47,14 @@ export function ActivitiesMagazine({
           <Reveal>
             <div className="pb-6 border-b border-slate-200">
               <SectionHeader
-                eyebrow="02 // BÀI VIẾT & HOẠT ĐỘNG CLB • KHO TƯ LIỆU THỰC TẾ"
+                eyebrow="02 // TIN TỨC • SỰ KIỆN • CỘNG ĐỒNG"
                 title="Hoạt động & Ký ức sân cỏ"
                 description="Nơi ghi dấu những trận cầu nảy lửa, giải đấu truyền thống, khoảnh khắc giao lưu anh em đồng hương Điện Quang, Điện Trung, Điện Phong và tình cảm của các nhà tài trợ."
                 surface="light"
                 displayFont
                 actions={
                   <Link
-                    href="/hoat-dong"
+                    href="/hoat-dong#ban-tin"
                     className="inline-flex min-h-11 items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-white bg-navy-950 hover:bg-navy-800 px-5 py-2.5 rounded-[10px] transition shrink-0"
                   >
                     <BookOpen className="h-4 w-4 text-gold-400" aria-hidden="true" />
@@ -279,7 +279,7 @@ export function ActivitiesMagazine({
 
                   <div className="pt-3 border-t border-slate-200 text-center">
                     <Link
-                      href="/hoat-dong"
+                      href="/hoat-dong#hoat-dong-cong-dong"
                       className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-navy-950 hover:text-amber-700"
                     >
                       <span>Xem toàn bộ chuyên mục hoạt động</span>
@@ -338,6 +338,9 @@ export function ActivitiesMagazine({
               surface="light"
               displayFont
             />
+            <Link href="/hoat-dong#ky-niem" className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-navy-950 px-4 text-sm font-bold text-gold-300 hover:bg-navy-700">
+              Xem kho ảnh và dòng thời gian →
+            </Link>
           </Reveal>
         </PageContainer>
 
@@ -361,7 +364,7 @@ export function ActivitiesMagazine({
                   src={img.src}
                   alt={img.title}
                   fill
-                  sizes="(max-width: 768px) 100vw, 33vw"
+                  sizes={img.span.includes("col-span-2") ? "(max-width: 639px) 320px, 50vw" : "(max-width: 639px) 320px, (max-width: 1200px) 400px, 25vw"}
                   unoptimized={!img.src.startsWith("/")}
                   className="object-cover group-hover:scale-110 transition duration-1000"
                 />

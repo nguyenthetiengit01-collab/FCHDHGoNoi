@@ -11,6 +11,14 @@ import {
 } from "@/data/clubPhotoGallery";
 
 describe("clubPhotoGallery", () => {
+  it("keeps undated photos separate and finds unaccented player names", () => {
+    const photos = buildClubGalleryPhotos([{ ...CLUB_ACTIVITIES_POSTS[0],
+      eventYear: undefined, publishedDate: "2026-04-01", taggedPlayerNames: ["Đặng Văn Núi"],
+      featuredImage: "/a.webp", galleryImages: ["/b.webp", "/a.webp"],
+    }], false);
+    expect(filterClubGalleryPhotos(photos, { year: "unknown", query: "dang van nui" })).toHaveLength(2);
+    expect(filterClubGalleryPhotos(photos, { year: "2026" })).toHaveLength(0);
+  });
   it("only references existing internal club photos and excludes theme/QR assets", () => {
     const publicDir = path.join(process.cwd(), "public");
     const categories = Object.keys(

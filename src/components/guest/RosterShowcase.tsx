@@ -23,6 +23,7 @@ import { FALLBACK_ACTION_PHOTOS, Reveal, type ExpandedPlayerDetailProps } from "
 
 function ExpandedPlayerDetail({
   player,
+  matches,
   attendances,
   onOpenImage,
 }: ExpandedPlayerDetailProps) {
@@ -31,6 +32,7 @@ function ExpandedPlayerDetail({
   return (
     <BroadcastAthleteCard
       player={player}
+      matches={matches}
       attendances={attendances}
       layout="stacked"
       fallbackPhotos={FALLBACK_ACTION_PHOTOS}
@@ -198,9 +200,9 @@ export function RosterShowcase({
           <Reveal>
             <div className="pb-6 border-b border-slate-200">
               <SectionHeader
-                eyebrow={`03 // ĐỘI HÌNH & HỒ SƠ ${totalPlayerCount}+ CẦU THỦ • ROSTER 2026`}
+                eyebrow={`03 // ĐỘI HÌNH & HỒ SƠ ${totalPlayerCount}+ CẦU THỦ`}
                 title={`Đội hình ${totalPlayerCount}+ chiến binh`}
-                description="Bảng danh sách đăng ký thi đấu chính thức mùa giải 2026. Chọn cầu thủ để xem thẻ vận động viên truyền hình và hồ sơ chuyên sâu."
+                description="Chọn cầu thủ để xem thẻ VĐV, hồ sơ và thành tích theo năm thi đấu."
                 surface="light"
                 displayFont
                 actions={
@@ -318,6 +320,7 @@ export function RosterShowcase({
                 </Link>
                 <ExpandedPlayerDetail
                   player={selectedPlayer}
+                  matches={data.matches}
                   attendances={data.attendances}
                   onOpenImage={handleOpenLightbox}
                 />

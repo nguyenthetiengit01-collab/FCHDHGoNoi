@@ -411,7 +411,12 @@ button:disabled,
 
 /* Header with luxury royal blue gradient */
 .app-header {
-  background: linear-gradient(100deg, #092244 0%, #0d2e5b 45%, #17488c 100%);
+  background: var(--color-navy-950);
+}
+
+.app-header nav {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-gold-500) var(--color-navy-900);
 }
 
 .skip-link {

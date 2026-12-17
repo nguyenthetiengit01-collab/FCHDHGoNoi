@@ -37,6 +37,10 @@ describe("Phase 5 Hardening, Audit Logs & Security Matrix", () => {
     const realPlayer = appData.players.find((p) => p.access_role === "player");
     expect(realPlayer).toBeTruthy();
 
+    const { getAsyncDb } = await import("./db");
+    const { hashPassword } = await import("./auth");
+    realPlayer!.pin_code = hashPassword("test-media-account");
+    await getAsyncDb().run("UPDATE players SET pin_code = ?, must_change_pin = 0 WHERE id = ?", [realPlayer!.pin_code, realPlayer!.id]);
     const playerToken = createSessionToken(realPlayer!);
     const oversizedBytes = new Uint8Array(10 * 1024 * 1024 + 1024);
     const form = new FormData();
