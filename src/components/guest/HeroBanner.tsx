@@ -70,7 +70,7 @@ export function HeroBanner({
     <section
       ref={heroRef}
       id="banner-hero"
-      className="relative min-h-[100svh] flex flex-col justify-between overflow-hidden bg-navy-950"
+      className="relative min-h-[100svh] flex flex-col justify-between overflow-hidden bg-sky-50 text-navy-950"
     >
       <PageContainer
         variant="broadcast"
@@ -79,39 +79,39 @@ export function HeroBanner({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-center w-full">
           {/* Cột trái (6 cols): Editorial Headline + Story + CTA theo nhịp tự nhiên Tórshavn */}
           <div className="lg:col-span-6 space-y-6">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-semibold text-slate-300">
-              <span className="inline-flex items-center gap-1.5 text-gold-300 uppercase tracking-[0.16em] font-bold">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-semibold text-slate-700">
+              <span className="inline-flex items-center gap-1.5 text-teal-800 uppercase tracking-[0.16em] font-bold">
                 <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Xã Gò Nổi • TP. Đà Nẵng</span>
               </span>
-              <span className="text-white/25" aria-hidden="true">/</span>
-              <span className="inline-flex items-center gap-2 text-slate-300">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+              <span className="text-slate-400" aria-hidden="true">/</span>
+              <span className="inline-flex items-center gap-2 text-slate-700">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
                 <span>{totalPlayerCount}+ cầu thủ đang sinh hoạt tại TP.HCM</span>
               </span>
             </div>
 
-            <div className="space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
+            <div className="space-y-4">
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-600">
                 CLB Bóng Đá Đồng Hương Gò Nổi Tại TP.HCM
               </p>
-              <h1 className="font-display font-extrabold uppercase leading-[0.9] tracking-tight text-white">
+              <h1 className="font-display font-extrabold uppercase leading-[0.9] tracking-tight text-navy-950">
                 <span className="block text-6xl sm:text-7xl lg:text-[5.25rem] xl:text-[6.25rem]">
                   Đá Phủi
                 </span>
-                <span className="block text-6xl sm:text-7xl lg:text-[5.25rem] xl:text-[6.25rem] text-gold-400">
+                <span className="block w-fit text-6xl sm:text-7xl lg:text-[5.25rem] xl:text-[6.25rem] text-blue-700">
                   Hết Mình
                 </span>
               </h1>
             </div>
 
-            <p className="max-w-lg text-base sm:text-[17px] text-slate-300 leading-relaxed">
+            <p className="max-w-lg text-base sm:text-[17px] text-slate-700 leading-relaxed">
               Ngôi nhà chung của{" "}
-              <strong className="text-white font-semibold">
+              <strong className="text-navy-950 font-semibold">
                 {totalPlayerCount}+ anh em chiến binh
               </strong>{" "}
               con em{" "}
-              <strong className="text-white font-semibold">
+              <strong className="text-navy-950 font-semibold">
                 Điện Quang – Điện Trung – Điện Phong
               </strong>{" "}
               tại TP.HCM. Minh bạch quỹ đội, gắn kết tình đồng hương và giữ lửa đam mê sân cỏ mỗi tuần.
@@ -122,7 +122,7 @@ export function HeroBanner({
                 type="button"
                 variant="gold"
                 size="lg"
-                surface="dark"
+                surface="light"
                 onClick={onOpenLogin}
                 rightIcon={<ArrowRight className="h-4 w-4" />}
                 className="uppercase tracking-wider"
@@ -133,30 +133,30 @@ export function HeroBanner({
                 type="button"
                 variant="outline"
                 size="lg"
-                surface="dark"
+                surface="light"
                 onClick={() => go("join-us")}
-                leftIcon={<HeartHandshake className="h-4 w-4 text-gold-300" />}
+                leftIcon={<HeartHandshake className="h-4 w-4 text-teal-800" />}
                 className="uppercase tracking-wider"
               >
                 Gia nhập đội bóng
               </Button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 border-t border-white/[0.08]">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 border-t border-blue-900/15">
               <Link
                 href="/cau-chuyen-go-noi"
-                className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-slate-200 hover:text-gold-300 transition ds-focus-dark rounded"
+                className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-navy-900 hover:text-teal-800 transition focus-visible:outline-blue-700 rounded"
               >
-                <BookOpen className="h-4 w-4 text-gold-400" aria-hidden="true" />
+                <BookOpen className="h-4 w-4 text-blue-700" aria-hidden="true" />
                 <span>Đọc câu chuyện Gò Nổi</span>
                 <ArrowRight className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
               </Link>
               <button
                 type="button"
                 onClick={() => go("match-center")}
-                className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-slate-400 hover:text-slate-100 transition cursor-pointer ds-focus-dark rounded"
+                className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-blue-700 transition cursor-pointer focus-visible:outline-blue-700 rounded"
               >
-                <ChevronDown className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                <ChevronDown className="h-4 w-4 text-slate-600" aria-hidden="true" />
                 <span>Xem thông tin trận đấu</span>
               </button>
             </div>
@@ -164,7 +164,7 @@ export function HeroBanner({
 
           {/* Cột phải (6 cols): Tórshavn Photo-First Bento Frame + Clean KPI Strip */}
           <div className="lg:col-span-6">
-            <div className="rounded-xl border border-white/10 bg-navy-900 overflow-hidden">
+            <div className="rounded-xl border border-white bg-white shadow-xl shadow-blue-900/15 overflow-hidden">
               <div className="relative aspect-[16/10] w-full overflow-hidden bg-navy-950">
                 {HERO_PHOTOS.map((src, i) => (i === heroIdx || i === preloadIndex || loaded.includes(i)) && (
                   <Image
@@ -190,26 +190,26 @@ export function HeroBanner({
                   Tập thể FC HĐH Gò Nổi trên sân cỏ TP.HCM
                 </span>
                 <div className="flex shrink-0 items-center gap-1">
-                  <button type="button" className="grid size-11 place-items-center rounded-lg bg-white/10 ds-focus-dark" aria-label="Ảnh bìa trước" onClick={() => stepPhoto(-1)}><ChevronLeft size={18} /></button>
+                  <button type="button" className="grid size-11 place-items-center rounded-lg bg-white/10 text-white hover:bg-white/20 ds-focus-dark" aria-label="Ảnh bìa trước" onClick={() => stepPhoto(-1)}><ChevronLeft size={18} /></button>
                   <span className="font-semibold tabular-nums text-white">
                   {displayedIndex + 1} / {HERO_PHOTOS.length}
                   </span>
-                  <button type="button" className="grid size-11 place-items-center rounded-lg bg-white/10 ds-focus-dark" aria-label="Ảnh bìa tiếp theo" onClick={() => stepPhoto(1)}><ChevronRight size={18} /></button>
+                  <button type="button" className="grid size-11 place-items-center rounded-lg bg-white/10 text-white hover:bg-white/20 ds-focus-dark" aria-label="Ảnh bìa tiếp theo" onClick={() => stepPhoto(1)}><ChevronRight size={18} /></button>
                   <button type="button" className="grid size-11 place-items-center rounded-lg bg-gold-300 text-navy-950 ds-focus-dark" aria-label={paused ? "Phát ảnh bìa" : "Dừng chuyển ảnh bìa"} onClick={() => setPaused(p => !p)}>{paused ? <Play size={16} /> : <Pause size={16} />}</button>
                 </div>
               </div>
 
-              <dl className="grid grid-cols-3 divide-x divide-white/[0.08] border-t border-white/[0.08] bg-navy-950/60">
+              <dl className="grid grid-cols-3 divide-x divide-blue-900/10 border-t border-blue-900/10 bg-white">
                 {[
                   { n: `${totalPlayerCount}+`, l: "Cầu thủ" },
                   { n: matchStats.total, l: "Trận đấu" },
                   { n: wins, l: "Chiến thắng" },
                 ].map((s) => (
                   <div key={s.l} className="px-4 py-4">
-                    <dd className="font-display text-3xl sm:text-4xl font-extrabold text-white leading-none tabular-nums">
+                    <dd className="font-display text-3xl sm:text-4xl font-extrabold text-navy-900 leading-none tabular-nums">
                       {s.n}
                     </dd>
-                    <dt className="mt-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                    <dt className="mt-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-600">
                       {s.l}
                     </dt>
                   </div>
@@ -221,7 +221,7 @@ export function HeroBanner({
       </PageContainer>
 
       {/* Dải tin ngang trầm tĩnh, không gây rối mắt */}
-      <div className="relative z-10 bg-navy-950 border-t border-white/[0.08] text-slate-400 overflow-hidden">
+      <div className="relative z-10 bg-navy-900 border-t border-white/[0.08] text-slate-200 overflow-hidden">
         <div className="gn-marquee flex w-max gap-10 py-2.5 text-xs font-semibold uppercase tracking-[0.2em]">
           {[...ticker, ...ticker, ...ticker, ...ticker].map((t, i) => (
             <span key={i} className="inline-flex items-center gap-10">
