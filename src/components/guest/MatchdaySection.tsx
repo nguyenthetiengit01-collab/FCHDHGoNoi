@@ -6,14 +6,13 @@ import Link from "next/link";
 import {
   ArrowRight,
   ArrowUpRight,
-  Camera,
   ChevronLeft,
   ChevronRight,
   Clock,
   LogIn,
   MapPin,
 } from "lucide-react";
-import type { FullAppData, MatchRecord, Sponsor } from "@/types/app";
+import type { MatchRecord, Sponsor } from "@/types/app";
 import { SPONSOR_TIERS } from "@/lib/sponsors";
 import { isCompletedMatch, isUpcomingMatch } from "@/lib/teamStatistics";
 import { normalizeRosterTerm, formatDateVN } from "@/lib/format";
@@ -27,7 +26,6 @@ function resultLabel(m: MatchRecord) {
 }
 
 export interface MatchdaySectionProps {
-  data: FullAppData;
   fanpageUrl: string;
   totalPlayerCount: number;
   homeBanners: Sponsor[];
@@ -39,12 +37,10 @@ export interface MatchdaySectionProps {
   setMatchTab: React.Dispatch<React.SetStateAction<"fixtures" | "results">>;
   matchRows: MatchRecord[];
   go: (id: string) => void;
-  setPosterModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   onOpenLogin: () => void;
 }
 
 export function MatchdaySection({
-  data,
   fanpageUrl,
   totalPlayerCount,
   homeBanners,
@@ -56,7 +52,6 @@ export function MatchdaySection({
   setMatchTab,
   matchRows,
   go,
-  setPosterModalOpen,
   onOpenLogin,
 }: MatchdaySectionProps) {
   const [bannerIndex, setActiveBannerIdx] = React.useState(0);
@@ -274,9 +269,7 @@ export function MatchdaySection({
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold uppercase tracking-wider">
                   <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
                   <span className="tabular-nums">
-                    {(data.attendances || []).filter(
-                      (a) => a.match_id === nextMatch.id && (scheduled ? ["registered", "going", "attending"].includes(a.rsvp_status) : Boolean(a.attended))
-                    ).length}{" "}
+                    {nextMatch.publicCount ?? 0}{" "}
                     {scheduled ? "Cầu thủ đã báo danh" : "Cầu thủ đã điểm danh"}
                   </span>
                 </div>
@@ -358,16 +351,6 @@ export function MatchdaySection({
                       href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(nextMatch.venue)}
                       className="inline-flex min-h-11 items-center text-sm font-semibold text-sky-100 underline">Tìm sân trên bản đồ ↗</a>}
                     {scheduled && <>
-                    <button
-                      type="button"
-                      onClick={() => setPosterModalOpen(true)}
-                      className="inline-flex items-center gap-2 bg-navy-600 hover:bg-navy-500 text-gold-400 border border-gold-400/60 font-extrabold px-5 py-3.5 text-xs uppercase tracking-wider rounded-lg cursor-pointer transition shadow-md"
-                      title="Tải trực tiếp ảnh đội hình ra sân về máy để gửi vào Zalo"
-                    >
-                      <Camera className="h-4 w-4" />
-                      <span>Tải Ảnh Đội Hình (PNG)</span>
-                    </button>
-
                     <button
                       type="button"
                       onClick={onOpenLogin}

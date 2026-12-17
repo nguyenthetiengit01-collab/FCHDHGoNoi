@@ -36,6 +36,7 @@ export function createTransitionSafeData(prev: FullAppData): FullAppData {
       notes: "",
       access_role: "player",
     })),
+    attendances: [],
     expenses: [],
     otherIncomes: [],
   };

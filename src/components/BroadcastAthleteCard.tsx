@@ -98,7 +98,7 @@ export function BroadcastAthleteCard({
   const [selectedYear, setSelectedYear] = useState<string>();
   const { year, games, years } = seasonFixtures(matches ?? [], selectedYear);
   const { matchesPlayed, eligibleMatchesCount, attendanceRate, wins, draws, losses } =
-    seasonResults(player.id, games, attendances);
+    player.publicSeasons?.[year] ?? seasonResults(player.id, games, attendances);
   const period = year === "all" ? "Tất cả các năm" : "Mùa " + year;
   const scored = wins + draws + losses;
   const seasonPanel = (

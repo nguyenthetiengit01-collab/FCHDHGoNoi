@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { loginQaMember } from "./qaLogin";
 
 test("Home navigation, slideshow and responsive menu", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
@@ -44,10 +45,20 @@ test("Home defers extra photos and opens on-demand dialogs", async ({ page }) =>
   await expect(hero.locator("img").first()).toHaveAttribute("aria-hidden", "false");
   release();
   await expect(hero.locator("img").nth(1)).toHaveAttribute("aria-hidden", "false");
-  await page.getByRole("button", { name: /Tải Ảnh Đội Hình/i }).click();
-  await page.getByRole("button", { name: "Đóng bảng điểm danh" }).click();
+  await expect(page.getByRole("button", { name: /Tải Ảnh (Đội Hình|Điểm Danh)/i })).toHaveCount(0);
   await page.locator("#gallery figure").first().click();
   await expect(page.getByLabel("Xem ảnh phóng to")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByLabel("Xem ảnh phóng to")).toBeHidden();
+});
+
+test("manager can still open the attendance poster after signing in", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loginQaMember(page, "qamanager");
+  await page.getByRole("navigation", { name: "Điều hướng di động" })
+    .getByRole("button", { name: "Điểm danh" }).press("Enter");
+  await page.getByRole("button", { name: /Tải Ảnh Điểm Danh/i }).first().click();
+  const close = page.getByRole("button", { name: "Đóng bảng điểm danh" });
+  await close.click();
+  await expect(close).toBeHidden();
 });

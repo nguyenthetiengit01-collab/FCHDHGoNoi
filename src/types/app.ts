@@ -43,6 +43,7 @@ export interface TeamSettings {
 }
 
 export interface Player {
+  publicSeasons?: Record<string, ReturnType<typeof import("@/lib/seasonStats").seasonResults>>;
   id: number;
   code_order: number;
   full_name: string;
@@ -68,6 +69,7 @@ export interface Player {
 }
 
 export interface MatchRecord {
+  publicCount?: number;
   id: number;
   match_number: number;
   label: string;

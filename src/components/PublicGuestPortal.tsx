@@ -38,10 +38,6 @@ import { RosterShowcase } from "./guest/RosterShowcase";
 import { ActivitiesMagazine } from "./guest/ActivitiesMagazine";
 import { SponsorsFooter } from "./guest/SponsorsFooter";
 
-const MatchdayRosterPosterModal = dynamic(
-  () => import("./MatchdayRosterPoster").then(m => m.MatchdayRosterPosterModal),
-  { ssr: false }
-);
 const ImageLightboxModal = dynamic(
   () => import("./ImageLightboxModal").then(m => m.ImageLightboxModal),
   { ssr: false }
@@ -69,7 +65,7 @@ export function PublicGuestPortal({
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxImages, setLightboxImages] = useState<LightboxImage[]>([]);
   const [lightboxIndex, setLightboxIndex] = useState(0);
-  const [posterModalOpen, setPosterModalOpen] = useState(false);
+
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const mobileNavRef = useRef<HTMLDivElement>(null);
@@ -99,10 +95,9 @@ export function PublicGuestPortal({
     };
   }, []);
 
-
   const players = data.players || [];
   const matches = data.matches || [];
-  const attendances = data.attendances || [];
+
   const fanpageUrl = data.settings?.fanpage_url || FANPAGE_URL;
   const encodedFanpage = encodeURIComponent(fanpageUrl);
 
@@ -197,8 +192,6 @@ export function PublicGuestPortal({
     (sp) => shouldShowBannerAt(sp, "home_banner") && Boolean(sp.banner_url)
   );
 
-
-
   const ticker = [
     `${totalPlayerCount}+ Cầu thủ nòng cốt • Mở rộng chào đón tất cả anh em Gò Nổi`,
     "Điện Quang • Điện Trung • Điện Phong chung một mái nhà",
@@ -236,7 +229,6 @@ export function PublicGuestPortal({
       />
 
       <MatchdaySection
-        data={data}
         fanpageUrl={fanpageUrl}
         totalPlayerCount={totalPlayerCount}
         homeBanners={homeBanners}
@@ -248,7 +240,6 @@ export function PublicGuestPortal({
         setMatchTab={setMatchTab}
         matchRows={matchRows}
         go={go}
-        setPosterModalOpen={setPosterModalOpen}
         onOpenLogin={onOpenLogin}
       />
 
@@ -290,14 +281,6 @@ export function PublicGuestPortal({
         currentIndex={lightboxIndex}
         onNavigate={setLightboxIndex}
         onClose={() => setLightboxOpen(false)}
-      />}
-
-      {posterModalOpen && <MatchdayRosterPosterModal
-        isOpen={posterModalOpen}
-        onClose={() => setPosterModalOpen(false)}
-        match={nextMatch}
-        players={players}
-        attendances={attendances}
       />}
     </div>
   );
