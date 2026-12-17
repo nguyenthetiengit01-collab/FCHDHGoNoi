@@ -128,7 +128,7 @@ export function ActivitiesMagazine({
                 {filteredActivityPosts[0] && (
                   <div className="lg:col-span-7">
                     <Link
-                      href={`/hoat-dong/${filteredActivityPosts[0].id}`}
+                      href={`/hoat-dong/${encodeURIComponent(filteredActivityPosts[0].id)}`}
                       className="group block bg-slate-50 rounded-xl overflow-hidden border border-slate-200 hover:border-slate-300 transition-colors"
                     >
                       {/* Ảnh đại diện tỷ lệ 16:9 thoáng sạch theo tinh thần Tórshavn */}
@@ -237,7 +237,7 @@ export function ActivitiesMagazine({
                     {filteredActivityPosts.slice(1, 4).map((post) => (
                       <Link
                         key={post.id}
-                        href={`/hoat-dong/${post.id}`}
+                        href={`/hoat-dong/${encodeURIComponent(post.id)}`}
                         className="group py-3.5 flex gap-3.5 items-center cursor-pointer"
                       >
                         <div className="relative h-20 w-24 sm:h-22 sm:w-28 rounded-lg overflow-hidden shrink-0 bg-slate-200 border border-slate-200">
@@ -299,7 +299,7 @@ export function ActivitiesMagazine({
                     {filteredActivityPosts.slice(4).map((post) => (
                       <Link
                         key={post.id}
-                        href={`/hoat-dong/${post.id}`}
+                        href={`/hoat-dong/${encodeURIComponent(post.id)}`}
                         className="group bg-white rounded-xl overflow-hidden border border-slate-200 hover:border-slate-300 transition flex flex-col justify-between p-5"
                       >
                         <div>

@@ -559,7 +559,7 @@ export default function ClubPostsTab({
 
             <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
               <a
-                href={`/hoat-dong/${post.id}`}
+                href={`/hoat-dong/${encodeURIComponent(post.id)}`}
                 target="_blank"
                 rel="noreferrer"
                 className="text-xs font-bold text-royal-600 hover:underline inline-flex items-center gap-1"

@@ -163,11 +163,10 @@ describe("Phase 6.3 – Accessibility & Mobile UX Remediation", () => {
   });
 
   describe("3. Player Not-Found Landmarks", () => {
-    it("src/app/cau-thu/[id]/page.tsx not-found fallback includes skip-link, main#main-content, and h1", () => {
+    it("src/app/cau-thu/[id]/not-found.tsx fallback includes skip-link, main#main-content, and h1", () => {
       const src = readSrc("src/app/cau-thu/[id]/page.tsx");
-      const notFoundIdx = src.indexOf("if (!player)");
-      expect(notFoundIdx).toBeGreaterThan(-1);
-      const branch = src.slice(notFoundIdx, src.indexOf("const safePlayer"));
+      expect(src).toContain("if (!player) notFound()");
+      const branch = readSrc("src/app/cau-thu/[id]/not-found.tsx");
       expect(branch).toContain('className="skip-link"');
       expect(branch).toContain('href="#main-content"');
       expect(branch).toContain('id="main-content"');

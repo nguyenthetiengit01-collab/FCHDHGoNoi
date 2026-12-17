@@ -1,19 +1,10 @@
+import { getPublicArticle, safeParseArr } from "@/lib/publicArticle";
 import { NextRequest, NextResponse } from "next/server";
 import { getAsyncDb } from "@/lib/db";
 import { CLUB_ACTIVITIES_POSTS, type ClubActivityPost } from "@/data/clubActivities";
 import { toPublicGalleryArray, toPublicMediaSrc } from "@/lib/publicHome";
 
 export const dynamic = "force-dynamic";
-
-function safeParseArr(raw: string | null | undefined): string[] {
-  if (!raw) return [];
-  try {
-    const p = JSON.parse(raw);
-    return Array.isArray(p) ? p.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
 
 function parseActivitiesLimit(raw: string | null): { ok: true; value: number } | { ok: false } {
   if (raw === null || raw.trim() === "") {
@@ -45,68 +36,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Vị trí không hợp lệ" }, { status: 400 });
     }
 
-    const db = getAsyncDb();
-
     if (idParam) {
-      const row = await db
-        .queryOne<{
-          id: string;
-          category: string;
-          category_label: string;
-          category_badge_class: string;
-          title: string;
-          slug: string;
-          summary: string;
-          published_date: string;
-          event_year: string;
-          author: string;
-          featured_image: string;
-          gallery_images_json: string;
-          reading_time: string;
-          paragraphs_json: string;
-          quote: string | null;
-          highlights_json: string;
-          tagged_players_json: string;
-        }>(
-          `SELECT id, category, category_label, category_badge_class, title, slug, summary,
-                  published_date, event_year, author, featured_image, gallery_images_json,
-                  reading_time, paragraphs_json, quote, highlights_json, tagged_players_json
-           FROM club_posts
-           WHERE id = ? OR slug = ?
-           ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END, published_date DESC, rowid DESC LIMIT 1`,
-          [idParam, idParam, idParam]
-        )
-        .catch(() => null);
-
-      const post: ClubActivityPost | undefined = row
-        ? {
-            id: row.id,
-            category: row.category as ClubActivityPost["category"],
-            categoryLabel: row.category_label,
-            categoryBadgeClass: row.category_badge_class,
-            title: row.title,
-            slug: row.slug,
-            summary: row.summary,
-            publishedDate: row.published_date,
-            eventYear: row.event_year || undefined,
-            author: row.author,
-            featuredImage: toPublicMediaSrc(row.featured_image, {
-              entity: "post",
-              id: row.id,
-              field: "featured",
-            }),
-            galleryImages: toPublicGalleryArray(row.gallery_images_json, {
-              entity: "post",
-              id: row.id,
-            }),
-            readingTime: row.reading_time || "3 phút đọc",
-            paragraphs: safeParseArr(row.paragraphs_json),
-            quote: row.quote || undefined,
-            highlights: safeParseArr(row.highlights_json),
-            taggedPlayerNames: safeParseArr(row.tagged_players_json),
-          }
-        : CLUB_ACTIVITIES_POSTS.find((p) => p.id === idParam || p.slug === idParam);
-
+      const post = await getPublicArticle(idParam);
       if (!post) {
         return NextResponse.json({ error: "Không tìm thấy bài viết" }, { status: 404 });
       }
@@ -117,7 +48,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const rows = await db
+    const rows = await getAsyncDb()
       .query<{
         id: string;
         category: string;

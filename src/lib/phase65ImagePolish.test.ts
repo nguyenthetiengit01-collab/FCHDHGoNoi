@@ -18,7 +18,7 @@ describe("Phase 6.5 – Image Optimization, Live Browser Visual QA & Polish", ()
       "src/components/guest/ActivitiesMagazine.tsx",
       "src/components/guest/SponsorsFooter.tsx",
       "src/app/hoat-dong/page.tsx",
-      "src/app/hoat-dong/[id]/page.tsx",
+      "src/app/hoat-dong/[id]/ArticleClient.tsx",
     ];
 
     for (const file of nextImageConsumers) {
@@ -54,7 +54,7 @@ describe("Phase 6.5 – Image Optimization, Live Browser Visual QA & Polish", ()
     expect(profileSrc).toContain("bg-rose-950/60 text-rose-200");
     expect(profileSrc).toContain("bg-purple-950/60 text-purple-200");
 
-    const postPageSrc = readSrc("src/app/hoat-dong/[id]/page.tsx");
+    const postPageSrc = readSrc("src/app/hoat-dong/[id]/ArticleClient.tsx");
     expect(postPageSrc).toContain("bg-navy-800 border border-gold-500");
     expect(postPageSrc).toContain("text-gold-300");
   });
