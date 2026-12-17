@@ -5,7 +5,8 @@ import { Compass, Home, Newspaper } from "lucide-react";
 export default function NotFound() {
   return (
     <div className="min-h-screen bg-[#040e1a] text-slate-100 flex items-center justify-center p-4">
-      <main className="max-w-md w-full rounded-xl bg-[#081a33] border border-[#d4af37]/40 p-6 sm:p-8 text-center space-y-5 shadow-2xl">
+      <a href="#main-content" className="skip-link">Bỏ qua điều hướng, tới nội dung chính</a>
+      <main id="main-content" tabIndex={-1} className="max-w-md w-full rounded-xl bg-[#081a33] border border-[#d4af37]/40 p-6 sm:p-8 text-center space-y-5 shadow-2xl">
         <div className="mx-auto h-16 w-16 rounded-full bg-white p-1 border border-[#d4af37]/60 overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img

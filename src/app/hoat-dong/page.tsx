@@ -505,7 +505,7 @@ export default function HoatDongPage() {
                       {/* Nút đọc bài viết chi tiết - Dẫn sang trang riêng */}
                       <div className="pt-4 border-t border-white/10 flex items-center justify-between text-xs font-bold text-gold-500">
                         <Link
-                          href={`/hoat-dong/${post.id}`}
+                          href={`/hoat-dong/${encodeURIComponent(post.id)}`}
                           className="group-hover:translate-x-1 transition inline-flex items-center gap-1.5 cursor-pointer text-white hover:text-gold-500"
                         >
                           <span>Đọc bài viết trên trang riêng</span>

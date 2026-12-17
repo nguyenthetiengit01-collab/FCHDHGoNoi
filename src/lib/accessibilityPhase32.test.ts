@@ -279,9 +279,9 @@ describe("Phase 3.2 – Accessibility & Blocking Dialog Remediation", () => {
       const routes = [
         "src/app/bao-cao-tai-chinh/page.tsx",
         "src/app/cau-chuyen-go-noi/page.tsx",
-        "src/app/cau-thu/[id]/page.tsx",
+        "src/app/cau-thu/[id]/not-found.tsx",
         "src/app/hoat-dong/page.tsx",
-        "src/app/hoat-dong/[id]/page.tsx",
+        "src/app/hoat-dong/[id]/ArticleClient.tsx",
         "src/app/nha-tai-tro/page.tsx",
         "src/app/offline/page.tsx",
         "src/components/PlayerProfileClient.tsx",
