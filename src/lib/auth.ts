@@ -1,3 +1,5 @@
+import { isUpcomingMatch } from "./teamStatistics";
+import { publicAttendance } from "./publicAttendance";
 import { NextRequest } from "next/server";
 import crypto from "crypto";
 import { getAsyncDb } from "./db";
@@ -892,20 +894,19 @@ export function sanitizeDataForPublic(data: FullAppData): FullAppData {
       bank_account_name: "",
       tournament_fund_note: "", // Ẩn ghi chú nội bộ
     },
-    players: data.players.map((p) => ({
-      ...sanitizePlayerForPublic(p),
-      phone: "",
-      username: "",
-      pin_code: "",
-      notes: "",
-      gallery_urls: [],
-      access_role: "player" as const,
-    })),
-    matches: data.matches.map(m => ({ ...m, payer_name: "", notes: "" })),
-    attendances: data.attendances.map(({ id, match_id, player_id, rsvp_status, attended }) => ({
-      id, match_id, player_id, rsvp_status, attended,
-      paid: 0, amount: 0, walk_in: 0, collected_by: "", note: "",
-    })),
+    ...publicAttendance(
+      data.players.map((p) => ({
+        ...sanitizePlayerForPublic(p),
+        phone: "",
+        username: "",
+        pin_code: "",
+        notes: "",
+        gallery_urls: [],
+        access_role: "player" as const,
+      })),
+      data.matches.map(m => ({ ...m, payer_name: "", notes: "" })),
+      data.attendances,
+    ),
     otherIncomes: [], // Ẩn sổ chi tiết từng khoản ngoài
     expenses: [], // Ẩn sổ chứng từ chi tiêu chi tiết
     summary: data.summary,
@@ -922,6 +923,7 @@ export function sanitizeDataForPlayer(
   data: FullAppData,
   currentUserId: number
 ): FullAppData {
+  const upcoming = new Set(data.matches.filter(isUpcomingMatch).map(match => match.id));
   return {
     settings: {
       ...data.settings,
@@ -949,7 +951,11 @@ export function sanitizeDataForPlayer(
       };
     }),
     matches: data.matches,
-    attendances: data.attendances,
+    attendances: data.attendances.map(row => row.player_id === currentUserId ? row : {
+      ...row,
+      note: "",
+      rsvp_status: upcoming.has(row.match_id) ? row.rsvp_status : "none",
+    }),
     otherIncomes: data.otherIncomes,
     expenses: data.expenses,
     summary: data.summary,

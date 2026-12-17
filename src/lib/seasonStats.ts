@@ -14,7 +14,7 @@ export function seasonFixtures(matches: readonly Fixture[], selected?: string) {
   return { years, year, games };
 }
 
-export function seasonResults(playerId: number, games: Fixture[], entries: Entry[]) {
+export function seasonResults(playerId: number, games: Fixture[], entries: Pick<Entry, "player_id" | "match_id" | "attended">[]) {
   const played = new Set(entries.filter(a => a.player_id === playerId && a.attended === 1)
     .map(a => a.match_id));
   let wins = 0, draws = 0, losses = 0;

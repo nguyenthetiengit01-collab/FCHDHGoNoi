@@ -259,6 +259,23 @@ describe("Phase 1 – Security Hardening Suite", () => {
       expect(self.username).toBe(row.username);
     });
 
+    it("keeps current team signups but hides other players' notes and historical replies", () => {
+      const past = { ...mockFullAppData.attendances[0], note: "private", rsvp_status: "absent_notice" as const };
+      const input = {
+        ...mockFullAppData,
+        matches: [...mockFullAppData.matches, { ...mockFullAppData.matches[0], id: 2, status: "Sắp diễn ra" }],
+        attendances: [past, { ...past, match_id: 2, rsvp_status: "registered" as const, attended: 0 }],
+      };
+      const guest = sanitizeDataForPublic(input);
+      expect(guest.attendances).toEqual([]);
+      expect(guest.matches[1].publicCount).toBe(1);
+      const peer = sanitizeDataForPlayer(input, 2);
+      expect(peer.attendances[0]).toMatchObject({ note: "", rsvp_status: "none" });
+      expect(peer.attendances[1]).toMatchObject({ note: "", rsvp_status: "registered" });
+      expect(sanitizeDataForPlayer(input, 1).attendances[0]).toEqual(past);
+      expect(past.note).toBe("private");
+    });
+
     it("sanitizeDataForPublic strips all contact info and private financial ledgers", () => {
       const publicData = sanitizeDataForPublic({
         ...mockFullAppData,
@@ -268,7 +285,10 @@ describe("Phase 1 – Security Hardening Suite", () => {
       });
       expect(publicData.settings).toMatchObject({ bank_account_no: "", bank_account_name: "" });
       expect(publicData.matches[0]).toMatchObject({ payer_name: "", notes: "" });
-      expect(publicData.attendances[0]).toMatchObject({ paid: 0, amount: 0, collected_by: "", note: "" });
+      expect(publicData.matches[0].publicCount).toBe(1);
+      expect(publicData.players[0].publicSeasons?.all).toMatchObject({ matchesPlayed: 1, draws: 1 });
+      expect(publicData.attendances).toEqual([]);
+      expect(JSON.stringify(publicData)).not.toContain("rsvp_status");
 
       // Check all players have stripped sensitive fields
       for (const p of publicData.players) {
@@ -522,7 +542,7 @@ describe("POST /api/team response permissions", () => {
     }
     expect(data.settings.tournament_fund_note).toBe("");
     expect(data.matches).toEqual(mockFullAppData.matches);
-    expect(data.attendances).toEqual(mockFullAppData.attendances);
+    expect(data.attendances).toEqual(mockFullAppData.attendances.map(row => ({ ...row, rsvp_status: "none" })));
     if (action === "change_own_password") {
       expect(res.cookies.get(SESSION_COOKIE_NAME)).toBeDefined();
     }

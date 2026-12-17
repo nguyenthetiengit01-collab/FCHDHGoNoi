@@ -1,3 +1,4 @@
+import { publicAttendance, publicSeasons } from "./publicAttendance";
 import { cache } from "react";
 import { getAsyncDb } from "@/lib/db";
 import { formatBirthYear } from "@/lib/athleteProfile";
@@ -220,19 +221,6 @@ export async function getPublicHomePageData(): Promise<FullAppData> {
     gallery_urls: [],
   }));
 
-  const attendances: MatchAttendance[] = rawAttendances.map((a) => ({
-    id: Number(a.id),
-    match_id: Number(a.match_id),
-    player_id: Number(a.player_id),
-    rsvp_status: (a.rsvp_status || "unconfirmed") as MatchAttendance["rsvp_status"],
-    attended: Number(a.attended || 0),
-    paid: 0,
-    amount: 0,
-    walk_in: 0,
-    collected_by: "",
-    note: "",
-  }));
-
   const posts: ClubActivityPost[] =
     rawPosts && rawPosts.length > 0
       ? rawPosts.map((r) => ({
@@ -268,9 +256,11 @@ export async function getPublicHomePageData(): Promise<FullAppData> {
 
   const baseData: FullAppData = {
     settings,
-    players,
-    matches: rawMatches.map((match) => ({ ...match, payer_name: "", notes: "" })),
-    attendances,
+    ...publicAttendance(
+      players,
+      rawMatches.map(match => ({ ...match, payer_name: "", notes: "" })),
+      rawAttendances,
+    ),
     otherIncomes: [],
     expenses: [],
     summary: {
@@ -369,14 +359,8 @@ export const getPublicPlayerProfileByIdOrJersey = cache(
          FROM matches
          ORDER BY match_number ASC, match_date ASC`
       ),
-      db.query<{
-        id: number;
-        match_id: number;
-        player_id: number;
-        rsvp_status: string;
-        attended: number;
-      }>(
-        `SELECT id, match_id, player_id, rsvp_status, attended
+      db.query<Pick<MatchAttendance, "match_id" | "player_id" | "attended">>(
+        `SELECT match_id, player_id, attended
          FROM match_attendances
          WHERE player_id = ?`,
         [playerId]
@@ -418,20 +402,9 @@ export const getPublicPlayerProfileByIdOrJersey = cache(
     };
 
     return {
-      player,
+      player: { ...player, publicSeasons: publicSeasons(playerId, matches, attendances) },
       matches,
-      attendances: attendances.map((a) => ({
-        id: Number(a.id),
-        match_id: Number(a.match_id),
-        player_id: Number(a.player_id),
-        rsvp_status: (a.rsvp_status || "unconfirmed") as MatchAttendance["rsvp_status"],
-        attended: Number(a.attended || 0),
-        paid: 0,
-        amount: 0,
-        walk_in: 0,
-        collected_by: "",
-        note: "",
-      })),
+      attendances: [],
     };
   }
 );
