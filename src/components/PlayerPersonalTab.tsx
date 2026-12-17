@@ -25,6 +25,7 @@ import { isUpcomingMatch } from "@/lib/teamStatistics";
 import {
   convertMultipleFilesToWebp,
 } from "@/lib/imageToWebp";
+import { uploadGalleryImages } from "@/lib/media/galleryUpload";
 import { resolvePublicMediaUpload } from "@/lib/media/clientUpload";
 import { ModalDialog } from "./ModalDialog";
 import { Button, FormField, Input } from "./ui";
@@ -68,6 +69,7 @@ export function PlayerPersonalTab({
   rsvp,
 }: PlayerPersonalTabProps) {
   const { players, matches, attendances } = data;
+  const [historyFilter, setHistoryFilter] = useState<"all" | "paid" | "unpaid">("all");
   const me = players.find((p) => p.id === session.playerId);
   const openRsvpMatches = matches.filter(isUpcomingMatch);
   const activeMatch = openRsvpMatches.find((match) => match.id === rsvp.selectedMatchId) ?? openRsvpMatches.at(-1);
@@ -180,20 +182,20 @@ export function PlayerPersonalTab({
         maxHeight: 900,
         quality: 0.85,
       });
-      const newUrls = await Promise.all(
-        results.map((r) =>
-          resolvePublicMediaUpload({
-            dataUrl: r.dataUrl,
-            entity: "player",
-            playerId: me?.id,
-            maxWidth: 1200,
-            maxHeight: 900,
-            quality: 0.85,
-          })
-        )
+      const newUrls = await uploadGalleryImages(results, galleryUrls, dataUrl =>
+        resolvePublicMediaUpload({
+          dataUrl,
+          entity: "player",
+          playerId: me?.id,
+          maxWidth: 1200,
+          maxHeight: 900,
+          quality: 0.85,
+        })
       );
       setGalleryUrls((prev) => [...prev, ...newUrls]);
-      setGalleryWebpInfo(`✅ Đã chuyển thành công ${results.length} ảnh sang WebP.`);
+      setGalleryWebpInfo(newUrls.length === results.length
+        ? `✅ Đã chuyển thành công ${results.length} ảnh sang WebP.`
+        : `Đã thêm ${newUrls.length} ảnh WebP. Bỏ qua ${results.length - newUrls.length} ảnh trùng.`);
     } catch {
       setGalleryWebpInfo("❌ Có lỗi khi chuyển đổi ảnh album.");
     } finally {
@@ -279,6 +281,13 @@ export function PlayerPersonalTab({
   };
 
   const myAtts = attendances.filter((a) => a.player_id === me.id);
+  const attendanceByMatch = new Map(myAtts.map((a) => [a.match_id, a]));
+  const history = matches.slice().reverse().filter((match) => {
+    const entry = attendanceByMatch.get(match.id);
+    if (historyFilter === "paid") return entry?.paid === 1;
+    if (historyFilter === "unpaid") return entry?.attended === 1 && entry.paid === 0;
+    return true;
+  });
   const totalPaid = myAtts
     .filter((a) => a.paid === 1)
     .reduce((s, a) => s + a.amount, 0);
@@ -370,7 +379,7 @@ export function PlayerPersonalTab({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Cột trái: Lịch sử tham gia & đóng quỹ cá nhân qua từng trận */}
         <section className="lg:col-span-8 rounded-xl bg-white p-5 border border-slate-200 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex flex-wrap gap-3 items-center justify-between border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
               <Calendar className="h-5 w-5 text-royal-600" />
               <div>
@@ -383,17 +392,26 @@ export function PlayerPersonalTab({
                 </p>
               </div>
             </div>
-            <span className="text-xs font-extrabold text-emerald-700">
+            <span className="rounded-lg bg-navy-950 px-3 py-2 text-sm tabular-nums font-extrabold text-gold-300">
               Tổng đã đóng: {formatVND(totalPaid)}
             </span>
           </div>
 
-          <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden max-h-[460px] overflow-y-auto">
-            {matches
-              .slice()
-              .reverse()
-              .map((m) => {
-                const att = myAtts.find((a) => a.match_id === m.id);
+          <div role="group" aria-label="Lọc lịch sử đóng quỹ" className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1">
+            {([["all", "Tất cả"], ["paid", "Đã đóng"], ["unpaid", "Chưa nộp"]] as const).map(([key, label]) => (
+              <button type="button" key={key} aria-pressed={historyFilter === key}
+                onClick={() => setHistoryFilter(key)}
+                className="min-h-11 rounded-md text-xs font-bold text-slate-700 aria-pressed:bg-navy-950 aria-pressed:text-gold-300">
+                {label}
+              </button>
+            ))}
+          </div>
+          <p role="status" className="text-sm text-slate-600">
+            {history.length ? history.length + " trận" : "Không có trận phù hợp."}
+          </p>
+          <div key={historyFilter} className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden max-h-[460px] overflow-y-auto">
+            {history.map((m) => {
+                const att = attendanceByMatch.get(m.id);
                 const isPaid = att?.paid === 1;
                 const isUnpaid = att?.attended === 1 && att?.paid === 0;
                 const rsvp = att?.rsvp_status || "none";
@@ -401,10 +419,10 @@ export function PlayerPersonalTab({
                 return (
                   <div
                     key={m.id}
-                    className="p-3.5 flex items-center justify-between gap-3 text-sm hover:bg-slate-50"
+                    className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm hover:bg-slate-50"
                   >
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold text-slate-900">
                           {m.label}
                         </span>
@@ -431,18 +449,18 @@ export function PlayerPersonalTab({
                       {isPaid ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
                           <CheckCircle2 className="h-3.5 w-3.5" />
-                          <span>Đã đóng {formatVND(att?.amount || 100000)}</span>
+                          <span>Đã đóng {formatVND(att.amount)}</span>
                         </span>
                       ) : isUnpaid ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">
                           <Clock className="h-3.5 w-3.5" />
                           <span>
-                            Chưa nộp ({formatVND(att?.amount || 100000)})
+                            Chưa nộp · Mức phí {formatVND(m.fee_per_player)}
                           </span>
                         </span>
                       ) : (
                         <span className="text-xs text-slate-400 font-medium">
-                          Không tham gia
+                          {isUpcomingMatch(m) ? "Chưa xác nhận ra sân" : "Không tham gia"}
                         </span>
                       )}
                     </div>
@@ -470,6 +488,8 @@ export function PlayerPersonalTab({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={OFFICIAL_QR_URL}
+              loading="lazy"
+              decoding="async"
               alt="Mã QR nhận tiền quỹ NGUYEN THE TIENG"
               className="mx-auto max-w-[260px] w-full rounded-xl border border-slate-200 bg-white shadow-2xs"
             />

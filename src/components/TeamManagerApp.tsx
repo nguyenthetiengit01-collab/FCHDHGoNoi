@@ -1,5 +1,6 @@
 "use client";
 
+import { ClubLogo } from "@/components/ClubLogo";
 import React, { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import {
@@ -29,7 +30,7 @@ import {
   MessageSquare,
 } from "lucide-react";
 import type { FullAppData, AuthSession, Player } from "@/types/app";
-import { FANPAGE_URL, OFFICIAL_LOGO_URL } from "@/types/app";
+import { FANPAGE_URL } from "@/types/app";
 import { formatVND } from "@/lib/format";
 import { trackProductEvent } from "@/lib/analytics/clientTracker";
 import {
@@ -153,7 +154,8 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
   } | null>(null);
 
   // Login modal & session hydration states
-  const [loginModalOpen, setLoginModalOpen] = useState(false);
+  // Mount on first use, then keep the login cooldown across close/reopen.
+  const [loginModalOpen, setLoginModalOpen] = useState<boolean | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isHydratingSession, setIsHydratingSession] = useState(false);
   const mustEnforcePinChange =
@@ -168,6 +170,19 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
   const hydrationAbortRef = useRef<AbortController | null>(null);
   const mobileDrawerRef = useRef<HTMLDivElement>(null);
   const drawerCloseBtnRef = useRef<HTMLButtonElement>(null);
+  const desktopNavRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (activeTab === "public") return;
+    window.scrollTo(0, 0);
+    const nav = desktopNavRef.current;
+    const current = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !current || !nav.clientWidth) return;
+    const offset = current.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+    if (offset < 0 || offset + current.offsetWidth > nav.clientWidth) {
+      nav.scrollLeft += offset - (nav.clientWidth - current.offsetWidth) / 2;
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -183,6 +198,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
   };
 
   const navigateToTab = (tab: ActiveTab) => {
+    if (tab === "finance" && session.role !== "manager") return;
     if (tab === "collection") {
       openCollection();
     } else {
@@ -252,7 +268,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
           if (res.mustChangePassword) {
             setSession(restoredSession);
           } else {
-            void hydrateForSession(restoredSession, "public");
+            void hydrateForSession(restoredSession, "schedule");
           }
         }
       })
@@ -618,9 +634,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
             <div className="flex h-16 items-center justify-between gap-2.5">
               {/* Logo Chính Thức & Tên Đội */}
               <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={OFFICIAL_LOGO_URL}
+                <ClubLogo
                   alt="Logo FC HĐH Gò Nổi"
                   className="h-10 w-10 sm:h-11 sm:w-11 shrink-0 rounded-lg object-contain bg-white p-0.5 border border-gold-500 shadow-xs"
                 />
@@ -639,8 +653,8 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                       <ExternalLink className="h-2.5 w-2.5" />
                     </a>
                   </div>
-                  <p className="text-[11px] text-gold-300 font-semibold truncate">
-                    Xã Gò Nổi • TP. Đà Nẵng — Tại TP.HCM
+                  <p className="text-[10px] sm:text-[11px] text-gold-300 font-semibold">
+                    Xã Gò Nổi • TP. Đà Nẵng
                   </p>
                 </div>
               </div>
@@ -689,7 +703,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                 <button
                   type="button"
                   onClick={() => setLoginModalOpen(true)}
-                  className="inline-flex items-center gap-2 min-h-10 rounded-lg bg-gold-500 hover:bg-gold-450 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-ink-primary transition shadow-xs focus-visible:outline-2 focus-visible:outline-white"
+                  className="inline-flex items-center justify-center gap-2 min-h-11 min-w-11 rounded-lg bg-gold-500 hover:bg-gold-450 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-ink-primary transition shadow-xs focus-visible:outline-2 focus-visible:outline-white"
                 >
                   {currentPlayerObj?.avatar_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -701,7 +715,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                   ) : (
                     <ShieldCheck className="h-4 w-4 text-ink-primary" />
                   )}
-                  <div className="text-left leading-tight">
+                  <div className="sr-only sm:not-sr-only sm:text-left sm:leading-tight">
                     <div className="text-[9px] uppercase font-extrabold text-ink-primary/80">
                       {session.role === "manager"
                         ? "Ban Quản Lý"
@@ -718,7 +732,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                   onClick={() => handleQuickSwitchRole(null)}
                   title="Đăng xuất về Trang Khách công khai"
                   aria-label="Đăng xuất về Trang Khách"
-                  className="inline-flex items-center justify-center min-h-10 min-w-10 rounded-lg bg-white/10 hover:bg-rose-600 text-sky-100 hover:text-white border border-white/15 transition focus-visible:outline-2 focus-visible:outline-focus-on-dark"
+                  className="inline-flex items-center justify-center min-h-11 min-w-11 rounded-lg bg-white/10 hover:bg-rose-600 text-sky-100 hover:text-white border border-white/15 transition focus-visible:outline-2 focus-visible:outline-focus-on-dark"
                 >
                   <LogOut className="h-4 w-4" />
                 </button>
@@ -730,7 +744,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                   title="Mở toàn bộ menu chức năng"
                   aria-label="Mở menu điều hướng"
                   aria-expanded={mobileMenuOpen}
-                  className="md:hidden inline-flex items-center justify-center min-h-10 min-w-10 rounded-lg bg-gold-500 hover:bg-gold-450 text-ink-primary font-black shadow-xs transition focus-visible:outline-2 focus-visible:outline-white"
+                  className="md:hidden inline-flex items-center justify-center min-h-11 min-w-11 rounded-lg bg-gold-500 hover:bg-gold-450 text-ink-primary font-black shadow-xs transition focus-visible:outline-2 focus-visible:outline-white"
                 >
                   <Menu className="h-4 w-4" />
                 </button>
@@ -740,7 +754,8 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
             {/* Desktop Navigation Tabs */}
             <nav
               aria-label="Điều hướng chính"
-              className="hidden md:flex items-center gap-1 pt-1 -mb-px overflow-x-auto gn-hide-scroll"
+              ref={desktopNavRef}
+              className="hidden md:flex items-center gap-1 pt-1 -mb-px overflow-x-auto"
             >
               {navItems.map((item) => {
                 const Icon = item.icon;
@@ -770,6 +785,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
       {/* Toast Notification */}
       {toastMessage && (
         <Toast
+          className={activeTab === "collection" ? "bottom-auto! top-[calc(env(safe-area-inset-top)+0.5rem)] left-4 md:left-auto" : undefined}
           message={toastMessage.message}
           variant={toastMessage.variant}
           onClose={() => setToastMessage(null)}
@@ -857,7 +873,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
             <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
               <button
                 type="button"
-                onClick={() => void hydrateForSession(session, activeTab)}
+                onClick={() => void hydrateForSession(session, session.role === "guest" ? "public" : "schedule")}
                 className="rounded-lg bg-royal-600 hover:bg-royal-500 px-4 py-2 text-xs font-bold text-gold-400 cursor-pointer"
               >
                 Thử tải lại dữ liệu
@@ -1008,7 +1024,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
       {session.role !== "guest" && !mustEnforcePinChange && (
         <nav
           aria-label="Điều hướng di động"
-          className="md:hidden safe-bottom fixed bottom-0 inset-x-0 z-40 bg-navy-800 text-white border-t border-royal-500/60 grid grid-cols-5 shadow-2xl backdrop-blur-lg"
+          className="md:hidden safe-bottom fixed bottom-0 inset-x-0 z-40 bg-navy-950 text-white border-t border-white/15 grid grid-cols-5 shadow-2xl backdrop-blur-lg"
         >
           {(() => {
             const role = session.role === "manager" ? "manager" : "player";
@@ -1040,9 +1056,9 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                         setMobileMenuOpen(false);
                       }}
                       aria-current={isActive ? "page" : undefined}
-                      className={`min-h-14 min-w-0 flex flex-col items-center justify-center py-2 px-1 text-[11px] font-bold transition cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-on-dark ${
+                      className={`min-h-14 min-w-0 flex flex-col items-center justify-center py-2 px-1 text-xs font-bold transition cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-on-dark ${
                         isActive
-                          ? "text-gold-400 bg-navy-500/80 border-t-2 border-gold-400"
+                          ? "text-gold-300 bg-navy-700 shadow-[inset_0_3px_0_var(--color-gold-500)]"
                           : "text-slate-200 hover:text-white"
                       }`}
                     >
@@ -1057,9 +1073,9 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
                   onClick={() => setMobileMenuOpen(true)}
                   aria-haspopup="dialog"
                   aria-expanded={mobileMenuOpen}
-                  className={`min-h-14 min-w-0 flex flex-col items-center justify-center py-2 px-1 text-[11px] font-bold transition cursor-pointer relative focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-on-dark ${
+                  className={`min-h-14 min-w-0 flex flex-col items-center justify-center py-2 px-1 text-xs font-bold transition cursor-pointer relative focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-on-dark ${
                     isMoreActive
-                      ? "text-gold-400 bg-navy-500/80 border-t-2 border-gold-400"
+                      ? "text-gold-300 bg-navy-700 shadow-[inset_0_3px_0_var(--color-gold-500)]"
                       : "text-slate-200 hover:text-white"
                   }`}
                 >
@@ -1337,7 +1353,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
       />
 
       {/* Modal Đăng Nhập Thành Viên & Ban Quản Lý Chuyên Nghiệp */}
-      <LoginModal
+      {loginModalOpen !== null && <LoginModal
         isOpen={loginModalOpen}
         onClose={() => setLoginModalOpen(false)}
         onSuccess={async (player, mustChangePassword) => {
@@ -1355,7 +1371,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
             );
           }
         }}
-      />
+      />}
     </div>
   );
 }

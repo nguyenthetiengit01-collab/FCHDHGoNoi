@@ -220,6 +220,8 @@ export function useDialogA11y({
     }
 
     const handleNativeClose = () => {
+      // A queued close from a prior mount can arrive after showModal() reopens the dialog.
+      if (isNativeDialog && (container as HTMLDialogElement).open) return;
       coordinator.handleNativeClose(
         isNativeDialog ? (container as HTMLDialogElement) : null
       );

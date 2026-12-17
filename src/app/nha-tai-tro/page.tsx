@@ -1,6 +1,8 @@
 "use client";
 
+import { ClubLogo } from "@/components/ClubLogo";
 import React, { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -15,7 +17,6 @@ import {
 } from "lucide-react";
 import {
   FANPAGE_URL,
-  OFFICIAL_LOGO_URL,
   type Sponsor,
 } from "@/types/app";
 import {
@@ -31,6 +32,8 @@ import {
   SectionHeader,
 } from "@/components/ui";
 
+import { normalizeRosterTerm } from "@/lib/format";
+
 function SponsorCard({
   sponsor,
   highlight = false,
@@ -40,7 +43,8 @@ function SponsorCard({
 }) {
   const tierMeta = SPONSOR_TIERS[sponsor.tier] || SPONSOR_TIERS.partner;
   const externalUrl = sanitizeExternalUrl(sponsor.website_url);
-  const logoSrc = sponsor.logo_url?.trim() || OFFICIAL_LOGO_URL;
+  const [failed, setFailed] = useState(false);
+  const logoSrc = sponsor.logo_url?.trim();
 
   return (
     <article
@@ -51,17 +55,23 @@ function SponsorCard({
       }`}
     >
       <div className="h-20 w-20 sm:h-24 sm:w-24 shrink-0 rounded-lg bg-white p-2 border border-gold-500/40 shadow-sm flex items-center justify-center overflow-hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        {logoSrc && !failed ? (
+        <Image
+          width={96}
+          height={96}
+          sizes="(max-width: 639px) 64px, 80px"
+          unoptimized={!logoSrc.startsWith("/")}
           src={logoSrc}
+          onError={() => setFailed(true)}
           alt={`Logo ${sponsor.name}`}
           loading="lazy"
           decoding="async"
           className="max-h-full max-w-full w-auto h-auto object-contain"
         />
+        ) : <span aria-hidden="true" className="text-2xl font-black text-navy-900">{sponsor.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase()}</span>}
       </div>
 
-      <div className="flex-1 min-w-0 text-center sm:text-left space-y-2">
+      <div className="flex-1 min-w-0 max-w-full break-words text-center sm:text-left space-y-2">
         <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
           <span
             className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider border ${tierMeta.badgeClass}`}
@@ -80,11 +90,7 @@ function SponsorCard({
           </p>
         )}
 
-        {sponsor.note && (
-          <p className="text-xs text-sky-200/80 border-l-2 border-gold-500/60 pl-2.5 text-left">
-            {sponsor.note}
-          </p>
-        )}
+
 
         {externalUrl && (
           <div className="pt-1">
@@ -129,13 +135,18 @@ function EmptyPartnerState({
 }
 
 export default function NhaTaiTroPage() {
+  const [query, setQuery] = useState("");
+  const [tier, setTier] = useState("");
+  const [retry, setRetry] = useState(0);
   const [sponsors, setSponsors] = useState<Sponsor[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/team")
+    setLoading(true);
+    setLoadError(false);
+    fetch("/api/public/sponsors")
       .then((res) => {
         if (!res.ok) throw new Error("Failed to fetch");
         return res.json();
@@ -156,11 +167,15 @@ export default function NhaTaiTroPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [retry]);
 
+  const term = normalizeRosterTerm(query);
+  const filtering = Boolean(term || tier);
   const { financialSponsors, companionPartners } = useMemo(
-    () => splitSponsorsAndPartners(sponsors),
-    [sponsors]
+    () => splitSponsorsAndPartners(sponsors.filter(sp =>
+      (!tier || sp.tier === tier) && normalizeRosterTerm(sp.name).includes(term)
+    )),
+    [sponsors, term, tier]
   );
 
   return (
@@ -172,9 +187,7 @@ export default function NhaTaiTroPage() {
       <header className="sticky top-0 z-40 bg-navy-900/95 backdrop-blur-md border-b border-gold-500/30 py-3.5 px-4 sm:px-8 shadow-lg">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
           <Link href="/" className="inline-flex items-center gap-3 group">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={OFFICIAL_LOGO_URL}
+            <ClubLogo
               alt="Logo FC HĐH Gò Nổi tại TP.HCM"
               className="h-10 w-10 rounded-full object-contain bg-white p-0.5 ring-2 ring-gold-500 group-hover:scale-105 transition"
             />
@@ -239,14 +252,41 @@ export default function NhaTaiTroPage() {
         {loading ? (
           <LoadingState surface="dark" label="Đang tải danh sách đơn vị đồng hành..." />
         ) : loadError ? (
+          <div className="text-center">
           <ErrorState
             surface="dark"
             title="Chưa thể tải danh sách đơn vị đồng hành"
             description="Hệ thống chưa thể kết nối dữ liệu ở thời điểm hiện tại. Quý anh chị có thể quay lại sau hoặc liên hệ trực tiếp qua Fanpage chính thức của CLB."
           />
+          <button className="p-3 font-bold text-gold-400" onClick={() => setRetry(n => n + 1)}>Thử lại</button>
+          </div>
         ) : (
           <>
+            {sponsors.length > 0 && (
+              <div className="rounded-xl border border-white/15 bg-navy-900 p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <input type="search" aria-label="Tìm theo tên đơn vị" placeholder="Tìm theo tên đơn vị…"
+                    className="min-w-0 flex-1 rounded-lg bg-navy-950 border border-white/20 text-white px-4 py-3 focus:ring-2 focus:ring-gold-400"
+                    value={query} onChange={e => setQuery(e.target.value)} />
+                  <select aria-label="Hạng đồng hành" value={tier} onChange={e => setTier(e.target.value)}
+                    className="rounded-lg bg-navy-950 border border-white/20 text-white px-4 py-3">
+                    <option value="">Tất cả các hạng</option>
+                    {Object.entries(SPONSOR_TIERS).map(([key, meta]) => {
+                      const count = sponsors.filter(sp => sp.tier === key).length;
+                      return count > 0 && <option key={key} value={key}>{meta.label} ({count})</option>;
+                    })}
+                  </select>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-200">
+                  <span role="status">{financialSponsors.length + companionPartners.length === 0
+                    ? "Không tìm thấy đơn vị phù hợp"
+                    : financialSponsors.length + " nhà tài trợ · " + companionPartners.length + " đối tác"}</span>
+                  {filtering && <button className="text-gold-400 font-bold py-2" onClick={() => { setQuery(""); setTier(""); }}>Xóa bộ lọc</button>}
+                </div>
+              </div>
+            )}
             {/* 1. KHU VỰC NHÀ TÀI TRỢ */}
+            {(!filtering || financialSponsors.length > 0) && (
             <section aria-labelledby="financial-sponsors-heading" className="space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-white/10 pb-3">
                 <div>
@@ -283,8 +323,10 @@ export default function NhaTaiTroPage() {
                 </div>
               )}
             </section>
+            )}
 
             {/* 2. KHU VỰC ĐỐI TÁC ĐỒNG HÀNH */}
+            {(!filtering || companionPartners.length > 0) && (
             <section aria-labelledby="companion-partners-heading" className="space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-white/10 pb-3">
                 <div>
@@ -317,6 +359,7 @@ export default function NhaTaiTroPage() {
                 </div>
               )}
             </section>
+            )}
           </>
         )}
 

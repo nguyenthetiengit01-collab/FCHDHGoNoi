@@ -67,6 +67,20 @@ for (const width of [360, 390, 1440]) {
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/cau-thu\/2$/);
     await expect(page.getByRole("main").getByText(defender, { exact: true }).first()).toBeVisible();
+    const stats = page.getByRole("region", { name: "Thành tích theo mùa" });
+    await expect(stats.getByRole("combobox")).toHaveValue("2026");
+    await expect(stats.getByText("Thắng", { exact: true })).toBeVisible();
+    await stats.getByRole("combobox").selectOption("all");
+    await expect(stats.getByRole("heading")).toHaveText("Tất cả các năm");
+    const teammates = page.getByRole("searchbox", { name: /Tìm đồng đội/ });
+    await teammates.fill("nguyen van qa mot");
+    const teammate = page.locator('a[href="/cau-thu/1"]');
+    await expect(teammate).toBeVisible();
+    await teammates.fill("#99999");
+    await expect(teammate).toHaveCount(0);
+    await teammates.fill("#10");
+    await expect(teammate).toBeVisible();
+    await expect(page.getByRole("link", { name: "Xem toàn đội" })).toHaveAttribute("href", "/#squad-section");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }

@@ -260,7 +260,15 @@ describe("Phase 1 – Security Hardening Suite", () => {
     });
 
     it("sanitizeDataForPublic strips all contact info and private financial ledgers", () => {
-      const publicData = sanitizeDataForPublic(mockFullAppData);
+      const publicData = sanitizeDataForPublic({
+        ...mockFullAppData,
+        settings: { ...mockFullAppData.settings, bank_account_no: "private", bank_account_name: "private" },
+        matches: mockFullAppData.matches.map(m => ({ ...m, payer_name: "private", notes: "private" })),
+        attendances: mockFullAppData.attendances.map(a => ({ ...a, paid: 1, amount: 50000, collected_by: "private", note: "private" })),
+      });
+      expect(publicData.settings).toMatchObject({ bank_account_no: "", bank_account_name: "" });
+      expect(publicData.matches[0]).toMatchObject({ payer_name: "", notes: "" });
+      expect(publicData.attendances[0]).toMatchObject({ paid: 0, amount: 0, collected_by: "", note: "" });
 
       // Check all players have stripped sensitive fields
       for (const p of publicData.players) {

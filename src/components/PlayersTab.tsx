@@ -1,5 +1,6 @@
 "use client";
 
+import { ClubLogo } from "@/components/ClubLogo";
 import React, { useState } from "react";
 import {
   UserPlus,
@@ -28,7 +29,6 @@ import type {
   Player,
   AuthSession,
 } from "@/types/app";
-import { OFFICIAL_LOGO_URL } from "@/types/app";
 import {
   calculatePlayerAttendanceStats,
   calculateTeamAvgAttendanceRate,
@@ -38,6 +38,7 @@ import {
 } from "@/lib/teamStatistics";
 import { formatVND, formatDateVN } from "@/lib/format";
 import { convertMultipleFilesToWebp } from "@/lib/imageToWebp";
+import { uploadGalleryImages } from "@/lib/media/galleryUpload";
 import { resolvePublicMediaUpload } from "@/lib/media/clientUpload";
 import { ModalDialog } from "./ModalDialog";
 import { PlayerProfileEditor } from "./shared/PlayerProfileEditor";
@@ -244,20 +245,20 @@ export function PlayersTab({
         maxHeight: 900,
         quality: 0.85,
       });
-      const newUrls = await Promise.all(
-        results.map((r) =>
-          resolvePublicMediaUpload({
-            dataUrl: r.dataUrl,
-            entity: "player",
-            playerId: editingPlayer?.id ?? null,
-            maxWidth: 1200,
-            maxHeight: 900,
-            quality: 0.85,
-          })
-        )
+      const newUrls = await uploadGalleryImages(results, galleryUrls, dataUrl =>
+        resolvePublicMediaUpload({
+          dataUrl,
+          entity: "player",
+          playerId: editingPlayer?.id ?? null,
+          maxWidth: 1200,
+          maxHeight: 900,
+          quality: 0.85,
+        })
       );
       setGalleryUrls((prev) => [...prev, ...newUrls]);
-      setGalleryWebpInfo(`✅ Đã chuyển thành công ${results.length} ảnh sang WebP.`);
+      setGalleryWebpInfo(newUrls.length === results.length
+        ? `✅ Đã chuyển thành công ${results.length} ảnh sang WebP.`
+        : `Đã thêm ${newUrls.length} ảnh WebP. Bỏ qua ${results.length - newUrls.length} ảnh trùng.`);
     } catch {
       setGalleryWebpInfo("❌ Có lỗi khi chuyển đổi ảnh album.");
     } finally {
@@ -587,9 +588,7 @@ export function PlayersTab({
         <section className="rounded-xl bg-white border border-navy-600/30 p-4 sm:p-6 space-y-5 shadow-xs">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-4">
             <div className="flex items-center gap-3.5">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={OFFICIAL_LOGO_URL}
+              <ClubLogo
                 alt="Logo FC HĐH Gò Nổi"
                 className="h-16 w-16 rounded-xl object-contain border border-slate-200 bg-white p-1 shrink-0"
               />

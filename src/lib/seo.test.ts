@@ -9,11 +9,10 @@ import {
 } from "./seo";
 import { FANPAGE_URL } from "@/types/app";
 
+const query = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/db", () => ({
-  getFullAppData: vi.fn(),
+  getAsyncDb: () => ({ query }),
 }));
-
-import { getFullAppData } from "@/lib/db";
 
 describe("SEO & Search Optimization", () => {
   beforeEach(() => {
@@ -32,26 +31,10 @@ describe("SEO & Search Optimization", () => {
   });
 
   it("sitemap.ts includes all public routes and posts while excluding private/player routes", async () => {
-    vi.mocked(getFullAppData).mockResolvedValueOnce({
-      posts: [
-        {
-          id: "post-test-1",
-          slug: "post-test-1",
-          title: "Giải Gò Nổi 2026",
-          category: "giaidau",
-          categoryLabel: "Giải đấu",
-          categoryBadgeClass: "",
-          publishedDate: "2026-10-15",
-          summary: "Tóm tắt",
-          author: "BQL",
-          featuredImage: "/images/cover-team.jpg",
-          readingTime: "2 phút",
-          paragraphs: ["Nội dung"],
-        },
-      ],
-    } as never);
+    query.mockResolvedValueOnce([{ id: "post-test-1", publishedDate: "2026-10-15" }]);
 
     const entries = await sitemap();
+    expect(query).toHaveBeenCalledTimes(1);
     const urls = entries.map((e) => e.url);
 
     for (const route of PUBLIC_STATIC_ROUTES) {

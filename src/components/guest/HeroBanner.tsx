@@ -3,12 +3,12 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, BookOpen, ChevronDown, HeartHandshake, MapPin } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play, ArrowRight, BookOpen, ChevronDown, HeartHandshake, MapPin } from "lucide-react";
 import { Button, PageContainer } from "@/components/ui";
 import { HERO_PHOTOS, SoccerBallIcon } from "./shared";
 
 export interface HeroBannerProps {
-  heroIdx: number;
+  menuOpen: boolean;
   totalPlayerCount: number;
   matchStats: { total: number; completed: number };
   wins: number;
@@ -18,7 +18,7 @@ export interface HeroBannerProps {
 }
 
 export function HeroBanner({
-  heroIdx,
+  menuOpen,
   totalPlayerCount,
   matchStats,
   wins,
@@ -26,16 +26,57 @@ export function HeroBanner({
   go,
   onOpenLogin,
 }: HeroBannerProps) {
+  const [heroIdx, setHeroIdx] = React.useState(0);
+  const [paused, setPaused] = React.useState(false);
+  const [preloadIndex, setPreloadIndex] = React.useState<number | null>(null);
+  const [loaded, setLoaded] = React.useState<number[]>([0]);
+  const [lastShown, setLastShown] = React.useState(0);
+  const displayedIndex = loaded.includes(heroIdx) ? heroIdx : lastShown;
+  React.useEffect(() => {
+    setLastShown(displayedIndex);
+  }, [displayedIndex]);
+  const [visible, setVisible] = React.useState(false);
+  const heroRef = React.useRef<HTMLElement>(null);
+
+  React.useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setPaused(true);
+    const hero = heroRef.current;
+    if (!hero || !("IntersectionObserver" in window)) {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(hero);
+    return () => observer.disconnect();
+  }, []);
+
+  React.useEffect(() => {
+    if (!visible || paused || menuOpen) return;
+    const next = (heroIdx + 1) % HERO_PHOTOS.length;
+    const preload = window.setTimeout(() => setPreloadIndex(next), 6000);
+    const advance = window.setTimeout(() => setHeroIdx(next), 8000);
+    return () => {
+      window.clearTimeout(preload);
+      window.clearTimeout(advance);
+    };
+  }, [heroIdx, visible, paused, menuOpen]);
+
+  function stepPhoto(delta: number) {
+    setPaused(true);
+    setHeroIdx(i => (i + delta + HERO_PHOTOS.length) % HERO_PHOTOS.length);
+  }
+
   return (
     <section
+      ref={heroRef}
       id="banner-hero"
       className="relative min-h-[100svh] flex flex-col justify-between overflow-hidden bg-navy-950"
     >
       <PageContainer
         variant="broadcast"
-        className="relative z-10 flex-1 flex items-center pt-28 sm:pt-32 pb-28 sm:pb-20"
+        className="relative z-10 flex-1 flex items-center pt-24 sm:pt-32 pb-28 sm:pb-20"
       >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center w-full">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-center w-full">
           {/* Cột trái (6 cols): Editorial Headline + Story + CTA theo nhịp tự nhiên Tórshavn */}
           <div className="lg:col-span-6 space-y-6">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-semibold text-slate-300">
@@ -113,10 +154,10 @@ export function HeroBanner({
               <button
                 type="button"
                 onClick={() => go("match-center")}
-                className="hidden sm:inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-slate-400 hover:text-slate-100 transition cursor-pointer ds-focus-dark rounded"
+                className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-slate-400 hover:text-slate-100 transition cursor-pointer ds-focus-dark rounded"
               >
                 <ChevronDown className="h-4 w-4 text-slate-400" aria-hidden="true" />
-                <span>Lịch thi đấu &amp; đội hình</span>
+                <span>Xem thông tin trận đấu</span>
               </button>
             </div>
           </div>
@@ -125,31 +166,37 @@ export function HeroBanner({
           <div className="lg:col-span-6">
             <div className="rounded-xl border border-white/10 bg-navy-900 overflow-hidden">
               <div className="relative aspect-[16/10] w-full overflow-hidden bg-navy-950">
-                {HERO_PHOTOS.map((src, i) => (
+                {HERO_PHOTOS.map((src, i) => (i === heroIdx || i === preloadIndex || loaded.includes(i)) && (
                   <Image
                     key={src}
                     src={src}
-                    alt={i === 0 ? "Tập thể FC HĐH Gò Nổi tại TP.HCM" : ""}
-                    aria-hidden={heroIdx !== i}
+                    alt={displayedIndex === i ? "Tập thể FC HĐH Gò Nổi tại TP.HCM" : ""}
+                    aria-hidden={displayedIndex !== i}
                     fill
-                    sizes="(max-width: 1024px) 100vw, 50vw"
+                    sizes="(max-width: 1024px) 100vw, (max-width: 1440px) 50vw, 680px"
+                    onLoad={() => setLoaded(prev => prev.includes(i) ? prev : [...prev, i])}
                     priority={i === 0}
                     loading={i === 0 ? "eager" : "lazy"}
                     unoptimized={!src.startsWith("/")}
                     className={`object-cover object-center transition-opacity duration-700 ${
-                      heroIdx === i ? "opacity-100" : "opacity-0"
+                      displayedIndex === i ? "opacity-100" : "opacity-0"
                     }`}
                   />
                 ))}
               </div>
 
-              <div className="flex items-center justify-between gap-3 px-4 py-3 border-t border-white/[0.08] bg-navy-900 text-xs">
-                <span className="font-medium text-slate-200 truncate">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-t border-white/[0.08] bg-navy-900 text-xs">
+                <span className="font-medium text-slate-200">
                   Tập thể FC HĐH Gò Nổi trên sân cỏ TP.HCM
                 </span>
-                <span className="text-slate-400 font-semibold tabular-nums shrink-0">
-                  {heroIdx + 1} / {HERO_PHOTOS.length}
-                </span>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button type="button" className="grid size-11 place-items-center rounded-lg bg-white/10 ds-focus-dark" aria-label="Ảnh bìa trước" onClick={() => stepPhoto(-1)}><ChevronLeft size={18} /></button>
+                  <span className="font-semibold tabular-nums text-white">
+                  {displayedIndex + 1} / {HERO_PHOTOS.length}
+                  </span>
+                  <button type="button" className="grid size-11 place-items-center rounded-lg bg-white/10 ds-focus-dark" aria-label="Ảnh bìa tiếp theo" onClick={() => stepPhoto(1)}><ChevronRight size={18} /></button>
+                  <button type="button" className="grid size-11 place-items-center rounded-lg bg-gold-300 text-navy-950 ds-focus-dark" aria-label={paused ? "Phát ảnh bìa" : "Dừng chuyển ảnh bìa"} onClick={() => setPaused(p => !p)}>{paused ? <Play size={16} /> : <Pause size={16} />}</button>
+                </div>
               </div>
 
               <dl className="grid grid-cols-3 divide-x divide-white/[0.08] border-t border-white/[0.08] bg-navy-950/60">

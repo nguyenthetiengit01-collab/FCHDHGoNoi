@@ -22,10 +22,15 @@ export async function getPublicFinancialReportData(): Promise<PublicFinancialRep
       "SELECT team_name, tournament_fund_reserve FROM team_settings WHERE id = 1"
     ),
     db.query<PublicFinancialReportData["matches"][number]>(
-      "SELECT id, match_date FROM matches ORDER BY match_number ASC, match_date ASC"
+      "SELECT id, match_date FROM matches"
     ),
     db.query<PublicFinancialReportData["attendances"][number]>(
-      "SELECT match_id, attended, paid, amount FROM match_attendances"
+      // Only income totals and payment presence are public. Keep paid zero-value
+      // records and voluntary payments, without transferring individual rows.
+      `SELECT match_id, paid, attended, SUM(amount) AS amount
+       FROM match_attendances
+       WHERE paid <> 0
+       GROUP BY match_id, paid, attended`
     ),
     db.query<PublicFinancialReportData["otherIncomes"][number]>(
       "SELECT income_date, fund_type, amount FROM other_incomes ORDER BY income_date DESC, id DESC"
@@ -128,29 +133,31 @@ export function buildPublicFinancialReport(
   }
 
   const monthSet = new Set<string>();
-  const allDates: string[] = [];
+  let latestActivityDate: string | null = null;
+  const recordDate = (d: string) => {
+    const ym = extractYearMonth(d);
+    if (ym) monthSet.add(ym);
+    const date = d.slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && (!latestActivityDate || date > latestActivityDate)) {
+      latestActivityDate = date;
+    }
+  };
 
   for (const m of data.matches) {
     const d = (m.match_date || "").trim();
-    const ym = extractYearMonth(d);
-    if (ym) monthSet.add(ym);
-    if (/^\d{4}-\d{2}-\d{2}/.test(d)) allDates.push(d.slice(0, 10));
+    recordDate(d);
   }
 
   for (const inc of data.otherIncomes) {
     if (!isCountableOtherIncome(inc)) continue;
     const d = (inc.income_date || "").trim();
-    const ym = extractYearMonth(d);
-    if (ym) monthSet.add(ym);
-    if (/^\d{4}-\d{2}-\d{2}/.test(d)) allDates.push(d.slice(0, 10));
+    recordDate(d);
   }
 
   for (const exp of data.expenses) {
     if (!isCountableExpense(exp)) continue;
     const d = (exp.expense_date || "").trim();
-    const ym = extractYearMonth(d);
-    if (ym) monthSet.add(ym);
-    if (/^\d{4}-\d{2}-\d{2}/.test(d)) allDates.push(d.slice(0, 10));
+    recordDate(d);
   }
 
   const availableMonths = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
@@ -158,8 +165,6 @@ export function buildPublicFinancialReport(
     new Set(availableMonths.map((ym) => ym.slice(0, 4)))
   ).sort((a, b) => b.localeCompare(a));
 
-  const latestActivityDate =
-    allDates.length > 0 ? allDates.sort((a, b) => b.localeCompare(a))[0] : null;
 
   const matchesDateFilter = (dateStr: string | null | undefined): boolean => {
     const ym = extractYearMonth(dateStr);

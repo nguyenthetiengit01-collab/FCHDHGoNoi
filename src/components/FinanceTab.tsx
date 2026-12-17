@@ -297,26 +297,34 @@ export function FinanceTab({ data, onMutate, onSaveTransaction, isSaving }: Fina
   return (
     <div className="space-y-5">
       {/* 4 KPI Cốt Lõi: Tách biệt hoàn toàn Quỹ Sinh Hoạt & Quỹ Dự Phòng Giải Đấu */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-3.5">
         <StatCard
+          surface="dark"
+          className="min-w-0 [overflow-wrap:anywhere] max-sm:p-3 max-sm:[&_p.tabular-nums]:text-base"
           label="Tổng Thu Quỹ Đội"
           value={formatVND(summary.totalIncome)}
           hint={`Thu trận ${formatVND(summary.totalMatchIncome)} • Thu khác ${formatVND(summary.totalOtherIncome)}`}
           accent="emerald"
         />
         <StatCard
+          surface="dark"
+          className="min-w-0 [overflow-wrap:anywhere] max-sm:p-3 max-sm:[&_p.tabular-nums]:text-base"
           label="Tổng Chi Tiêu"
           value={formatVND(summary.totalExpense)}
           hint={`${expenses.length} phiếu chi đã ghi nhận`}
           accent="rose"
         />
         <StatCard
+          surface="dark"
+          className="min-w-0 [overflow-wrap:anywhere] max-sm:p-3 max-sm:[&_p.tabular-nums]:text-base"
           label="Tồn Quỹ Sinh Hoạt"
           value={formatVND(summary.currentBalance)}
           hint="Số dư thực tế quỹ sinh hoạt tuần"
           accent="navy"
         />
         <StatCard
+          surface="dark"
+          className="min-w-0 [overflow-wrap:anywhere] max-sm:p-3 max-sm:[&_p.tabular-nums]:text-base"
           label="Quỹ Dự Phòng Giải Đấu"
           value={formatVND(settings.tournament_fund_reserve)}
           hint="Theo dõi tách riêng • Không gộp quỹ tuần"
@@ -324,147 +332,152 @@ export function FinanceTab({ data, onMutate, onSaveTransaction, isSaving }: Fina
         />
       </div>
 
-      {/* Phân tích cơ cấu Chi tiêu & Nguồn thu (Data-driven từ summary) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card className="space-y-3.5">
-          <CardHeader className="border-b border-slate-100 pb-2.5">
-            <div className="flex items-center gap-2">
-              <PieChart className="h-4 w-4 text-navy-600" />
-              <CardTitle className="text-sm">
-                Cơ Cấu Chi Tiêu Theo Hạng Mục
-              </CardTitle>
-            </div>
-            <span className="text-xs font-bold text-rose-600 tabular-nums">
-              {formatVND(summary.totalExpense)}
-            </span>
-          </CardHeader>
+      <details className="rounded-xl border border-slate-200 bg-white">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-bold text-ink-primary">
+          Phân tích nguồn thu và các khoản chi
+        </summary>
+        {/* Phân tích cơ cấu Chi tiêu & Nguồn thu (Data-driven từ summary) */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Card className="space-y-3.5">
+            <CardHeader className="border-b border-slate-100 pb-2.5">
+              <div className="flex items-center gap-2">
+                <PieChart className="h-4 w-4 text-navy-600" />
+                <CardTitle className="text-sm">
+                  Cơ Cấu Chi Tiêu Theo Hạng Mục
+                </CardTitle>
+              </div>
+              <span className="text-xs font-bold text-rose-600 tabular-nums">
+                {formatVND(summary.totalExpense)}
+              </span>
+            </CardHeader>
 
-          {summary.categoryBreakdown.length === 0 ? (
-            <EmptyState
-              title="Chưa có dữ liệu phân bổ chi tiêu"
-              description="Các khoản chi sẽ tự động tổng hợp tỷ trọng tại đây."
-            />
-          ) : (
-            <div className="space-y-2.5">
-              {summary.categoryBreakdown.map((item) => (
-                <button
-                  key={item.category}
-                  type="button"
-                  onClick={() => {
-                    setSubView("expenses");
-                    setFilterCategory(item.category);
-                  }}
-                  className="w-full min-h-11 md:min-h-0 text-left group cursor-pointer rounded-lg p-1.5 -mx-1.5 hover:bg-slate-50 transition"
-                >
-                  <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="font-semibold text-ink-primary group-hover:text-navy-500">
-                      {item.category}
-                    </span>
-                    <span className="font-bold text-slate-700 tabular-nums">
-                      {formatVND(item.amount)}{" "}
-                      <span className="text-slate-600 font-medium">
-                        ({item.percentage}%)
+            {summary.categoryBreakdown.length === 0 ? (
+              <EmptyState
+                title="Chưa có dữ liệu phân bổ chi tiêu"
+                description="Các khoản chi sẽ tự động tổng hợp tỷ trọng tại đây."
+              />
+            ) : (
+              <div className="space-y-2.5">
+                {summary.categoryBreakdown.map((item) => (
+                  <button
+                    key={item.category}
+                    type="button"
+                    onClick={() => {
+                      setSubView("expenses");
+                      setFilterCategory(item.category);
+                    }}
+                    className="w-full min-h-11 md:min-h-0 text-left group cursor-pointer rounded-lg p-1.5 -mx-1.5 hover:bg-slate-50 transition"
+                  >
+                    <div className="flex items-center justify-between text-xs mb-1">
+                      <span className="font-semibold text-ink-primary group-hover:text-navy-500">
+                        {item.category}
                       </span>
+                      <span className="font-bold text-slate-700 tabular-nums">
+                        {formatVND(item.amount)}{" "}
+                        <span className="text-slate-600 font-medium">
+                          ({item.percentage}%)
+                        </span>
+                      </span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          item.category === "Tiền sân"
+                            ? "bg-navy-600"
+                            : "bg-rose-500"
+                        }`}
+                        style={{
+                          width: `${Math.min(100, Math.max(2, item.percentage))}%`,
+                        }}
+                      />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card className="space-y-3.5">
+            <CardHeader className="border-b border-slate-100 pb-2.5">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="h-4 w-4 text-emerald-700" />
+                <CardTitle className="text-sm">
+                  Cơ Cấu Nguồn Thu & Công Nợ Trận
+                </CardTitle>
+              </div>
+              <span className="text-xs font-bold text-emerald-700 tabular-nums">
+                {formatVND(summary.totalIncome)}
+              </span>
+            </CardHeader>
+
+            <div className="space-y-3">
+              <div>
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="font-semibold text-ink-primary">
+                    Thu tiền trận hằng tuần
+                  </span>
+                  <span className="font-bold text-emerald-700 tabular-nums">
+                    {formatVND(summary.totalMatchIncome)}{" "}
+                    <span className="text-slate-600 font-medium">
+                      ({matchIncomePct}%)
                     </span>
-                  </div>
-                  <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all ${
-                        item.category === "Tiền sân"
-                          ? "bg-navy-600"
-                          : "bg-rose-500"
-                      }`}
-                      style={{
-                        width: `${Math.min(100, Math.max(2, item.percentage))}%`,
-                      }}
-                    />
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </Card>
-
-        <Card className="space-y-3.5">
-          <CardHeader className="border-b border-slate-100 pb-2.5">
-            <div className="flex items-center gap-2">
-              <TrendingUp className="h-4 w-4 text-emerald-700" />
-              <CardTitle className="text-sm">
-                Cơ Cấu Nguồn Thu & Công Nợ Trận
-              </CardTitle>
-            </div>
-            <span className="text-xs font-bold text-emerald-700 tabular-nums">
-              {formatVND(summary.totalIncome)}
-            </span>
-          </CardHeader>
-
-          <div className="space-y-3">
-            <div>
-              <div className="flex items-center justify-between text-xs mb-1">
-                <span className="font-semibold text-ink-primary">
-                  Thu tiền trận hằng tuần
-                </span>
-                <span className="font-bold text-emerald-700 tabular-nums">
-                  {formatVND(summary.totalMatchIncome)}{" "}
-                  <span className="text-slate-600 font-medium">
-                    ({matchIncomePct}%)
                   </span>
-                </span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-emerald-600"
+                    style={{ width: `${matchIncomePct}%` }}
+                  />
+                </div>
               </div>
-              <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-emerald-600"
-                  style={{ width: `${matchIncomePct}%` }}
-                />
-              </div>
-            </div>
 
-            <div>
-              <div className="flex items-center justify-between text-xs mb-1">
-                <span className="font-semibold text-ink-primary">
-                  Thu khác & Tài trợ quỹ đội
-                </span>
-                <span className="font-bold text-sky-700 tabular-nums">
-                  {formatVND(summary.totalOtherIncome)}{" "}
-                  <span className="text-slate-600 font-medium">
-                    ({otherIncomePct}%)
+              <div>
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="font-semibold text-ink-primary">
+                    Thu khác & Tài trợ quỹ đội
                   </span>
-                </span>
+                  <span className="font-bold text-sky-700 tabular-nums">
+                    {formatVND(summary.totalOtherIncome)}{" "}
+                    <span className="text-slate-600 font-medium">
+                      ({otherIncomePct}%)
+                    </span>
+                  </span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-sky-600"
+                    style={{ width: `${otherIncomePct}%` }}
+                  />
+                </div>
               </div>
-              <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-sky-600"
-                  style={{ width: `${otherIncomePct}%` }}
-                />
-              </div>
-            </div>
 
-            <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 block">
-                  Chưa thu tiền trận
-                </span>
-                <span className="text-sm font-extrabold text-amber-950 tabular-nums">
-                  {formatVND(summary.totalUnpaidAmount)}
-                </span>
-              </div>
-              <div className="rounded-lg bg-navy-800/[0.04] border border-navy-600/15 px-3 py-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-navy-600 flex items-center gap-1">
-                  <Trophy className="h-3 w-3 text-gold-600" />
-                  Quỹ giải tách riêng
-                </span>
-                <span className="text-sm font-extrabold text-ink-primary tabular-nums">
-                  {formatVND(settings.tournament_fund_reserve)}
-                </span>
+              <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 block">
+                    Chưa thu tiền trận
+                  </span>
+                  <span className="text-sm font-extrabold text-amber-950 tabular-nums">
+                    {formatVND(summary.totalUnpaidAmount)}
+                  </span>
+                </div>
+                <div className="rounded-lg bg-navy-800/[0.04] border border-navy-600/15 px-3 py-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-navy-600 flex items-center gap-1">
+                    <Trophy className="h-3 w-3 text-gold-600" />
+                    Quỹ giải tách riêng
+                  </span>
+                  <span className="text-sm font-extrabold text-ink-primary tabular-nums">
+                    {formatVND(settings.tournament_fund_reserve)}
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
-        </Card>
-      </div>
+          </Card>
+        </div>
+      </details>
 
       {/* Thanh điều hướng phụ & Xuất Excel */}
       <Card className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid gap-2 sm:flex sm:flex-wrap sm:items-center">
           <button
             type="button"
             aria-pressed={subView === "expenses"}
@@ -508,10 +521,10 @@ export function FinanceTab({ data, onMutate, onSaveTransaction, isSaving }: Fina
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid gap-2.5 sm:flex sm:flex-wrap sm:items-center">
           <a
             href="/api/export"
-            className="inline-flex items-center gap-1.5 min-h-11 md:min-h-10 rounded-lg border border-navy-600/25 bg-slate-50 px-3.5 py-2 text-xs sm:text-sm font-bold text-navy-600 hover:bg-slate-100 transition"
+            className="inline-flex justify-center items-center gap-1.5 min-h-11 md:min-h-10 rounded-lg border border-navy-600/25 bg-slate-50 px-3.5 py-2 text-xs sm:text-sm font-bold text-navy-600 hover:bg-slate-100 transition"
           >
             <Download className="h-4 w-4" />
             <span>Xuất File Excel (.xlsx)</span>

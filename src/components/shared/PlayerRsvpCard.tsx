@@ -44,8 +44,8 @@ export function PlayerRsvpCard({
     : status === "absent_notice" ? "Đã báo vắng" : "Chưa phản hồi";
 
   return (
-    <section aria-label="Điểm danh trước trận" className="space-y-4 rounded-xl border border-gold-500/60 bg-navy-800 p-4 text-slate-100 sm:p-5">
-      <div className="flex items-center gap-2 text-sm font-bold text-gold-300">
+    <section aria-label="Điểm danh trước trận" className="space-y-4 rounded-xl border border-white/10 border-l-4 border-l-gold-500 bg-navy-950 p-4 text-slate-100 sm:p-5">
+      <div className="flex items-center gap-2 text-xs uppercase tracking-wider font-bold text-gold-300">
         <BellRing className="h-4 w-4 shrink-0" aria-hidden="true" />
         Điểm danh trước trận
       </div>
@@ -72,27 +72,28 @@ export function PlayerRsvpCard({
       )}
 
       <div className="space-y-2">
-        <h3 className="break-words text-lg font-extrabold text-white">{match.label}</h3>
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-200">
-          <span className="inline-flex items-center gap-2">
+        <h3 className="break-words font-display text-2xl sm:text-3xl font-extrabold text-white">{match.label}</h3>
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-x-5 gap-y-2 text-sm text-slate-200">
+          <span className="inline-flex items-center gap-2 tabular-nums">
             <CalendarDays className="h-4 w-4 shrink-0 text-gold-300" aria-hidden="true" />
-            {match.kickoff_time} · {formatDateVN(match.match_date)}
+            <strong className="text-xl text-gold-300">{match.kickoff_time}</strong>
+            {formatDateVN(match.match_date)}
           </span>
           <span className="inline-flex min-w-0 items-center gap-2">
             <MapPin className="h-4 w-4 shrink-0 text-gold-300" aria-hidden="true" />
             <span className="break-words">{match.venue}</span>
           </span>
-          {match.opponent && <span>Đối thủ: {match.opponent}</span>}
+          {match.opponent && <span className="break-words">Đối thủ: {match.opponent}</span>}
         </div>
       </div>
 
       {canRespond && (
         <div className="space-y-2 border-t border-white/15 pt-3">
           <p role="status" className="text-sm text-slate-200">
-            Phản hồi đã lưu: <strong className="text-white">{savedStatus}</strong>
+            Phản hồi đã lưu: <strong className={status === "registered" ? "text-emerald-300" : status === "absent_notice" ? "text-rose-300" : "text-white"}>{savedStatus}</strong>
             {request && !request.error && <span className="ml-2 text-gold-300">Đang lưu…</span>}
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:max-w-sm">
             <Button
               surface="dark"
               ref={goingRef}

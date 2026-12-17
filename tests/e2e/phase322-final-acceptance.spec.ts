@@ -16,7 +16,7 @@ const FINAL_ACCEPTANCE_ROUTES = [
     path: "/nha-tai-tro",
     slug: "sponsors",
     heading: /Nhà Tài Trợ & Đối Tác Đồng Hành/,
-    apiPath: "/api/team",
+    apiPath: "/api/public/sponsors",
     loadingText: "Đang tải danh sách đơn vị đồng hành...",
   },
   {

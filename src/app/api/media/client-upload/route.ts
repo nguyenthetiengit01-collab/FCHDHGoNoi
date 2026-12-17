@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
-import { getAuthSession, verifyCsrfOrigin } from "@/lib/auth";
+import { requirePlayerSession, verifyCsrfOrigin } from "@/lib/auth";
 import {
   ALLOWED_IMAGE_MIME_TYPES,
   MAX_MEDIA_UPLOAD_BYTES,
@@ -51,13 +51,14 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const session = getAuthSession(req);
-      if (!session) {
+      const auth = await requirePlayerSession(req, { requireMatchingRole: true });
+      if (!auth.authorized || !auth.session) {
         return NextResponse.json(
-          { error: "Vui lòng đăng nhập để tải ảnh lên." },
-          { status: 401, headers: NO_STORE_HEADERS }
+          { error: auth.error, code: auth.errorCode },
+          { status: auth.status, headers: NO_STORE_HEADERS }
         );
       }
+      const session = auth.session;
 
       const jsonResponse = await handleUpload({
         body,

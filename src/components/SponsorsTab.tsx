@@ -1,5 +1,6 @@
 "use client";
 
+import { normalizeRosterTerm } from "@/lib/format";
 import React, { useState } from "react";
 import Image from "next/image";
 import {
@@ -74,6 +75,12 @@ const DEFAULT_FORM: SponsorFormData = {
 
 export function SponsorsTab({ data, onMutate, isSaving }: SponsorsTabProps) {
   const sponsors = data.sponsors || [];
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("");
+  const term = normalizeRosterTerm(query);
+  const visibleSponsors = sponsors.filter(sp =>
+    (!status || getSponsorStatus(sp).status === status) && normalizeRosterTerm(sp.name).includes(term)
+  );
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState<SponsorFormData>(DEFAULT_FORM);
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -214,6 +221,24 @@ export function SponsorsTab({ data, onMutate, isSaving }: SponsorsTabProps) {
       </Card>
 
       {/* Danh sách nhà tài trợ */}
+      {sponsors.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <input type="search" aria-label="Tìm đơn vị" placeholder="Tìm theo tên đơn vị…"
+            value={query} onChange={e => setQuery(e.target.value)}
+            className="min-w-0 flex-auto rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900" />
+          <select aria-label="Trạng thái banner" value={status} onChange={e => setStatus(e.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900">
+            <option value="">Mọi trạng thái</option>
+            <option value="active">Đang hiển thị</option>
+            <option value="expiring_soon">Sắp hết hạn</option>
+            <option value="expired">Hết hạn banner</option>
+            <option value="inactive">Đang ẩn hoặc chưa tới ngày</option>
+          </select>
+          <span role="status">{visibleSponsors.length} / {sponsors.length} đơn vị</span>
+          {(status || query) && <button className="font-semibold underline py-2" onClick={() => { setQuery(""); setStatus(""); }}>Xóa bộ lọc</button>}
+          <a className="font-semibold underline py-2" href="/nha-tai-tro" target="_blank" rel="noopener noreferrer">Xem trang công khai ↗</a>
+        </div>
+      )}
       {sponsors.length === 0 ? (
         <EmptyState
           icon={<Award className="h-5 w-5" />}
@@ -232,7 +257,7 @@ export function SponsorsTab({ data, onMutate, isSaving }: SponsorsTabProps) {
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {sponsors.map((sp) => {
+          {visibleSponsors.map((sp) => {
             const tierMeta = SPONSOR_TIERS[sp.tier] || SPONSOR_TIERS.partner;
             const statusMeta = getSponsorStatus(sp);
 

@@ -137,6 +137,7 @@ export function Reveal({
    CHI TIẾT CẦU THỦ PHÓNG TO (BROADCAST ATHLETE CARD)
    ========================================================================= */
 export interface ExpandedPlayerDetailProps {
+  matches: FullAppData["matches"];
   player: Player | null;
   attendances?: FullAppData["attendances"];
   onOpenImage?: (images: LightboxImage[], startIndex?: number) => void;
@@ -147,4 +148,13 @@ export const FALLBACK_ACTION_PHOTOS = [
   "/images/hinhanh-webp/giaidau/DSC06290.webp",
   "/images/hinhanh-webp/giaidau/DSC06530.webp",
   "/images/hinhanh-webp/giaoluu/29c7f1c6ac0f2c51751e1.webp",
+];
+
+export const CLUB_LINKS = [
+  { href: "/hoat-dong#ban-tin", label: "Tin tức & sự kiện" },
+  { href: "/hoat-dong#thu-vien-hinh-anh", label: "Kho ảnh kỷ niệm" },
+  { href: "/hoat-dong#ky-niem", label: "Dòng thời gian" },
+  { href: "/cau-chuyen-go-noi", label: "Câu chuyện Gò Nổi" },
+  { href: "/nha-tai-tro", label: "Nhà tài trợ & đối tác" },
+  { href: "/bao-cao-tai-chinh", label: "Báo cáo tài chính" },
 ];

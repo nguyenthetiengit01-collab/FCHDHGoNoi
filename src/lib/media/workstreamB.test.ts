@@ -20,6 +20,16 @@ import {
 } from "./storage";
 import { isSafeMediaUrl } from "./validation";
 
+function mockMediaAccounts() {
+  const manager = { access_role: "manager", status: "active", pin_code: "hash", must_change_pin: 0 };
+  vi.spyOn(dbModule, "getAsyncDb").mockReturnValue({
+    query: async (_sql: string, [id]: number[]) => [{
+      ...manager, id, access_role: id === 1 ? manager.access_role : "player",
+    }],
+  } as unknown as AsyncDb);
+  return manager;
+}
+
 const tempDirs: string[] = [];
 
 async function makeTinyWebpBuffer(): Promise<Buffer> {
@@ -240,6 +250,7 @@ describe("Workstream B — Media Storage Upload, Auth & Feature Flag", () => {
       });
     };
 
+    const account = mockMediaAccounts();
     const playerCookie = createSessionToken({
       id: 2,
       code_order: 2,
@@ -277,6 +288,15 @@ describe("Workstream B — Media Storage Upload, Auth & Feature Flag", () => {
 
     // Guest -> 401
     expect((await postMediaUploadRoute(makeUploadReq(validFile, "player"))).status).toBe(401);
+
+    const original = { ...account };
+    for (const change of [{ access_role: "player" }, { status: "inactive" }, { pin_code: "changed" }]) {
+      Object.assign(account, original, change);
+      expect((await postMediaUploadRoute(makeUploadReq(validFile, "post", managerCookie))).status).toBe(401);
+    }
+    Object.assign(account, original, { must_change_pin: 1 });
+    expect((await postMediaUploadRoute(makeUploadReq(validFile, "post", managerCookie))).status).toBe(403);
+    Object.assign(account, original);
 
     // Feature flag off -> 503
     expect((await postMediaUploadRoute(makeUploadReq(validFile, "player", playerCookie, "2"))).status).toBe(503);
@@ -498,6 +518,15 @@ describe("Workstream B Remediation — Legacy Post TEXT IDs, Gallery Compatibili
       const listedPost = listJson.posts.find((p) => p.id === "post-gd-1");
       expect(listedPost?.featuredImage).toBe("/api/media/legacy?entity=post&id=post-gd-1&field=featured");
       expect(listedPost?.galleryImages).toEqual([]);
+      const archiveRes = await getActivities(new NextRequest("http://localhost:3000/api/public/activities?archive=1&limit=10"));
+      const archive = await archiveRes.json();
+      expect(JSON.stringify(archive)).not.toContain("data:image/");
+      expect(archive.posts.find((p: { id: string }) => p.id === "post-gd-1").galleryImages).toEqual([
+        "/api/media/legacy?entity=post&id=post-gd-1&field=gallery&index=0",
+        "/images/post-1.webp",
+      ]);
+      const end = await getActivities(new NextRequest("http://localhost:3000/api/public/activities?archive=1&offset=1000"));
+      expect(await end.json()).toEqual({ posts: [], more: false });
 
       const badLimitRes = await getActivities(new NextRequest("http://localhost:3000/api/public/activities?limit=-1"));
       expect(badLimitRes.status).toBe(400);
@@ -579,6 +608,7 @@ describe("Workstream B Remediation — Legacy Post TEXT IDs, Gallery Compatibili
 
   it("enforces truthful 4MB server multipart cap and secures 10MB direct client upload token endpoint", async () => {
     const webpBuf = await makeTinyWebpBuffer();
+    mockMediaAccounts();
     const managerCookie = createSessionToken(makeTestPlayer(1, "manager"));
     const playerCookie = createSessionToken(makeTestPlayer(7, "player"));
 

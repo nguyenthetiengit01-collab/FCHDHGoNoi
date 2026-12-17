@@ -15,17 +15,23 @@ import {
 } from "lucide-react";
 import type { FullAppData, MatchRecord, Sponsor } from "@/types/app";
 import { SPONSOR_TIERS } from "@/lib/sponsors";
-import { formatDateVN } from "@/lib/format";
-import { Reveal, SoccerBallIcon, WRAP, type GuestNavLink } from "./shared";
+import { isCompletedMatch, isUpcomingMatch } from "@/lib/teamStatistics";
+import { normalizeRosterTerm, formatDateVN } from "@/lib/format";
+import { Reveal, SoccerBallIcon, WRAP, CLUB_LINKS } from "./shared";
+
+function resultLabel(m: MatchRecord) {
+  if (isUpcomingMatch(m)) return "Sắp diễn ra";
+  if (!isCompletedMatch(m)) return "Đang diễn ra";
+  if (m.team_score == null || m.opponent_score == null) return "Chờ cập nhật tỷ số";
+  return m.team_score === m.opponent_score ? "Hòa" : m.team_score > m.opponent_score ? "Thắng" : "Thua";
+}
 
 export interface MatchdaySectionProps {
   data: FullAppData;
   fanpageUrl: string;
-  navLinks: GuestNavLink[];
   totalPlayerCount: number;
   homeBanners: Sponsor[];
-  activeBannerIdx: number;
-  setActiveBannerIdx: React.Dispatch<React.SetStateAction<number>>;
+  selectMatch: (id: number) => void;
   nextMatch: MatchRecord | undefined;
   upcomingMatches: MatchRecord[];
   pastMatches: MatchRecord[];
@@ -40,12 +46,10 @@ export interface MatchdaySectionProps {
 export function MatchdaySection({
   data,
   fanpageUrl,
-  navLinks,
   totalPlayerCount,
   homeBanners,
-  activeBannerIdx,
-  setActiveBannerIdx,
   nextMatch,
+  selectMatch,
   upcomingMatches,
   pastMatches,
   matchTab,
@@ -55,60 +59,75 @@ export function MatchdaySection({
   setPosterModalOpen,
   onOpenLogin,
 }: MatchdaySectionProps) {
+  const [bannerIndex, setActiveBannerIdx] = React.useState(0);
+  const activeBannerIdx = bannerIndex % (homeBanners.length || 1);
+  const bannerRef = React.useRef<HTMLElement>(null);
+  const [showBanners, setShowBanners] = React.useState(false);
+  React.useEffect(() => {
+    const section = bannerRef.current;
+    if (!section || homeBanners.length < 2) return;
+    if (!("IntersectionObserver" in window)) {
+      setShowBanners(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => setShowBanners(entry.isIntersecting));
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, [homeBanners.length]);
+
+  React.useEffect(() => {
+    if (!showBanners || homeBanners.length < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = window.setInterval(() => setActiveBannerIdx(i => (i + 1) % homeBanners.length), 6000);
+    return () => window.clearInterval(timer);
+  }, [showBanners, homeBanners.length]);
+
+  const [query, setQuery] = React.useState("");
+  const [year, setYear] = React.useState("");
+  const [limit, setLimit] = React.useState(8);
+  const term = normalizeRosterTerm(query);
+  const years = [...new Set(matchRows.map(m => m.match_date.slice(0, 4)).filter(Boolean))].sort().reverse();
+  const filtered = matchRows.filter(m =>
+    (!year || m.match_date.startsWith(year)) &&
+    normalizeRosterTerm([m.label, m.opponent, m.venue, formatDateVN(m.match_date)].join(" ")).includes(term)
+  );
+  const form = filtered.filter(m => isCompletedMatch(m) && m.team_score != null && m.opponent_score != null);
+  function resetFilters() {
+    setQuery("");
+    setYear("");
+    setLimit(8);
+  }
+  const scheduled = nextMatch && isUpcomingMatch(nextMatch);
+
   return (
     <>
-      <nav
-        aria-label="Thanh nhảy nhanh chuyên mục"
-        className="sticky top-[60px] sm:top-[68px] z-30 bg-white/95 backdrop-blur-md border-y border-slate-200 py-2.5"
-      >
-        <div className={`${WRAP} flex items-center justify-between gap-3 overflow-x-auto gn-hide-scroll`}>
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {navLinks.slice(1).map((l) => {
-              const Icon = l.icon;
-              return (
-                <button
-                  key={l.id}
-                  type="button"
-                  onClick={() => go(l.id)}
-                  className="inline-flex min-h-9 items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 hover:border-slate-300 text-xs font-bold text-slate-700 hover:text-navy-950 transition whitespace-nowrap cursor-pointer shrink-0 group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900"
-                >
-                  <Icon className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
-                  <span>{l.label}</span>
-                  {l.badge && (
-                    <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
-                      {l.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="hidden md:flex items-center gap-2 shrink-0 pl-3 border-l border-slate-200 text-xs">
-            <span className="text-[10px] uppercase tracking-wider text-slate-700 font-bold">
-              FC HĐH Gò Nổi:
-            </span>
-            <span className="font-extrabold text-navy-950 tabular-nums">
-              {totalPlayerCount}+ Cầu Thủ
-            </span>
+      <nav aria-label="Khám phá câu lạc bộ" className="bg-navy-900 border-y border-white/10 py-5">
+        <div className={WRAP}>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+            {CLUB_LINKS.map(link => (
+              <Link key={link.href} href={link.href} className="flex min-h-14 items-center justify-between gap-2 rounded-lg border border-white/15 bg-navy-800 px-3 py-2 text-sm font-bold text-white hover:border-gold-300 hover:text-gold-300 ds-focus-dark">
+                {link.label}<ArrowUpRight className="h-4 w-4 shrink-0 text-gold-300" aria-hidden="true" />
+              </Link>
+            ))}
           </div>
         </div>
       </nav>
 
       {/* ===================== BANNER ĐƠN VỊ TÀI TRỢ & ĐỐI TÁC TRANG CHỦ ===================== */}
       {homeBanners.length > 0 && (
-        <section className="relative bg-slate-50 py-6 sm:py-8 border-b border-slate-200">
+        <section ref={bannerRef} className="relative bg-slate-50 py-6 sm:py-8 border-b border-slate-200">
           <div className={WRAP}>
             <div className="relative rounded-xl overflow-hidden border border-white/10 bg-navy-950">
               {/* Slide hình ảnh Banner */}
               <div className="relative aspect-[21/9] sm:aspect-[24/9] min-h-[180px] w-full overflow-hidden">
                 {homeBanners.map((sp, idx) => {
                   const isActive = idx === activeBannerIdx;
+                  if (!isActive && (!showBanners || idx !== (activeBannerIdx + 1) % homeBanners.length)) return null;
                   const tierMeta = SPONSOR_TIERS[sp.tier] || SPONSOR_TIERS.partner;
 
                   return (
                     <div
                       key={sp.id}
+                      inert={!isActive}
                       className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${isActive
                           ? "opacity-100 z-10 pointer-events-auto"
                           : "opacity-0 pointer-events-none z-0"
@@ -118,7 +137,7 @@ export function MatchdaySection({
                         src={sp.banner_url!}
                         alt={`Banner ${sp.name}`}
                         fill
-                        sizes="(max-width: 1024px) 100vw, 1152px"
+                        sizes="(max-width: 1599px) 100vw, 1472px"
                         unoptimized={!sp.banner_url!.startsWith("/")}
                         className="object-cover object-center"
                       />
@@ -231,7 +250,7 @@ export function MatchdaySection({
       {/* ===================== TRẬN CẦU TÂM ĐIỂM (BROADCAST MATCHDAY SCOREBOARD) ===================== */}
       {nextMatch && (
         <section
-          id="match-center"
+          id="match-center" tabIndex={-1} aria-label="Trung tâm thông tin trận đấu"
           className="relative bg-navy-900 py-16 sm:py-24 overflow-hidden border-y border-white/10"
         >
           <span
@@ -246,7 +265,7 @@ export function MatchdaySection({
               <div className="flex flex-wrap items-center justify-between gap-3 pb-6 border-b border-white/10">
                 <div className="flex items-center gap-2.5">
                   <span className="text-[11px] font-black uppercase tracking-[0.25em] text-gold-300 bg-gold-400/15 px-2.5 py-1 rounded border border-gold-400/40">
-                    01 // MATCHDAY FIXTURE
+                    01 // {resultLabel(nextMatch)}
                   </span>
                   <span className="text-xs uppercase font-extrabold tracking-widest text-slate-200">
                     {nextMatch.label}
@@ -256,9 +275,9 @@ export function MatchdaySection({
                   <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
                   <span className="tabular-nums">
                     {(data.attendances || []).filter(
-                      (a) => a.match_id === nextMatch.id && a.rsvp_status === "registered"
+                      (a) => a.match_id === nextMatch.id && (scheduled ? ["registered", "going", "attending"].includes(a.rsvp_status) : Boolean(a.attended))
                     ).length}{" "}
-                    Cầu thủ đã báo danh ra sân
+                    {scheduled ? "Cầu thủ đã báo danh" : "Cầu thủ đã điểm danh"}
                   </span>
                 </div>
               </div>
@@ -272,7 +291,7 @@ export function MatchdaySection({
                   <div className="flex flex-col lg:items-end items-center text-center lg:text-right space-y-2">
                     <div className="flex items-center gap-3">
                       <span className="text-[11px] font-bold uppercase tracking-widest text-gold-400 bg-gold-400/15 px-2 py-0.5 rounded border border-gold-400/40">
-                        CHỦ NHÀ
+                        ĐỘI NHÀ
                       </span>
                     </div>
                     <h2 className="font-display font-black uppercase text-4xl sm:text-6xl lg:text-7xl text-white tracking-tight leading-none drop-shadow">
@@ -285,8 +304,8 @@ export function MatchdaySection({
 
                   {/* Tỷ số hoặc VS Broadcast Center */}
                   <div className="flex flex-col items-center justify-center px-6 py-4 rounded-lg bg-navy-800 border border-white/20 shrink-0 shadow-md">
-                    {nextMatch.team_score !== null &&
-                      nextMatch.opponent_score !== null ? (
+                    {!scheduled && nextMatch.team_score != null &&
+                      nextMatch.opponent_score != null ? (
                       <div className="font-display font-black text-5xl sm:text-7xl text-gold-300 leading-none tracking-tight">
                         {nextMatch.team_score}
                         <span className="mx-2 text-white/40">:</span>
@@ -294,11 +313,11 @@ export function MatchdaySection({
                       </div>
                     ) : (
                       <div className="font-display font-black text-4xl sm:text-5xl text-gold-400 leading-none tracking-widest">
-                        VS
+                        {scheduled ? "VS" : "–"}
                       </div>
                     )}
                     <span className="text-[10px] font-black uppercase tracking-[0.2em] text-sky-200 mt-2">
-                      SÂN 7 NGƯỜI
+                      {scheduled ? "Giờ Việt Nam" : nextMatch.status}
                     </span>
                   </div>
 
@@ -313,7 +332,7 @@ export function MatchdaySection({
                       {nextMatch.opponent}
                     </h2>
                     <p className="text-xs text-sky-200/80 uppercase tracking-widest">
-                      Giao Hữu Phong Trào
+                      {nextMatch.label}
                     </p>
                   </div>
                 </div>
@@ -323,17 +342,22 @@ export function MatchdaySection({
                   <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-8 gap-y-2 text-sm text-white">
                     <span className="inline-flex items-center gap-2">
                       <Clock className="h-4 w-4 text-gold-400" />
-                      <span className="font-bold">{nextMatch.kickoff_time}</span>
+                      <span className="font-bold">{nextMatch.kickoff_time || "Chưa chốt giờ"}</span>
                       <span className="text-white/40">•</span>
                       <span>{formatDateVN(nextMatch.match_date)}</span>
                     </span>
                     <span className="inline-flex items-center gap-2 text-sky-100">
                       <MapPin className="h-4 w-4 text-gold-400" />
-                      <span>{nextMatch.venue}</span>
+                      <span>{nextMatch.venue || "Chưa chốt sân"}</span>
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3 shrink-0">
+                  <div className="flex flex-wrap items-center gap-3 min-w-0">
+                    <button type="button" className="min-h-11 font-semibold text-gold-300 underline" onClick={() => go("fixtures-section")}>Lịch đấu & kết quả</button>
+                    {nextMatch.venue && <a target="_blank" rel="noopener noreferrer"
+                      href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(nextMatch.venue)}
+                      className="inline-flex min-h-11 items-center text-sm font-semibold text-sky-100 underline">Tìm sân trên bản đồ ↗</a>}
+                    {scheduled && <>
                     <button
                       type="button"
                       onClick={() => setPosterModalOpen(true)}
@@ -353,6 +377,7 @@ export function MatchdaySection({
                       <span>Đăng nhập để điểm danh</span>
                       <ArrowRight className="h-4 w-4" />
                     </button>
+                    </>}
                   </div>
                 </div>
               </div>
@@ -546,14 +571,14 @@ export function MatchdaySection({
               <div className="flex gap-3 text-xs font-black uppercase tracking-wider">
                 {(
                   [
-                    ["fixtures", `Sắp tới (${upcomingMatches.length})`],
+                    ["fixtures", `${upcomingMatches.some(m => !isUpcomingMatch(m)) ? "Đang đá & sắp tới" : "Sắp tới"} (${upcomingMatches.length})`],
                     ["results", `Đã đấu (${pastMatches.length})`],
                   ] as const
                 ).map(([key, label]) => (
                   <button
                     key={key}
                     type="button"
-                    onClick={() => setMatchTab(key)}
+                    onClick={() => { setMatchTab(key); resetFilters(); }}
                     aria-pressed={matchTab === key}
                     className={`px-4 py-2.5 rounded-lg border transition cursor-pointer ${matchTab === key
                       ? "bg-gold-400 text-slate-950 font-black border-gold-400 shadow-md"
@@ -567,53 +592,58 @@ export function MatchdaySection({
             </div>
           </Reveal>
 
-          <div className="mt-8 space-y-3">
-            {matchRows.length === 0 && (
-              <div className="py-14 text-center rounded-xl bg-navy-700 border border-white/15 text-sky-200 italic text-sm">
-                Chưa có lịch mới. Ban điều hành đang chốt kèo giao hữu tiếp theo!
-              </div>
-            )}
-            {matchRows.map((m) => (
-              <div
-                key={m.id}
-                className="group grid grid-cols-1 md:grid-cols-[220px_1fr_auto] items-center gap-3 md:gap-8 py-5 px-4 sm:px-6 rounded-xl bg-navy-700/60 hover:bg-navy-600 border border-white/10 hover:border-gold-400/60 transition-all shadow-md"
-              >
-                <div className="text-xs font-bold text-sky-300 uppercase tracking-wider">
-                  <div className="text-gold-400 font-black">{m.label}</div>
-                  <div className="text-sky-200/80 mt-0.5">
-                    {formatDateVN(m.match_date)}
-                    {m.kickoff_time ? ` • ${m.kickoff_time}` : ""}
+          <div className="mt-6 flex flex-wrap items-center gap-3 text-sm">
+            <input type="search" placeholder="Đối thủ, tên sân hoặc ngày thi đấu…" aria-label="Tìm trận đấu"
+              className="min-w-0 flex-auto rounded-lg border border-white/25 bg-navy-950 px-4 py-3 placeholder:text-slate-300"
+              value={query} onChange={e => { setQuery(e.target.value); setLimit(8); }} />
+            <select aria-label="Năm thi đấu" className="min-h-11 rounded-lg border border-white/25 bg-navy-950 px-3"
+              value={year} onChange={e => { setYear(e.target.value); setLimit(8); }}>
+              <option value="">Tất cả các năm</option>
+              {years.map(y => <option key={y}>{y}</option>)}
+            </select>
+            <span role="status">{filtered.length} trận</span>
+            {(query || year) && <button className="min-h-11 text-gold-300 underline" onClick={resetFilters}>Xóa bộ lọc</button>}
+          </div>
+          {form.length > 0 && (
+            <div className="mt-5 flex flex-wrap gap-4 rounded-xl border border-white/15 bg-navy-950/60 p-4 text-sm font-bold">
+              <span className="text-sky-100">{form.length} trận có tỷ số</span>
+              {["Thắng", "Hòa", "Thua"].map(label => <span key={label}>{label} {form.filter(m => resultLabel(m) === label).length}</span>)}
+              <span className="text-gold-300">Bàn thắng {form.reduce((sum, m) => sum + (m.team_score ?? 0), 0)} · Bàn thua {form.reduce((sum, m) => sum + (m.opponent_score ?? 0), 0)}</span>
+            </div>
+          )}
+          <div className="mt-5 space-y-3">
+            {!filtered.length && <p className="rounded-xl bg-navy-700 p-8 text-center text-sky-100">
+              {query || year ? "Không tìm thấy trận phù hợp." : matchTab === "results" ? "Chưa có trận đã đấu." : "Chưa có lịch thi đấu mới."}
+            </p>}
+            {filtered.slice(0, limit).map(m => (
+              <article key={m.id} className="grid items-center gap-4 rounded-xl border border-white/15 bg-navy-800 p-5 lg:grid-cols-[12rem_1fr_auto]">
+                <div className="min-w-0 break-words text-sm">
+                  <h3 className="font-bold text-gold-300">{m.label}</h3>
+                  <p className="mt-1">{formatDateVN(m.match_date)} · {m.kickoff_time || "Chưa chốt giờ"}</p>
+                  <p className="mt-1 text-sky-100">{m.venue || "Chưa chốt sân"}</p>
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs font-bold uppercase tracking-wider text-gold-300">{resultLabel(m)}</span>
+                  <div className="mt-2 flex flex-wrap items-center gap-3 break-words font-display text-2xl font-bold uppercase">
+                    <span>FC HĐH Gò Nổi</span>
+                    <span className="rounded bg-gold-300 px-3 text-navy-950">
+                      {isUpcomingMatch(m) ? "VS" : m.team_score == null || m.opponent_score == null ? "–" : m.team_score + " - " + m.opponent_score}
+                    </span>
+                    <span className="min-w-0 text-sky-100">{m.opponent || "Chờ xác nhận"}</span>
                   </div>
                 </div>
-                <div className="font-display font-black uppercase text-2xl sm:text-3xl leading-none flex flex-wrap items-center gap-x-3">
-                  <span className="text-white">FC HĐH Gò Nổi</span>
-                  {matchTab === "results" ? (
-                    <span className="text-slate-950 px-2.5 py-1 rounded bg-gold-400 font-black shadow-sm text-xl sm:text-2xl">
-                      {m.team_score ?? 0} - {m.opponent_score ?? 0}
-                    </span>
-                  ) : (
-                    <span className="text-gold-400 text-lg font-black">VS</span>
-                  )}
-                  <span className="text-sky-100">{m.opponent}</span>
+                <div className="flex flex-wrap gap-2 text-sm font-bold">
+                  <button aria-label={"Chi tiết " + m.label} className="min-h-11 rounded-lg border border-white/30 px-4 hover:bg-navy-700"
+                    onClick={() => {
+                      selectMatch(m.id);
+                      document.getElementById("match-center")?.focus({ preventScroll: true });
+                      go("match-center");
+                    }}>Chi tiết</button>
+                  {isUpcomingMatch(m) && <button onClick={onOpenLogin} className="min-h-11 rounded-lg bg-gold-300 px-4 text-navy-950">Điểm danh</button>}
                 </div>
-                <div className="flex items-center gap-4 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-sky-200">
-                    <MapPin className="h-3.5 w-3.5 text-gold-400" />
-                    {m.venue}
-                  </span>
-                  {matchTab === "fixtures" && (
-                    <button
-                      type="button"
-                      onClick={onOpenLogin}
-                      className="font-black uppercase tracking-wider text-slate-950 bg-gradient-to-r from-gold-400 to-gold-300 hover:from-gold-300 hover:to-gold-400 px-3.5 py-1.5 rounded-lg cursor-pointer inline-flex items-center gap-1.5 shadow-sm transition"
-                    >
-                      <span>Điểm danh</span>
-                      <ArrowRight className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-              </div>
+              </article>
             ))}
+            {limit < filtered.length && <button className="min-h-11 w-full rounded-lg border border-gold-300/40 font-bold text-gold-300" onClick={() => setLimit(n => n + 8)}>Xem thêm trận đấu ({filtered.length - limit})</button>}
           </div>
         </div>
       </section>

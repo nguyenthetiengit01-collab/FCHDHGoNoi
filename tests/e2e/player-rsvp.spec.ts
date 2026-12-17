@@ -53,6 +53,9 @@ for (const viewport of [
       const status = card.getByRole("status");
 
       await expect(second).toHaveAttribute("aria-pressed", "true");
+      await page.reload();
+      await expect(openSchedule).toHaveAttribute("aria-current", "page");
+      await expect(second).toHaveAttribute("aria-pressed", "true");
       await first.focus();
       await page.keyboard.press("Enter");
       await expect(first).toHaveAttribute("aria-pressed", "true");
@@ -62,6 +65,11 @@ for (const viewport of [
       await expect(status).toContainText("Đã đăng ký có mặt");
 
       await openPersonal.press("Enter");
+      const history = page.getByRole("group", { name: "Lọc lịch sử đóng quỹ" });
+      const unpaid = history.getByRole("button", { name: "Chưa nộp" });
+      await unpaid.click();
+      await expect(unpaid).toHaveAttribute("aria-pressed", "true");
+      await history.getByRole("button", { name: "Tất cả" }).click();
       await expect(first).toHaveAttribute("aria-pressed", "true");
       await expect(going).toHaveAttribute("aria-pressed", "true");
       await second.press("Enter");

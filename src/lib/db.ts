@@ -485,6 +485,7 @@ export function getDb(customDbPath?: string): DatabaseSyncType {
 
   initSchema(db);
   runMigrations(db);
+  initQueryIndexes(db);
   seedInitialDataIfNeeded(db);
 
   dbInstance = db;
@@ -494,6 +495,7 @@ export function getDb(customDbPath?: string): DatabaseSyncType {
 export function initQaDatabaseSchema(db: DatabaseSyncType) {
   initSchema(db);
   runMigrations(db);
+  initQueryIndexes(db);
   for (const [col, def] of [
     ["hometown", "TEXT NOT NULL DEFAULT ''"],
     ["nickname", "TEXT NOT NULL DEFAULT ''"],
@@ -504,6 +506,30 @@ export function initQaDatabaseSchema(db: DatabaseSyncType) {
     if (!hasColumn(db, "players", col)) {
       db.exec(`ALTER TABLE players ADD COLUMN ${col} ${def};`);
     }
+  }
+}
+
+// SQLite startup only. Turso uses scripts/migrations/phase33-query-indexes.sql.
+function initQueryIndexes(db: DatabaseSyncType) {
+  // Legacy databases may contain partial tables. Only index existing columns.
+  if (hasColumn(db, "match_attendances", "player_id")) {
+    db.exec("CREATE INDEX IF NOT EXISTS idx_attendance_player ON match_attendances(player_id);");
+  }
+  if (hasColumn(db, "match_attendances", "match_id") &&
+      hasColumn(db, "match_attendances", "paid") &&
+      hasColumn(db, "match_attendances", "attended") &&
+      hasColumn(db, "match_attendances", "amount")) {
+    db.exec("CREATE INDEX IF NOT EXISTS idx_attendance_receipts ON match_attendances(match_id, paid, attended, amount) WHERE paid <> 0;");
+  }
+  if (hasColumn(db, "club_posts", "published_date")) {
+    db.exec("CREATE INDEX IF NOT EXISTS idx_club_posts_date ON club_posts(published_date);");
+  }
+  if (hasColumn(db, "club_posts", "slug")) {
+    db.exec("CREATE INDEX IF NOT EXISTS idx_club_posts_slug ON club_posts(slug);");
+  }
+  if (hasColumn(db, "sponsors", "is_active") &&
+      hasColumn(db, "sponsors", "sort_order")) {
+    db.exec("CREATE INDEX IF NOT EXISTS idx_sponsors_active_order ON sponsors(is_active, sort_order);");
   }
 }
 
@@ -609,7 +635,9 @@ function initSchema(db: DatabaseSyncType) {
       reading_time TEXT NOT NULL DEFAULT '3 phút đọc',
       paragraphs_json TEXT NOT NULL DEFAULT '[]',
       quote TEXT DEFAULT '',
-      highlights_json TEXT NOT NULL DEFAULT '[]'
+      highlights_json TEXT NOT NULL DEFAULT '[]',
+      event_year TEXT NOT NULL DEFAULT '',
+      tagged_players_json TEXT NOT NULL DEFAULT '[]'
     );
 
     CREATE TABLE IF NOT EXISTS sponsors (
@@ -1512,14 +1540,14 @@ export async function ensureClubPostsReady(db: AsyncDb): Promise<void> {
         paragraphs_json TEXT NOT NULL DEFAULT '[]',
         quote TEXT DEFAULT '',
         highlights_json TEXT NOT NULL DEFAULT '[]',
-        event_year TEXT NOT NULL DEFAULT '2026',
+        event_year TEXT NOT NULL DEFAULT '',
         tagged_players_json TEXT NOT NULL DEFAULT '[]'
       );
     `);
 
     // Thêm các cột mới nếu bảng club_posts đã tồn tại từ trước
     try {
-      await db.exec("ALTER TABLE club_posts ADD COLUMN event_year TEXT NOT NULL DEFAULT '2026';");
+      await db.exec("ALTER TABLE club_posts ADD COLUMN event_year TEXT NOT NULL DEFAULT '';");
     } catch {
       // đã tồn tại
     }
@@ -1611,7 +1639,7 @@ export async function ensureClubPostsReady(db: AsyncDb): Promise<void> {
           JSON.stringify(post.paragraphs || []),
           post.quote || "",
           JSON.stringify(post.highlights || []),
-          post.eventYear || "2026",
+          post.eventYear || "",
           JSON.stringify(post.taggedPlayerNames || []),
         ]
       );
@@ -1792,7 +1820,7 @@ export async function getFullAppData(): Promise<FullAppData> {
           slug: r.slug,
           summary: r.summary,
           publishedDate: r.published_date,
-          eventYear: r.event_year || "2026",
+          eventYear: r.event_year || undefined,
           author: r.author,
           featuredImage: r.featured_image,
           galleryImages: safeJsonParseArray(r.gallery_images_json),

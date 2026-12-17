@@ -456,6 +456,7 @@ export function verifySessionToken(
       typeof payload.playerId !== "number" ||
       !Number.isInteger(payload.playerId) ||
       typeof payload.exp !== "number" ||
+      typeof payload.pwdFingerprint !== "string" || !payload.pwdFingerprint ||
       (payload.accessRole !== "manager" && payload.accessRole !== "player")
     ) {
       return null;
@@ -747,7 +748,7 @@ export function verifyCsrfOrigin(req: NextRequest): boolean {
 
 async function validateActivePlayerSession(
   req: NextRequest,
-  options: { requireManager: boolean; allowPendingPinChange?: boolean }
+  options: { requireManager: boolean; allowPendingPinChange?: boolean; requireMatchingRole?: boolean }
 ): Promise<AuthCheckResult> {
   const session = getAuthSession(req);
   if (!session) {
@@ -773,6 +774,10 @@ async function validateActivePlayerSession(
       status: 401,
       error: "Tài khoản không tồn tại hoặc đã bị ngừng hoạt động.",
     };
+  }
+
+  if (options.requireMatchingRole && session.accessRole !== (player.access_role || "player")) {
+    return { authorized: false, status: 401, error: "Quyền tài khoản đã thay đổi. Vui lòng đăng nhập lại." };
   }
 
   if (options.requireManager && player.access_role !== "manager") {
@@ -817,6 +822,7 @@ export async function requireManagerSession(
 ): Promise<AuthCheckResult> {
   return validateActivePlayerSession(req, {
     requireManager: true,
+    requireMatchingRole: true,
     allowPendingPinChange: false,
   });
 }
@@ -826,10 +832,11 @@ export async function requireManagerSession(
  */
 export async function requirePlayerSession(
   req: NextRequest,
-  options?: { allowPendingPinChange?: boolean }
+  options?: { allowPendingPinChange?: boolean; requireMatchingRole?: boolean }
 ): Promise<AuthCheckResult> {
   return validateActivePlayerSession(req, {
     requireManager: false,
+    requireMatchingRole: options?.requireMatchingRole,
     allowPendingPinChange: options?.allowPendingPinChange,
   });
 }
@@ -871,6 +878,8 @@ export function sanitizeDataForPublic(data: FullAppData): FullAppData {
   return {
     settings: {
       ...data.settings,
+      bank_account_no: "",
+      bank_account_name: "",
       tournament_fund_note: "", // Ẩn ghi chú nội bộ
     },
     players: data.players.map((p) => ({
@@ -882,13 +891,16 @@ export function sanitizeDataForPublic(data: FullAppData): FullAppData {
       gallery_urls: [],
       access_role: "player" as const,
     })),
-    matches: data.matches,
-    attendances: data.attendances,
+    matches: data.matches.map(m => ({ ...m, payer_name: "", notes: "" })),
+    attendances: data.attendances.map(({ id, match_id, player_id, rsvp_status, attended }) => ({
+      id, match_id, player_id, rsvp_status, attended,
+      paid: 0, amount: 0, walk_in: 0, collected_by: "", note: "",
+    })),
     otherIncomes: [], // Ẩn sổ chi tiết từng khoản ngoài
     expenses: [], // Ẩn sổ chứng từ chi tiêu chi tiết
     summary: data.summary,
     posts: data.posts,
-    sponsors: data.sponsors,
+    sponsors: data.sponsors?.filter(sp => sp.is_active).map(sp => ({ ...sp, note: "" })),
   };
 }
 
@@ -932,6 +944,6 @@ export function sanitizeDataForPlayer(
     expenses: data.expenses,
     summary: data.summary,
     posts: data.posts,
-    sponsors: data.sponsors,
+    sponsors: data.sponsors?.filter(sp => sp.is_active).map(sp => ({ ...sp, note: "" })),
   };
 }

@@ -1,7 +1,7 @@
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getPublicPlayerProfileByIdOrJersey } from "@/lib/publicHome";
+import { getPublicPlayerProfileByIdOrJersey, getPublicTeammates } from "@/lib/publicHome";
 import { getPlayerPositionBadge, getPlayerHamlet, getPlayerProfileImage } from "@/lib/athleteProfile";
 import { PlayerProfileClient } from "@/components/PlayerProfileClient";
 import { ArrowLeft, UserX } from "lucide-react";
@@ -42,6 +42,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     title,
     description,
+    alternates: { canonical: `/cau-thu/${player.id}` },
     openGraph: {
       title,
       description,
@@ -111,14 +112,14 @@ export default async function CauThuProfilePage({ params }: PageProps) {
     pin_code: "",
     notes: "",
   };
-  const safeAllPlayers = [safePlayer];
+  const teammates = await getPublicTeammates(player.id);
 
   return (
     <PlayerProfileClient
       player={safePlayer}
       attendances={attendances}
       matches={matches}
-      allPlayers={safeAllPlayers}
+      teammates={teammates}
     />
   );
 }

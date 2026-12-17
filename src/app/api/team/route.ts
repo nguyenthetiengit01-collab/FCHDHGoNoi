@@ -1966,7 +1966,8 @@ export async function POST(req: NextRequest) {
               .map((h) => h.trim())
               .filter(Boolean);
 
-        const finalYear = String(eventYear || event_year || "2026").trim() || "2026";
+        const suppliedYear = String(eventYear || event_year || "").trim();
+        const finalYear = /^\d{4}$/.test(suppliedYear) ? suppliedYear : "";
         const rawTagged = Array.isArray(taggedPlayerNames)
           ? taggedPlayerNames
           : Array.isArray(tagged_players)

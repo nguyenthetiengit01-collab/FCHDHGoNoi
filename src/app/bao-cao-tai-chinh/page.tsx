@@ -1,5 +1,6 @@
 "use client";
 
+import { ClubLogo } from "@/components/ClubLogo";
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -18,7 +19,6 @@ import {
   Trophy,
   Wallet,
 } from "lucide-react";
-import { OFFICIAL_LOGO_URL } from "@/types/app";
 import { formatDateVN, formatShortVND, formatVND } from "@/lib/format";
 import { formatMonthLabelVN } from "@/lib/dashboardIntelligence";
 import type { PublicFinancialReportResponse } from "@/lib/publicFinancialReport";
@@ -132,9 +132,7 @@ export default function PublicFinancialReportPage() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <Link href="/" className="flex items-center gap-3 min-w-0 group">
             <div className="h-10 w-10 rounded-full overflow-hidden border border-gold-500/60 bg-white shrink-0">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={OFFICIAL_LOGO_URL}
+              <ClubLogo
                 alt="Logo FC HĐH Gò Nổi tại TP.HCM"
                 className="h-full w-full object-contain"
               />

@@ -18,7 +18,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import type { FullAppData, MutateActionFn, AuthSession } from "@/types/app";
-import { formatVND, formatDateVN } from "@/lib/format";
+import { formatVND, formatDateVN, normalizeRosterTerm } from "@/lib/format";
 import {
   type CollectionDraftState,
   getEffectiveAttendance,
@@ -192,7 +192,7 @@ export function CollectionTab({
 
   // Danh sách hiển thị sau khi lọc tìm kiếm / trạng thái (không ảnh hưởng totals)
   const visiblePlayers = useMemo(() => {
-    const q = playerSearch.trim().toLowerCase();
+    const q = normalizeRosterTerm(playerSearch).replace(/^#/, "");
     return participatingPlayers.filter((p) => {
       const eff = getPlayerEffective(p.id);
       if (statusFilter === "paid" && eff.paid !== 1) return false;
@@ -202,8 +202,8 @@ export function CollectionTab({
 
       if (!q) return true;
       return (
-        p.full_name.toLowerCase().includes(q) ||
-        p.short_name.toLowerCase().includes(q) ||
+        normalizeRosterTerm(p.full_name).includes(q) ||
+        normalizeRosterTerm(p.short_name).includes(q) ||
         String(p.jersey_number ?? "").includes(q)
       );
     });
@@ -396,20 +396,16 @@ export function CollectionTab({
       {/* Header Khu Vực Thu Tiền Trận (Chỉ dành cho Ban Quản Lý) */}
       <Card className="space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5 [overflow-wrap:anywhere]">
             <Badge variant="navy" className="gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5 text-gold-500" />
-              <span>
-                Phân hệ Thu Tiền Trận — Ban Quản Lý (
-                {managers.map((m) => m.short_name).join(", ")})
-              </span>
+              <span>Ban Quản Lý</span>
             </Badge>
             <h2 className="text-lg sm:text-xl font-extrabold text-ink-primary tracking-tight">
               Thu Tiền Trận Nhanh — {activeMatch.label}
             </h2>
             <p className="text-xs text-slate-600">
-              {formatDateVN(activeMatch.match_date)} • {activeMatch.venue} • Thao tác tức thì, bấm{" "}
-              <strong>Lưu Phiếu Thu</strong> để đồng bộ nguyên tử lên máy chủ.
+              {formatDateVN(activeMatch.match_date)} • {activeMatch.venue}
             </p>
           </div>
 
@@ -450,25 +446,32 @@ export function CollectionTab({
           </div>
         </div>
 
-        {/* 4 Chỉ số nhanh của trận đang thu (Phản ánh trực tiếp nháp hiện tại) */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <StatCard
-            label="Danh sách tham gia"
-            value={`${participatingPlayers.length} cầu thủ`}
-            hint={`Định mức: ${formatVND(activeMatch.fee_per_player)}/người`}
-            accent="navy"
-          />
-          <StatCard
-            label={`Đã thu (${totals.totalPaidCount} người)`}
-            value={formatVND(totals.totalCollected)}
-            hint="Theo nháp & dữ liệu hiện tại"
-            accent="emerald"
-          />
+        <div className="rounded-lg bg-navy-950 p-4 text-white">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <span className="text-sm font-bold tabular-nums">
+              Đã nộp {totals.totalPaidCount}/{participatingPlayers.length} người
+            </span>
+            <strong className="text-xl tabular-nums text-gold-300">{formatVND(totals.totalCollected)}</strong>
+          </div>
+          {participatingPlayers.length > 0 && (
+            <progress
+              aria-label="Tỷ lệ người đã nộp tiền trận"
+              className="mt-2 block h-2 w-full accent-emerald-500"
+              value={totals.totalPaidCount}
+              max={participatingPlayers.length}
+            />
+          )}
+          <p className="mt-2 text-xs text-slate-300">
+            {dirtyCount > 0 ? "Đang tính cả thay đổi chưa lưu. Bấm Lưu phiếu thu để ghi nhận." : "Số liệu theo phiếu thu đã lưu."}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <StatCard
             label="Chưa nộp tiền trận"
             value={`${totals.totalUnpaidCount} người`}
             hint={
-              totals.totalUnpaidCount > 0
+              participatingPlayers.length === 0 ? "Chưa có người tham gia" : totals.totalUnpaidCount > 0
                 ? "Cần đối chiếu & thu thêm"
                 : "Đã hoàn tất thu trận này"
             }
@@ -477,7 +480,7 @@ export function CollectionTab({
           <StatCard
             label={`Tiền sân (${activeMatch.venue})`}
             value={formatVND(activeMatch.pitch_cost)}
-            hint={`Người chi: ${activeMatch.payer_name || "Tiếng"}`}
+            hint={`Người chi: ${activeMatch.payer_name || "Chưa ghi nhận"}`}
             accent="rose"
           />
         </div>
@@ -630,6 +633,7 @@ export function CollectionTab({
                   <button
                     key={item.key}
                     type="button"
+                    aria-pressed={statusFilter === item.key}
                     onClick={() => setStatusFilter(item.key)}
                     className={`min-h-11 md:min-h-9 px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${
                       statusFilter === item.key

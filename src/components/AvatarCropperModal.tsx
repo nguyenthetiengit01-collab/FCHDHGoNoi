@@ -159,7 +159,9 @@ export function AvatarCropperModal({
     setImgError("");
     resetTransform();
 
-    loadImageElement(activeSource)
+    // The preview reuses img.src, so keep this URL alive for the whole edit.
+    const previewSrc = typeof activeSource === "string" ? activeSource : URL.createObjectURL(activeSource);
+    loadImageElement(previewSrc)
       .then((img) => {
         if (!active) return;
         setLoadedImg(img);
@@ -174,6 +176,7 @@ export function AvatarCropperModal({
 
     return () => {
       active = false;
+      if (typeof activeSource !== "string") URL.revokeObjectURL(previewSrc);
     };
   }, [isOpen, activeSource, resetTransform]);
 

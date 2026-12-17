@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { CLUB_ACTIVITIES_POSTS } from "@/data/clubActivities";
-import { getFullAppData } from "@/lib/db";
+import { getAsyncDb } from "@/lib/db";
 import { PUBLIC_STATIC_ROUTES, SITE_URL } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
@@ -15,12 +15,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: route.priority,
   }));
 
-  let posts = CLUB_ACTIVITIES_POSTS;
+  let posts: { id: string; publishedDate: string }[] = CLUB_ACTIVITIES_POSTS;
   try {
-    const data = await getFullAppData();
-    if (Array.isArray(data.posts) && data.posts.length > 0) {
-      posts = data.posts;
-    }
+    const rows = await getAsyncDb().query<{ id: string; publishedDate: string }>(
+      "SELECT id, published_date AS publishedDate FROM club_posts ORDER BY published_date DESC, rowid DESC"
+    );
+    if (rows.length) posts = rows;
   } catch {
     // Fallback to static posts when DB is unreachable during build
   }
