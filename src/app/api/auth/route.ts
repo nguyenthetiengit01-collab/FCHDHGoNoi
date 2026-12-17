@@ -1,3 +1,4 @@
+import { privateResponse } from "@/lib/privateResponse";
 import { NextRequest, NextResponse } from "next/server";
 import {
   AUTH_PLAYER_PROFILE_COLUMNS,
@@ -21,6 +22,10 @@ import type { Player } from "@/types/app";
  * Lấy thông tin phiên làm việc hiện tại và kiểm tra tính hợp lệ
  */
 export async function GET(req: NextRequest) {
+  return privateResponse(await handleGET(req));
+}
+
+async function handleGET(req: NextRequest) {
   try {
     try {
       getAuthSecret();
@@ -98,6 +103,10 @@ export async function GET(req: NextRequest) {
  * Xử lý đăng nhập và đăng xuất an toàn với chuẩn chống Brute-force và Session Timeout
  */
 export async function POST(req: NextRequest) {
+  return privateResponse(await handlePOST(req));
+}
+
+async function handlePOST(req: NextRequest) {
   try {
     if (!verifyCsrfOrigin(req)) {
       return NextResponse.json(

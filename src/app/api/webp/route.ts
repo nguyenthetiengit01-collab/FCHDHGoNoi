@@ -1,3 +1,4 @@
+import { privateResponse } from "@/lib/privateResponse";
 import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import { requirePlayerSession, verifyCsrfOrigin } from "@/lib/auth";
@@ -11,6 +12,10 @@ function clampInt(raw: FormDataEntryValue | null, fallback: number, min: number,
 }
 
 export async function POST(req: NextRequest) {
+  return privateResponse(await handlePOST(req));
+}
+
+async function handlePOST(req: NextRequest) {
   try {
     if (!verifyCsrfOrigin(req)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
     const auth = await requirePlayerSession(req, { requireMatchingRole: true });
