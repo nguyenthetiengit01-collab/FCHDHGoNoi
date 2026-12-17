@@ -14,8 +14,8 @@ import {
   type SponsorTier,
   type TeamSettings,
 } from "@/types/app";
-import { isDataImageUri, isSafeMediaUrl, type MediaEntityType } from "@/lib/media/validation";
-import { getLegacyPlayerPhotoVersion } from "@/lib/media/legacyPlayerPhoto";
+import { toPublicMediaSrc } from "./media/publicSource";
+export { toPublicMediaSrc };
 
 function safeParseStringArray(raw: string | null | undefined): string[] {
   if (!raw) return [];
@@ -27,30 +27,6 @@ function safeParseStringArray(raw: string | null | undefined): string[] {
   } catch {
     return [];
   }
-}
-
-export function toPublicMediaSrc(
-  rawValue: string | null | undefined,
-  ref: {
-    entity: MediaEntityType;
-    id: number | string;
-    field: "avatar" | "profile" | "featured" | "logo" | "banner" | "gallery";
-    index?: number;
-  }
-): string {
-  if (!rawValue || typeof rawValue !== "string") return "";
-  const trimmed = rawValue.trim();
-  if (!trimmed) return "";
-
-  if (isDataImageUri(trimmed)) {
-    const encodedId = encodeURIComponent(String(ref.id));
-    const version = ref.entity === "player" ? `&v=${getLegacyPlayerPhotoVersion(trimmed)}` : "";
-    if (ref.field === "gallery" && typeof ref.index === "number" && Number.isInteger(ref.index) && ref.index >= 0) {
-      return `/api/media/legacy?entity=${ref.entity}&id=${encodedId}&field=gallery&index=${ref.index}${version}`;
-    }
-    return `/api/media/legacy?entity=${ref.entity}&id=${encodedId}&field=${ref.field}${version}`;
-  }
-  return isSafeMediaUrl(trimmed) ? trimmed : "";
 }
 
 export function toPublicGalleryArray(
@@ -425,10 +401,13 @@ export async function getPublicSponsors(directoryOnly = false): Promise<Sponsor[
         is_active: number;
         sort_order: number;
       }>(
-        `SELECT id, name, tier, logo_url, website_url, description, is_active, sort_order,
+        `SELECT id, name, tier, website_url, description, is_active, sort_order,
+                CASE WHEN logo_url LIKE 'data:image/%'
+                     THEN '/api/media/legacy?entity=sponsor&id=' || id || '&field=logo'
+                     ELSE logo_url END AS logo_url,
                 ${directoryOnly
                   ? "NULL AS banner_url, NULL AS start_date, NULL AS end_date, NULL AS display_positions_json"
-                  : "banner_url, start_date, end_date, display_positions_json"}
+                  : `CASE WHEN banner_url LIKE 'data:image/%' THEN '/api/media/legacy?entity=sponsor&id=' || id || '&field=banner' ELSE banner_url END AS banner_url, start_date, end_date, display_positions_json`}
          FROM sponsors WHERE is_active = 1
          ORDER BY sort_order ASC, id ASC`
       );

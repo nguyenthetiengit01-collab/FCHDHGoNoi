@@ -422,7 +422,14 @@ describe("Phase 1 – Security Hardening Suite", () => {
     });
 
     it("GET /api/team returns sanitized public data for unauthenticated guest", async () => {
-      vi.spyOn(dbModule, "getFullAppData").mockResolvedValueOnce(mockFullAppData);
+      const inline = "data:image/webp;base64," + "A".repeat(100000);
+      const fixture = {
+        ...mockFullAppData,
+        players: [{ ...mockPlayer, avatar_url: inline, profile_image_url: inline }],
+        sponsors: [{ id: 3, name: "QA", tier: "partner" as const, logo_url: inline,
+          banner_url: inline, is_active: true, sort_order: 1 }],
+      };
+      vi.spyOn(dbModule, "getFullAppData").mockResolvedValueOnce(fixture);
 
       const req = new NextRequest("https://fchdhgonoi.vercel.app/api/team");
       const res = await handleTeamGet(req);
@@ -431,6 +438,12 @@ describe("Phase 1 – Security Hardening Suite", () => {
       expect(res.headers.get("cache-control")).toContain("no-store");
       const data = await res.json();
 
+      expect(JSON.stringify(data)).not.toContain("data:image/");
+      expect(data.players[0].avatar_url).toContain("field=avatar&v=");
+      expect(data.players[0].profile_image_url).toContain("field=profile&v=");
+      expect(data.sponsors[0].logo_url).toContain("entity=sponsor&id=3&field=logo");
+      expect(data.sponsors[0].banner_url).toContain("entity=sponsor&id=3&field=banner");
+      expect(fixture.players[0].avatar_url).toBe(inline);
       // Check all returned players have masked phone, no pin_code property, no notes
       for (const p of data.players) {
         expect(p.phone).toBe("");
