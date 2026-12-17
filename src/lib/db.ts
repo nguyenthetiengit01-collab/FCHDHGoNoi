@@ -564,7 +564,7 @@ function initSchema(db: DatabaseSyncType) {
       role TEXT NOT NULL DEFAULT 'Thành viên',
       access_role TEXT NOT NULL DEFAULT 'player',
       username TEXT NOT NULL DEFAULT '',
-      pin_code TEXT NOT NULL DEFAULT '1234',
+      pin_code TEXT NOT NULL DEFAULT '',
       must_change_pin INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'Đang sinh hoạt',
       notes TEXT NOT NULL DEFAULT ''
@@ -724,7 +724,7 @@ function runMigrations(db: DatabaseSyncType) {
   }
   if (!hasColumn(db, "players", "pin_code")) {
     db.exec(
-      `ALTER TABLE players ADD COLUMN pin_code TEXT NOT NULL DEFAULT '1234';`
+      `ALTER TABLE players ADD COLUMN pin_code TEXT NOT NULL DEFAULT '';`
     );
   }
   if (!hasColumn(db, "players", "birth_year")) {
@@ -1245,7 +1245,7 @@ export async function seedAsyncInitialDataIfNeeded(
       const picIdx = (idx % 14) + 1;
       const res = await tx.run(
         `INSERT INTO players (code_order, full_name, short_name, jersey_number, position, phone, birth_year, avatar_url, bio, role, access_role, pin_code, status, notes)
-         VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, '1234', 'Đang sinh hoạt', '')`,
+         VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, '', 'Đang sinh hoạt', '')`,
         [
           p.code_order,
           p.full_name,
@@ -1401,7 +1401,7 @@ export function seedInitialDataIfNeeded(db: DatabaseSyncType, forceReset = false
 
     const insertPlayer = db.prepare(`
       INSERT INTO players (code_order, full_name, short_name, jersey_number, position, phone, birth_year, avatar_url, bio, role, access_role, pin_code, status, notes)
-      VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, '1234', 'Đang sinh hoạt', '')
+      VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, '', 'Đang sinh hoạt', '')
     `);
 
     const playerIdByName = new Map<string, number>();

@@ -17,6 +17,7 @@ import {
   hashPassword,
   verifyPassword,
   validatePasswordStrength,
+  unissuedPinHash,
   createSessionToken,
   requiresMandatoryPinChange,
   SESSION_COOKIE_NAME,
@@ -537,6 +538,10 @@ export async function POST(req: NextRequest) {
           if (conv) webpGallery.push(conv);
         }
 
+        const rawPin = String(pin_code ?? "").trim();
+        if (rawPin && (rawPin.startsWith("scrypt$") || !validatePasswordStrength(rawPin).valid)) {
+          return NextResponse.json({ error: "PIN tạm không hợp lệ. Hãy chọn mã riêng từ 6 đến 128 ký tự." }, { status: 400 });
+        }
         if (id) {
           const existing = await db.queryOne<{
             pin_code: string;
@@ -547,11 +552,6 @@ export async function POST(req: NextRequest) {
             "SELECT pin_code, gallery_urls_json, profile_image_url, status FROM players WHERE id = ?",
             [Number(id)]
           );
-          const rawPin = String(pin_code || "").trim();
-          let finalPin = existing?.pin_code || "1234";
-          if (rawPin) {
-            finalPin = rawPin.startsWith("scrypt$") ? rawPin : hashPassword(rawPin);
-          }
           const finalGalleryJson =
             gallery_urls !== undefined
               ? JSON.stringify(webpGallery)
@@ -565,7 +565,8 @@ export async function POST(req: NextRequest) {
             `UPDATE players
             SET code_order = ?, full_name = ?, short_name = ?, jersey_number = ?,
                 position = ?, phone = ?, birth_year = ?, avatar_url = ?, profile_image_url = ?, bio = ?,
-                role = ?, access_role = ?, pin_code = ?, status = ?, notes = ?,
+                role = ?, access_role = ?, pin_code = COALESCE(?, pin_code),
+                must_change_pin = CASE WHEN ? = 1 THEN 1 ELSE must_change_pin END, status = ?, notes = ?,
                 hometown = ?, nickname = ?, playing_style = ?, gallery_urls_json = ?
             WHERE id = ?`,
             [
@@ -585,7 +586,8 @@ export async function POST(req: NextRequest) {
               typeof bio === "string" ? bio : typeof payload.bio === "string" ? payload.bio : "",
               role || "Thành viên",
               access_role === "manager" ? "manager" : "player",
-              finalPin,
+              rawPin ? hashPassword(rawPin) : null,
+              rawPin ? 1 : 0,
               status || "Đang sinh hoạt",
               notes || "",
               String(hometown || "").trim(),
@@ -615,10 +617,10 @@ export async function POST(req: NextRequest) {
           const res = await db.run(
             `INSERT INTO players (
               code_order, full_name, short_name, jersey_number,
-              position, phone, birth_year, avatar_url, profile_image_url, bio, role, access_role, pin_code, status, notes,
+              position, phone, birth_year, avatar_url, profile_image_url, bio, role, access_role, pin_code, must_change_pin, status, notes,
               hometown, nickname, playing_style, gallery_urls_json
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
             [
               nextOrder,
               cleanName,
@@ -636,9 +638,7 @@ export async function POST(req: NextRequest) {
               typeof bio === "string" ? bio : typeof payload.bio === "string" ? payload.bio : "",
               role || "Thành viên",
               access_role === "manager" ? "manager" : "player",
-              String(pin_code || "1234").trim().startsWith("scrypt$")
-                ? String(pin_code || "1234").trim()
-                : hashPassword(String(pin_code || "1234").trim()),
+              rawPin ? hashPassword(rawPin) : unissuedPinHash(),
               status || "Đang sinh hoạt",
               notes || "",
               String(hometown || "").trim(),
@@ -804,7 +804,7 @@ export async function POST(req: NextRequest) {
             { status: 404 }
           );
         }
-        if (!verifyPassword(providedOldPin, row.pin_code || "1234")) {
+        if (!row.pin_code || providedOldPin === "1234" || !verifyPassword(providedOldPin, row.pin_code)) {
           return NextResponse.json(
             { error: "Mật khẩu hiện tại không đúng. Vui lòng kiểm tra lại hoặc liên hệ Ban Quản Lý." },
             { status: 400 }
@@ -884,7 +884,10 @@ export async function POST(req: NextRequest) {
       // Ban quản lý reset mật khẩu giúp cầu thủ
       case "reset_player_password": {
         const { player_id, new_pin } = payload;
-        const cleanPin = String(new_pin || "1234").trim() || "1234";
+        const cleanPin = String(new_pin ?? "").trim();
+        if (cleanPin.startsWith("scrypt$") || !validatePasswordStrength(cleanPin).valid) {
+          return NextResponse.json({ error: "PIN tạm không hợp lệ." }, { status: 400 });
+        }
         const hashedPin = hashPassword(cleanPin);
         await db.run(
           "UPDATE players SET pin_code = ?, must_change_pin = 1 WHERE id = ?",
@@ -1553,13 +1556,14 @@ export async function POST(req: NextRequest) {
           const res = await db.run(
             `INSERT INTO players (
               code_order, full_name, short_name, jersey_number,
-              position, phone, role, access_role, pin_code, status, notes
+              position, phone, role, access_role, pin_code, must_change_pin, status, notes
             )
-            VALUES (?, ?, ?, NULL, 'Đa năng', '', 'Thành viên', 'player', '1234', 'Đang sinh hoạt', 'Bổ sung trực tiếp tại sân')`,
+            VALUES (?, ?, ?, NULL, 'Đa năng', '', 'Thành viên', 'player', ?, 1, 'Đang sinh hoạt', 'Bổ sung trực tiếp tại sân')`,
             [
               ((maxRow?.maxOrder ?? 0) + 1),
               cleanName,
               derivedShort,
+              unissuedPinHash(),
             ]
           );
           targetPlayerId = Number(res.lastInsertRowid);

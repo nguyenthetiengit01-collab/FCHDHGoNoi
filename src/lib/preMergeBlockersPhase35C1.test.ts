@@ -405,7 +405,8 @@ describe("Phase 3.5C.1 Pre-Merge Blockers Remediation", () => {
       expect(byName.get("Phạm Hoàng Dũng")?.must_change_pin).toBe(1);
 
       const newPlayer = byName.get("Võ Thành Em")!;
-      expect(isDefaultPassword(newPlayer.pin_code)).toBe(true);
+      expect(newPlayer.pin_code).toMatch(/^scrypt\$/);
+      expect(isDefaultPassword(newPlayer.pin_code)).toBe(false);
       expect(newPlayer.must_change_pin).toBe(1);
 
       const fb = (await db.query<{ player_id: number | null; player_name_snapshot: string; replied_by_player_id: number | null }>(

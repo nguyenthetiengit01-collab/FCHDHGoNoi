@@ -6,6 +6,7 @@ import {
   createSessionToken,
   getAuthSecret,
   getAuthSession,
+  isDefaultPassword,
   getPasswordFingerprint,
   requiresMandatoryPinChange,
   SESSION_COOKIE_NAME,
@@ -50,7 +51,7 @@ export async function GET(req: NextRequest) {
         [session.playerId]
       )) || undefined;
 
-    if (!playerRow || playerRow.status === "inactive" || session.accessRole !== (playerRow.access_role || "player")) {
+    if (!playerRow || playerRow.status === "inactive" || isDefaultPassword(playerRow.pin_code) || session.accessRole !== (playerRow.access_role || "player")) {
       const res = NextResponse.json({ authenticated: false, player: null });
       res.cookies.delete(SESSION_COOKIE_NAME);
       return res;
@@ -162,7 +163,7 @@ export async function POST(req: NextRequest) {
           [playerId]
         )) || undefined;
 
-      if (!playerRow || playerRow.status === "inactive") {
+      if (!playerRow || playerRow.status === "inactive" || isDefaultPassword(playerRow.pin_code)) {
         return NextResponse.json(
           { success: false, error: "Không tìm thấy hồ sơ cầu thủ" },
           { status: 404 }

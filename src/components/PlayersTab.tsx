@@ -98,6 +98,7 @@ export function PlayersTab({
   const [filterStatus, setFilterStatus] = useState<string>("Tất cả");
   const [pendingConfirm, setPendingConfirm] = useState<{
     kind: "reset_pin" | "delete";
+    temporaryPin?: string;
     player: Player;
   } | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -124,7 +125,7 @@ export function PlayersTab({
   const [profileWebpInfo, setProfileWebpInfo] = useState("");
   const [role, setRole] = useState("Thành viên");
   const [accessRole, setAccessRole] = useState<"manager" | "player">("player");
-  const [pinCode, setPinCode] = useState("1234");
+  const [pinCode, setPinCode] = useState("");
   const [status, setStatus] = useState("Đang sinh hoạt");
   const [notes, setNotes] = useState("");
   const [hometown, setHometown] = useState("Điện Quang");
@@ -170,7 +171,7 @@ export function PlayersTab({
     setProfileWebpInfo("");
     setRole("Thành viên");
     setAccessRole("player");
-    setPinCode("1234");
+    setPinCode(crypto.randomUUID().replaceAll("-", "").slice(0, 12));
     setStatus("Đang sinh hoạt");
     setNotes("");
     setHometown("Điện Quang");
@@ -327,7 +328,7 @@ export function PlayersTab({
 
   function handleResetPassword(p: Player) {
     if (!isManager) return;
-    setPendingConfirm({ kind: "reset_pin", player: p });
+    setPendingConfirm({ kind: "reset_pin", player: p, temporaryPin: crypto.randomUUID().replaceAll("-", "").slice(0, 12) });
   }
 
   async function handleChangeOwnPassword(e: React.FormEvent) {
@@ -834,7 +835,7 @@ export function PlayersTab({
                           type="button"
                           onClick={() => handleResetPassword(p)}
                           className="inline-flex items-center gap-1 min-h-11 md:min-h-8 rounded-md bg-slate-100 hover:bg-amber-100 border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:text-amber-900 transition"
-                          title="Đặt lại mật khẩu mặc định (1234)"
+                          title="Cấp PIN tạm riêng"
                         >
                           <KeyRound className="h-3 w-3 text-slate-500" />
                           <span>Reset PIN</span>
@@ -893,7 +894,7 @@ export function PlayersTab({
                       <button
                         type="button"
                         onClick={() => handleResetPassword(p)}
-                        title={`Reset mật khẩu của ${p.full_name} về 1234`}
+                        title={`Cấp PIN tạm cho ${p.full_name}`}
                         className="inline-flex items-center gap-1 min-h-11 md:min-h-8 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100 cursor-pointer"
                       >
                         <RotateCcw className="h-3 w-3" aria-hidden="true" />
@@ -1238,7 +1239,7 @@ export function PlayersTab({
                       id="player-pin"
                       name="pin_code"
                       type="text"
-                      placeholder={editingPlayer ? "Để trống để giữ nguyên mật khẩu hiện tại" : "Mặc định 1234"}
+                      placeholder={editingPlayer ? "Để trống để giữ nguyên mật khẩu hiện tại" : "Để trống để khóa đăng nhập"}
                       value={pinCode}
                       onChange={(e) => setPinCode(e.target.value)}
                       className="form-input !pl-9"
@@ -1513,7 +1514,7 @@ export function PlayersTab({
             if (target.kind === "reset_pin") {
               await onMutate("reset_player_password", {
                 player_id: target.player.id,
-                new_pin: "1234",
+                new_pin: target.temporaryPin,
               });
             } else {
               await onMutate("delete_player", { id: target.player.id });
@@ -1529,7 +1530,7 @@ export function PlayersTab({
         }
         description={
           pendingConfirm?.kind === "reset_pin"
-            ? `Ban Quản Lý xác nhận đặt lại mật khẩu (PIN) của cầu thủ "${pendingConfirm.player.full_name}" về mặc định "1234"?`
+            ? `PIN tạm cho ${pendingConfirm.player.full_name} là ${pendingConfirm.temporaryPin}. Ghi lại mã trước khi xác nhận. Chỉ gửi riêng sau khi xác minh người nhận. Cầu thủ phải đổi PIN khi đăng nhập.`
             : pendingConfirm
               ? `Bạn có chắc muốn xoá hồ sơ cầu thủ "${pendingConfirm.player.full_name}" khỏi danh sách đội bóng?`
               : ""

@@ -124,6 +124,11 @@ export interface SessionPayload {
  * Băm mật khẩu một chiều an toàn bằng Scrypt và Salt ngẫu nhiên 16 bytes
  * Định dạng lưu trữ: scrypt$<saltHex>$<derivedKeyHex>
  */
+// No shared credential for imported or walk-in accounts. A manager must issue a PIN.
+export function unissuedPinHash(): string {
+  return hashPassword(crypto.randomBytes(32).toString("base64url"));
+}
+
 export function hashPassword(password: string): string {
   const clean = String(password || "").trim();
   const salt = crypto.randomBytes(16).toString("hex");
@@ -638,10 +643,10 @@ export async function verifyCredentials(
     [matched.id]
   );
 
-  const storedPinOrHash = pinRow?.pin_code || "1234";
+  const storedPinOrHash = pinRow?.pin_code || "";
   const isMatch = verifyPassword(cleanPin, storedPinOrHash);
 
-  if (!isMatch) {
+  if (!isMatch || !storedPinOrHash || cleanPin === "1234") {
     // Nếu tài khoản vẫn đang dùng plaintext PIN cũ, chạy thêm dummy Scrypt để tránh short-circuit qua SHA-256 nhanh
     if (needsRehash(storedPinOrHash)) {
       runDummyScryptVerification(cleanPin, "legacy_wrong_pin");
@@ -661,9 +666,10 @@ export async function verifyCredentials(
   if (needsRehash(storedPinOrHash)) {
     try {
       const secureHash = hashPassword(cleanPin);
-      await db.run("UPDATE players SET pin_code = ? WHERE id = ?", [
+      await db.run("UPDATE players SET pin_code = ? WHERE id = ? AND pin_code = ?", [
         secureHash,
         matched.id,
+        storedPinOrHash,
       ]);
       finalPinCode = secureHash;
     } catch (err) {
@@ -678,7 +684,7 @@ export async function verifyCredentials(
       [matched.id]
     )) || undefined;
 
-  if (!hydratedPlayer) {
+  if (!hydratedPlayer || hydratedPlayer.status === "inactive" || hydratedPlayer.pin_code !== finalPinCode) {
     return {
       success: false,
       status: 401,
@@ -799,6 +805,10 @@ async function validateActivePlayerSession(
           "Phiên đăng nhập đã hết hạn do mật khẩu đã thay đổi. Vui lòng đăng nhập lại.",
       };
     }
+  }
+
+  if (options.allowPendingPinChange && isDefaultPassword(player.pin_code)) {
+    return { authorized: false, status: 401, error: "Liên hệ Ban Quản Lý để cấp PIN riêng." };
   }
 
   if (!options.allowPendingPinChange && requiresMandatoryPinChange(player)) {

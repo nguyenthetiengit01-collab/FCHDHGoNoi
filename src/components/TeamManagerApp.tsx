@@ -326,7 +326,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
           showToast("Đã cập nhật tên đăng nhập thành công!");
         }
       } else if (action === "reset_player_password") {
-        showToast("Đã reset mật khẩu cầu thủ về mặc định (1234)!");
+        showToast("Đã cấp PIN tạm. Cầu thủ cần đổi PIN khi đăng nhập.");
       } else if (action === "upsert_club_post") {
         showToast("Đã đăng / cập nhật bài viết CLB (Ảnh chuẩn WebP)!");
       } else if (action === "delete_club_post") {
