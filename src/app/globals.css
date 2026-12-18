@@ -573,3 +573,53 @@ dialog.lightbox-dialog::backdrop {
 }
 
 
+
+/* Club colours for screens. Keep paper reports and forced colours intact. */
+@media screen and (forced-colors: none) {
+  :root {
+    --color-navy-950: #061932;
+    --color-navy-900: #0a2750;
+    --color-navy-850: #0b2d58;
+    --color-navy-800: #103665;
+    --color-navy-700: #12447e;
+    --color-gold-400: #ffdc35;
+    --color-surface-page: #f4f8ff;
+    --color-ink-muted: #52647b;
+    --color-surface-dark: var(--color-navy-900);
+    --color-surface-dark-elevated: var(--color-navy-800);
+    --color-ink-on-dark-muted: #b9cde5;
+    --color-line-on-dark: rgb(208 231 255 / 22%);
+  }
+
+  #banner-hero {
+    background-image:
+      radial-gradient(ellipse at 95% 95%, #b6f3e6, transparent 48%),
+      linear-gradient(116deg, #fffdf6, #f4faff 48%, #c8e5ff);
+  }
+
+  #banner-hero h1 span:last-child {
+    padding-bottom: 0.08em;
+    background: linear-gradient(104deg, #ffdf79, #d4af37) left bottom / 100% 0.085em no-repeat;
+  }
+
+  .app-header,
+  [data-club-portal] header.fixed {
+    background-image: linear-gradient(105deg, #0b2447, #10458a 72%, #096278);
+    box-shadow: inset 0 -1px rgb(253 224 71 / 36%);
+  }
+
+  #match-center {
+    background-image: linear-gradient(110deg, #0b2447, #124882 65%, #076460);
+  }
+
+  #squad-section,
+  #gallery {
+    background-image: linear-gradient(#e1f6ff, #fbfdff 24rem);
+  }
+
+  .ds-card,
+  .ds-table-wrap {
+    border-color: #c9dbef;
+    box-shadow: 0 5px 18px rgb(11 36 71 / 7%);
+  }
+}
