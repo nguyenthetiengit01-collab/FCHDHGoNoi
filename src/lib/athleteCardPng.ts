@@ -17,23 +17,33 @@ async function loadPhoto(url: string) {
   const image = new Image();
   image.crossOrigin = "anonymous";
   image.src = url;
-  await image.decode();
+  try {
+    await image.decode();
+  } catch {
+    // Some decoders reject decode() even for a loadable image.
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error("Card image unavailable"));
+      image.src = url;
+    });
+  }
   return image;
 }
 
 const colors = { GK: "#6ee7b7", DF: "#93c5fd", MF: "#fcd34d", FW: "#fda4af", ĐN: "#d8b4fe" };
 
 export async function renderAthleteCard(card: CardDetails, src: string, cover: boolean) {
-  const family = getComputedStyle(document.body).getPropertyValue("--font-display").trim() || "Arial";
+  let family = getComputedStyle(document.body).getPropertyValue("--font-display").trim() || "Arial";
   const [logo, photo] = await Promise.all([
     loadPhoto(OFFICIAL_LOGO_URL),
     src ? loadPhoto(src) : null,
-    document.fonts.load(`800 90px ${family}`, card.name.toUpperCase() + "ĐÁ BÓNG 0123456789"),
+    document.fonts.load(`800 90px ${family}`, card.name.toUpperCase() + "ĐÁ BÓNG 0123456789")
+      .catch(() => { family = "Arial"; }),
   ]);
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 1350;
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw new Error("Canvas unavailable");
   const navy = "#06162c", gold = "#fde047", white = "#ffffff", muted = "#bed2e8";
   function rect(x: number, y: number, w: number, h: number, color: string) {

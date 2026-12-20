@@ -36,9 +36,19 @@ export function AthleteCardExport({ card, portrait, avatar, compact }: Props) {
         if (!active) return;
         const file = new File([blob], filename, { type: "image/png" });
         url = URL.createObjectURL(file);
-        setPreview({ file, url, canShare: !!navigator.canShare?.({ files: [file] }) });
+        let canShare = false;
+        try {
+          canShare = !!navigator.canShare?.({ files: [file] });
+        } catch {
+          // File sharing is optional. Keep preview and download available.
+        }
+        setPreview({ file, url, canShare });
       })
-      .catch(() => { if (active) setError(true); });
+      .catch((cause: unknown) => {
+        if (!active) return;
+        if (process.env.NODE_ENV === "development") console.error("Athlete PNG export failed", cause);
+        setError(true);
+      });
     return () => {
       active = false;
       if (url) URL.revokeObjectURL(url);
