@@ -115,12 +115,8 @@ export function PublicGuestPortal({
   const nextMatch = [...upcomingMatches, ...pastMatches].find(m => m.id === selectedMatchId)
     ?? upcomingMatches[0] ?? pastMatches[0];
 
-  const wins = pastMatches.filter(
-    (m) =>
-      m.team_score !== null &&
-      m.opponent_score !== null &&
-      m.team_score > m.opponent_score
-  ).length;
+  const scored = pastMatches.filter(m => m.team_score != null && m.opponent_score != null);
+  const wins = scored.filter(m => m.team_score! > m.opponent_score!).length;
 
   const activePlayers: Player[] = players.filter(isActivePlayer);
   const squad = activePlayers
@@ -223,6 +219,7 @@ export function PublicGuestPortal({
         totalPlayerCount={totalPlayerCount}
         matchStats={matchStats}
         wins={wins}
+        scoredCount={scored.length}
         ticker={ticker}
         go={go}
         onOpenLogin={onOpenLogin}
