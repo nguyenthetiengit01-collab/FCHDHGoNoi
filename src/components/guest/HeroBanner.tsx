@@ -12,6 +12,7 @@ export interface HeroBannerProps {
   totalPlayerCount: number;
   matchStats: { total: number; completed: number };
   wins: number;
+  scoredCount: number;
   ticker: string[];
   go: (id: string) => void;
   onOpenLogin: () => void;
@@ -22,6 +23,7 @@ export function HeroBanner({
   totalPlayerCount,
   matchStats,
   wins,
+  scoredCount,
   ticker,
   go,
   onOpenLogin,
@@ -202,8 +204,8 @@ export function HeroBanner({
               <dl className="grid grid-cols-3 divide-x divide-blue-900/10 border-t border-blue-900/10 bg-white">
                 {[
                   { n: `${totalPlayerCount}+`, l: "Cầu thủ" },
-                  { n: matchStats.total, l: "Trận đấu" },
-                  { n: wins, l: "Chiến thắng" },
+                  { n: matchStats.completed, l: "Đã đá" },
+                  { n: scoredCount ? `${wins}/${scoredCount}` : "—", l: "Thắng / Trận có tỷ số" },
                 ].map((s) => (
                   <div key={s.l} className="px-4 py-4">
                     <dd className="font-display text-3xl sm:text-4xl font-extrabold text-navy-900 leading-none tabular-nums">

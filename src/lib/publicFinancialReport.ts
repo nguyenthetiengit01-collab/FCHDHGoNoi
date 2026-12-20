@@ -132,20 +132,20 @@ export function buildPublicFinancialReport(
     matchDateById.set(m.id, (m.match_date || "").trim());
   }
 
+  const today = new Date(now.getTime() + 7 * 3600000).toISOString().slice(0, 10);
   const monthSet = new Set<string>();
   let latestActivityDate: string | null = null;
   const recordDate = (d: string) => {
     const ym = extractYearMonth(d);
     if (ym) monthSet.add(ym);
     const date = d.slice(0, 10);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && (!latestActivityDate || date > latestActivityDate)) {
+    if (date <= today && ym && (selectedMonth === "all" ? selectedYear === "all" || ym.startsWith(selectedYear) : ym === selectedMonth) && /^\d{4}-\d{2}-\d{2}$/.test(date) && (!latestActivityDate || date > latestActivityDate)) {
       latestActivityDate = date;
     }
   };
 
-  for (const m of data.matches) {
-    const d = (m.match_date || "").trim();
-    recordDate(d);
+  for (const a of data.attendances) {
+    if (a.paid && Number(a.amount) > 0) recordDate(matchDateById.get(a.match_id) ?? "");
   }
 
   for (const inc of data.otherIncomes) {
