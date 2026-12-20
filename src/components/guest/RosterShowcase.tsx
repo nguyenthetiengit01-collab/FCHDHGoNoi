@@ -19,7 +19,7 @@ import {
   getPlayerPositionBadge,
 } from "../BroadcastAthleteCard";
 import type { LightboxImage } from "../ImageLightboxModal";
-import { FALLBACK_ACTION_PHOTOS, Reveal, type ExpandedPlayerDetailProps } from "./shared";
+import { Reveal, type ExpandedPlayerDetailProps } from "./shared";
 
 function ExpandedPlayerDetail({
   player,
@@ -35,7 +35,7 @@ function ExpandedPlayerDetail({
       matches={matches}
       attendances={attendances}
       layout="stacked"
-      fallbackPhotos={FALLBACK_ACTION_PHOTOS}
+      key={player.id}
       onOpenLightbox={(imgs, idx) => {
         if (onOpenImage) onOpenImage(imgs, idx);
       }}
