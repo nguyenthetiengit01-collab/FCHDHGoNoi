@@ -1,6 +1,9 @@
 {
   "framework": "nextjs",
   "regions": ["hnd1"],
+  "crons": [
+    { "path": "/api/cron/analytics-cleanup", "schedule": "0 20 * * *" }
+  ],
   "git": {
     "deploymentEnabled": {
       "fix-analytics-cron-production-target": false

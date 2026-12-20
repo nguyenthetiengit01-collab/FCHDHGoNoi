@@ -341,8 +341,8 @@ export function AnalyticsCenterTab({ onNavigateTab }: AnalyticsCenterTabProps) {
       {!loading && !error && activeEnvelope && !activeEnvelope.enabled && (
         <EmptyState
           icon={<ShieldCheck className="h-7 w-7 text-slate-500" />}
-          title="Analytics đang tắt theo Feature Flag"
-          description="Biến môi trường ANALYTICS_ENABLED chưa được bật (mặc định OFF để bảo đảm an toàn trước khi chạy migration trên Staging/Production)."
+          title="Báo cáo phân tích đang tạm tắt"
+          description="Hệ thống đang tạm ngừng ghi nhận lượt tương tác. Bạn vẫn có thể quản lý đội hình, điểm danh và thu chi như bình thường."
         />
       )}
       {hasMalformedPayload && (
