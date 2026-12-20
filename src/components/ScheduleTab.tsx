@@ -389,9 +389,6 @@ export function ScheduleTab({
   const myTotalPaid = myAtts
     .filter((a) => a.paid === 1)
     .reduce((s, a) => s + a.amount, 0);
-  const myTotalUnpaid = myAtts
-    .filter((a) => a.attended === 1 && a.paid === 0)
-    .reduce((s, a) => s + a.amount, 0);
   const myRate = myAttStats.attendanceRate;
 
   // Chế độ xem: "my_profile" (Mặc định: thông tin đầy đủ & bài viết của bạn) hoặc "team_roster" (Danh sách điểm danh cả đội)
@@ -994,7 +991,7 @@ export function ScheduleTab({
                   />
 
                   {/* Hộp tài chính & chuyên cần cá nhân */}
-                  <div className="grid grid-cols-2 gap-2 text-center text-white">
+                  <div className="text-center text-white">
                     <div className="rounded-xl bg-gradient-to-br from-navy-500 to-navy-600 p-3 border border-sky-300/30 flex flex-col justify-center">
                       <span className="text-[10px] uppercase font-bold text-sky-200 tracking-wider">
                         Tiền Quỹ Đã Nộp
@@ -1004,17 +1001,6 @@ export function ScheduleTab({
                       </span>
                       <span className="text-[9px] text-sky-200/70 mt-0.5">
                         {myMatchesPlayed}/{myEligibleMatchesCount} trận ({formatAttendanceRate(myRate)})
-                      </span>
-                    </div>
-                    <div className="rounded-xl bg-gradient-to-br from-navy-500 to-navy-600 p-3 border border-sky-300/30 flex flex-col justify-center">
-                      <span className="text-[10px] uppercase font-bold text-sky-200 tracking-wider">
-                        Tiền Sân Còn Nợ
-                      </span>
-                      <span className={`text-base font-black mt-0.5 ${myTotalUnpaid > 0 ? "text-rose-300" : "text-white"}`}>
-                        {formatVND(myTotalUnpaid)}
-                      </span>
-                      <span className="text-[9px] text-sky-200/70 mt-0.5">
-                        {myTotalUnpaid > 0 ? "Cần thanh toán" : "Đã hoàn thành"}
                       </span>
                     </div>
                   </div>
