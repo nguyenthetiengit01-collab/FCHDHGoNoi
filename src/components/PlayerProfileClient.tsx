@@ -42,7 +42,7 @@ export function PlayerProfileClient({
   const [lightboxImages, setLightboxImages] = useState<LightboxImage[]>([]);
   const [lightboxIndex, setLightboxIndex] = useState(0);
 
-  const posBadge = getPlayerPositionBadge(player);
+
 
   const handleOpenLightbox = (images: LightboxImage[], index = 0) => {
     setLightboxImages(images);
@@ -82,10 +82,10 @@ export function PlayerProfileClient({
             />
             <div className="text-left hidden md:block">
               <span className="block font-display font-black text-xs text-gold-400 uppercase tracking-wider">
-                FC HỘI ĐỒNG HƯƠNG GÒ NỔI
+                FC HĐH Gò Nổi tại TP.HCM
               </span>
               <span className="text-[10px] text-sky-200/80">
-                Hồ Sơ Vận Động Viên Chính Thức
+                Xã Gò Nổi • TP. Đà Nẵng
               </span>
             </div>
           </Link>
@@ -95,46 +95,12 @@ export function PlayerProfileClient({
       </header>
 
       {/* Main Content */}
-      <main id="main-content" className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
-        {/* Banner giới thiệu hồ sơ định danh */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl bg-gradient-to-r from-navy-700 via-navy-800 to-navy-850 border border-gold-400/30 shadow-md">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-gold-400/20 border border-gold-400/50 flex items-center justify-center text-gold-400 shrink-0 font-display font-black text-lg">
-              #{player.jersey_number ?? "--"}
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-xs sm:text-sm font-bold text-white uppercase tracking-tight break-words">
-                  Hồ sơ cầu thủ {player.full_name} • FC HĐH Gò Nổi
-                </h1>
-                <span
-                  className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider border ${posBadge.badgeClass}`}
-                >
-                  {posBadge.code} • {posBadge.label}
-                </span>
-              </div>
-              <p className="text-xs text-sky-200 mt-0.5">
-                Trang hồ sơ chính thức có thể chia sẻ, lưu trữ hoặc in ấn giới thiệu tham gia các giải đấu.
-              </p>
-            </div>
-          </div>
-
-          <a
-            href={FANPAGE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs font-bold text-gold-400 hover:text-gold-300 transition shrink-0 self-end sm:self-center"
-          >
-            <span>Fanpage CLB</span>
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-        </div>
-
-        {/* Thẻ Vận Động Viên Đầy Đủ (BroadcastAthleteCard) */}
+      <main id="main-content" className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-8 space-y-8">
         <BroadcastAthleteCard
           player={player}
           attendances={attendances}
           matches={matches}
+          primary
           layout="split"
           onOpenLightbox={handleOpenLightbox}
           exportable={true}
@@ -242,11 +208,12 @@ export function PlayerProfileClient({
               alt="Logo"
               className="h-5 w-5 rounded-full object-contain bg-white"
             />
-            <span>CLB BÓNG ĐÁ HỘI ĐỒNG HƯƠNG GÒ NỔI (TP.HCM)</span>
+            <span>FC HĐH Gò Nổi tại TP.HCM</span>
           </div>
-          <p className="text-[11px] text-slate-400">
-            Hồ sơ vận động viên chính thức • Cập nhật tự động từ cơ sở dữ liệu CLB
-          </p>
+          <a href={FANPAGE_URL} target="_blank" rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center gap-2 font-bold text-gold-300">
+            Fanpage CLB <ExternalLink size={14} />
+          </a>
         </div>
       </footer>
 

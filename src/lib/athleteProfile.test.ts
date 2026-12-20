@@ -6,6 +6,8 @@ import {
   buildPlayerPhotoUpdate,
   getPlayerProfileImage,
   prioritizePlayerGalleryPhoto,
+  getFeaturedGallery,
+  replaceFeaturedPhoto,
   formatBirthYear,
   getPlayerAgeText,
   BIRTH_YEAR_OPTIONS,
@@ -94,7 +96,20 @@ describe("BroadcastAthleteCard - Deep Module Domain Logic", () => {
     expect(getPlayerProfileUrl("99", "https://custom-domain.com")).toBe("https://custom-domain.com/cau-thu/99");
   });
 
-  it("uses the preferred album photo for the cover and keeps at most seven distinct photos", () => {
+  it.each([5, 6, 7, 8])("keeps all %i chosen photos in order", count => {
+    const album = Array.from({ length: count }, (_, i) => "/media/" + i + ".webp");
+    expect(getFeaturedGallery(album).map(photo => photo.src)).toEqual(album);
+  });
+
+  it("exchanges a reserve with one featured slot without losing photos or promoting duplicates", () => {
+    const album = ["a", "b", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
+    const changed = replaceFeaturedPhoto(album, 1, 9);
+    expect(getFeaturedGallery(changed).map(photo => photo.src)).toEqual(["a", "i", "c", "d", "e", "f", "g", "h"]);
+    expect([...changed].sort()).toEqual([...album].sort());
+    expect(replaceFeaturedPhoto(album, 1, 2)).toBe(album);
+  });
+
+  it("uses the preferred album photo for the cover and keeps at most eight distinct photos", () => {
     const gallery = Array.from({ length: 9 }, (_, index) => `/media/photo-${index + 1}.webp`);
     const ordered = prioritizePlayerGalleryPhoto(gallery, 8);
     const player = {
@@ -105,7 +120,7 @@ describe("BroadcastAthleteCard - Deep Module Domain Logic", () => {
 
     expect(gallery[0]).toBe("/media/photo-1.webp");
     expect(getPlayerProfileImage(player)).toBe("/media/photo-9.webp");
-    expect(buildAthleteLightboxImages(player).map(({ src }) => src)).toEqual(ordered.slice(0, 7));
+    expect(buildAthleteLightboxImages(player).map(({ src }) => src)).toEqual(ordered.slice(0, 8));
     expect(buildAthleteLightboxImages({ ...player, gallery_urls: ordered.slice(0, 3) })).toHaveLength(3);
   });
 

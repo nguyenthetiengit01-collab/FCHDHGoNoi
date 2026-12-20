@@ -255,6 +255,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
 
   // Tự động khôi phục phiên làm việc an toàn từ Server Cookie khi khởi tạo
   useEffect(() => {
+    // Restore once on mount. A refreshed home payload must not reset the selected tab.
     let mounted = true;
     fetch("/api/auth")
       .then((res) => res.json())
@@ -284,7 +285,7 @@ export function TeamManagerApp({ initialData }: TeamManagerAppProps) {
     return () => {
       mounted = false;
     };
-  }, [initialData]);
+  }, []);
 
   const showToast = (msg: string, variant: ToastVariant = "success") => {
     setToastMessage({ message: msg, variant });

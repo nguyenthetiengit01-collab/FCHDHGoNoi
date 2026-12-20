@@ -47,7 +47,7 @@ import { ConfirmDialog, EmptyState } from "./ui";
 import { MatchdayRosterPosterModal } from "./MatchdayRosterPoster";
 import { BroadcastAthleteCard } from "./BroadcastAthleteCard";
 import { AvatarCropperModal } from "./AvatarCropperModal";
-import { formatBirthYear, BIRTH_YEAR_OPTIONS, buildPlayerPhotoUpdate, prioritizePlayerGalleryPhoto } from "@/lib/athleteProfile";
+import { formatBirthYear, BIRTH_YEAR_OPTIONS, buildPlayerPhotoUpdate, replaceFeaturedPhoto, prioritizePlayerGalleryPhoto } from "@/lib/athleteProfile";
 import {
   calculatePlayerAttendanceStats,
   formatAttendanceRate,
@@ -1858,6 +1858,7 @@ export function ScheduleTab({
                 setProfileCropperOpen(true);
               }}
               onRemoveImage={handleRemoveProfileGalleryImage}
+              onReplacePhoto={(slot, reserve) => setProfileGalleryUrls(urls => replaceFeaturedPhoto(urls, slot, reserve))}
               onPrioritizeImage={(index) => setProfileGalleryUrls((urls) => prioritizePlayerGalleryPhoto(urls, index))}
             />
 
