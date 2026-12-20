@@ -113,3 +113,9 @@ jobs:
       - name: Cleanup temporary backup files
         if: always()
         run: rm -f /tmp/gonoi-prod-backup.json /tmp/gonoi-prod-backup.json.enc /tmp/backup-summary.json /tmp/verify-restore.sqlite
+
+      - name: Flag failed backup for the operator
+        if: failure()
+        run: |
+          echo "::error::Production backup failed. Check the last verified encrypted artifact."
+          echo "Do not restore to Production. Review the failed step, then re-run on main and verify the encrypted artifact. See docs/operations-runbook.md." >> "$GITHUB_STEP_SUMMARY"

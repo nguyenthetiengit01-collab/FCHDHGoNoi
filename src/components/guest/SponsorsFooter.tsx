@@ -29,7 +29,7 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
     <>
       <section
         id="partners-section"
-        className="relative bg-white text-slate-900 py-16 sm:py-20 border-t border-slate-200"
+        className="relative bg-navy-950 text-slate-100 py-16 sm:py-20 border-t border-white/10"
       >
         <PageContainer variant="broadcast">
           <Reveal>
@@ -38,7 +38,7 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
                 eyebrow="Tri Ân & Đồng Hành Phong Trào"
                 title="Đồng Hành Cùng FC HĐH Gò Nổi"
                 description="Xin chân thành cảm ơn các cơ quan đoàn thể, doanh nghiệp, mạnh thường quân và những người con Gò Nổi xa quê đã chung tay tiếp lửa cho màu cờ sắc áo của đội bóng."
-                surface="light"
+                surface="dark"
                 displayFont
                 actions={
                   <Link
@@ -73,7 +73,7 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
                   {grouped.title.length > 0 && (
                     <div className="space-y-4">
                       <div className="text-center">
-                        <span className="text-xs font-bold uppercase tracking-[0.2em] text-amber-700">
+                        <span className="text-xs font-bold uppercase tracking-[0.2em] text-gold-300">
                           Đơn vị bảo trợ &amp; Tài trợ Kim Cương
                         </span>
                       </div>
@@ -126,7 +126,7 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
                   {(grouped.gold.length > 0 || grouped.silver.length > 0) && (
                     <div className="space-y-4">
                       <div className="text-center">
-                        <span className="text-xs font-bold uppercase tracking-widest text-slate-500">
+                        <span className="text-xs font-bold uppercase tracking-widest text-slate-300">
                           Nhà Tài Trợ Vàng &amp; Bạc
                         </span>
                       </div>
@@ -173,7 +173,7 @@ export function SponsorsFooter({ data, fanpageUrl, totalPlayerCount, onOpenLogin
                   {(grouped.partner.length > 0 || grouped.supporter.length > 0) && (
                     <div className="space-y-4 pt-4 border-t border-slate-200 max-w-5xl mx-auto">
                       <div className="text-center">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
                           Đối Tác Đồng Hành &amp; Đơn Vị Hỗ Trợ
                         </span>
                       </div>

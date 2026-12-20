@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import path from "path";
 import * as XLSX from "xlsx";
@@ -1459,6 +1460,15 @@ export async function POST(req: NextRequest) {
         });
       }
     });
+
+    // A failed cache purge must never turn a committed write into a retry.
+    if (process.env.NODE_ENV === "production") {
+      try {
+        revalidatePath("/");
+      } catch {
+        console.warn("Public home refresh deferred to scheduled revalidation");
+      }
+    }
 
     const updated = await getFullAppData();
 

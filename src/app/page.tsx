@@ -3,7 +3,8 @@ import { getPublicHomePageData } from "@/lib/publicHome";
 import { buildPageMetadata } from "@/lib/seo";
 import { TeamManagerApp } from "@/components/TeamManagerApp";
 
-export const dynamic = "force-dynamic";
+// Only the anonymous view is rendered here. Session data stays in private API responses.
+export const revalidate = 60;
 
 export const metadata: Metadata = buildPageMetadata({
   title: "FC HĐH Gò Nổi tại TP.HCM | Cổng Thông Tin & Quản Lý Đội Bóng",

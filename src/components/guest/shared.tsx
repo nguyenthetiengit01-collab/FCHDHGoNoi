@@ -7,50 +7,36 @@ import type { LightboxImage } from "../ImageLightboxModal";
 
 export const WRAP = "mx-auto w-full max-w-[1600px] px-5 sm:px-10 lg:px-16";
 
-export const HERO_PHOTOS = [
-  "/images/hinhanh-webp/anhbia/DSC06734.webp",
-  "/images/hinhanh-webp/giaidau/DSC06522.webp",
-  "/images/hinhanh-webp/anhbia/IMG_5574.webp",
-  "/images/hinhanh-webp/giaidau/DSC06530.webp",
-  "/images/hinhanh-webp/anhbia/673ca5fcf835786b21245.webp",
-];
-
-export const MOSAIC = [
+export const TEAM_PHOTOS = [
   {
-    src: "/images/hinhanh-webp/anhbia/DSC06734.webp",
-    title: "Tập thể FC HĐH Gò Nổi",
-    tag: "Ảnh Bìa CLB",
-    span: "sm:col-span-2 sm:row-span-2",
+    src: "/images/hinhanh-webp/anhbia/IMG_5575.webp",
+    title: "Đội hình áo xanh",
+    tag: "Tập thể",
   },
   {
-    src: "/images/hinhanh-webp/giaidau/DSC06290.webp",
-    title: "Cháy hết mình tại các giải phủi",
-    tag: "Giải Đấu & Phong Trào",
-    span: "",
+    src: "/images/hinhanh-webp/cauthu/38a1ea3adf875ed907967.webp",
+    title: "Đua tốc độ",
+    tag: "Thi đấu",
   },
   {
-    src: "/images/hinhanh-webp/giaoluu/29c7f1c6ac0f2c51751e1.webp",
-    title: "Giao lưu gắn kết đồng hương",
-    tag: "Giao Lưu Kết Nối",
-    span: "",
+    src: "/images/hinhanh-webp/cauthu/3ccbbeff8b420a1c535317.webp",
+    title: "Trước khung thành",
+    tag: "Thi đấu",
   },
   {
-    src: "/images/hinhanh-webp/cauthu/05f39aceaf732e2d776225.webp",
-    title: "Nụ cười & năng lượng cầu thủ",
-    tag: "Cầu Thủ Gò Nổi",
-    span: "",
+    src: "/images/hinhanh-webp/cauthu/420f523b6786e6d8bf973.webp",
+    title: "Từ đường biên",
+    tag: "Bên sân",
   },
   {
-    src: "/images/hinhanh-webp/taitro/16a77ea82361a33ffa703.webp",
-    title: "Tri ân nhà tài trợ & mạnh thường quân",
-    tag: "Đồng Hành & Tài Trợ",
-    span: "sm:col-span-2",
+    src: "/images/hinhanh-webp/cauthu/8f70834db6f037ae6ee131.webp",
+    title: "Nhịp dẫn bóng",
+    tag: "Thi đấu",
   },
   {
-    src: "/images/hinhanh-webp/giaidau/DSC06530.webp",
-    title: "Ăn mừng bàn thắng đẹp mắt",
-    tag: "Khoảnh Khắc Bùng Nổ",
-    span: "",
+    src: "/images/hinhanh-webp/anhbia/2aOboR76r2U83BVWX6KpLhDL2iDvrSDGCLgI0Z5U.webp",
+    title: "Đội hình áo vàng",
+    tag: "Tập thể",
   },
 ];
 
