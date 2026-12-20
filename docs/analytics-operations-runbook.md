@@ -44,7 +44,8 @@ node scripts/analytics-cleanup.mjs --env production --confirm-production --days 
 ## 5. Protected Cron Endpoint (`GET /api/cron/analytics-cleanup`)
 - Chỉ chấp nhận `GET` với header `Authorization: Bearer <CRON_SECRET>` (so sánh constant-time).
 - Bắt buộc `VERCEL_ENV=production` và xác thực đích Production DB (`TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN`) do server kiểm soát; từ chối mọi URL do caller truyền vào và trả `Cache-Control: no-store`.
-- **Trạng thái hiện tại**: Lịch chạy tự động (`vercel.json` Cron) **chưa được kích hoạt** cho tới khi `CRON_SECRET` được cấu hình trên Production và thao tác cleanup được phê duyệt chính thức.
+- Vercel Cron gọi endpoint hằng ngày theo lịch `0 20 * * *` (20 giờ UTC, khoảng 3 giờ sáng hôm sau tại Việt Nam). Chỉ xóa sự kiện thô quá 90 ngày. Giữ lại số liệu tổng hợp và lịch sử thành viên.
+- Sau mỗi lần triển khai Production, kiểm tra lịch trong Vercel Cron Jobs. Theo dõi `analytics_cleanup_completed` và `analytics_cleanup_failed`. Khi cần tạm dừng dọn dữ liệu, tắt lịch Cron riêng. Cờ `ANALYTICS_ENABLED` chỉ điều khiển báo cáo và ghi nhận sự kiện.
 
 ## 6. Rollback / Xử lý sự cố
 1. **Tắt khẩn cấp**: Đặt `ANALYTICS_ENABLED=false` trên Vercel Dashboard và Redeploy. Website chính, điểm danh và thu quỹ vẫn hoạt động bình thường.

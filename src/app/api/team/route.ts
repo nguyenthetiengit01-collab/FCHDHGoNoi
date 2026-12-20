@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { privateResponse } from "@/lib/privateResponse";
 import { createHash } from "node:crypto";
 import type { Player } from "@/types/app";
@@ -2173,6 +2174,15 @@ async function handlePOST(req: NextRequest) {
         action,
         summary: `Thực hiện thao tác ${action}`,
       });
+    }
+
+    // A failed cache purge must never turn a committed write into a retry.
+    if (process.env.NODE_ENV === "production") {
+      try {
+        revalidatePath("/");
+      } catch {
+        console.warn("Public home refresh deferred to scheduled revalidation");
+      }
     }
 
     const updated = await getFullAppData();

@@ -42,9 +42,8 @@ import { AvatarCropperModal } from "./AvatarCropperModal";
 import {
   formatBirthYear,
   BIRTH_YEAR_OPTIONS,
-  buildAthleteLightboxImages,
   buildPlayerPhotoUpdate,
-  prioritizePlayerGalleryPhoto,
+  replaceFeaturedPhoto, prioritizePlayerGalleryPhoto,
 } from "@/lib/athleteProfile";
 
 interface PlayerPersonalTabProps {
@@ -104,6 +103,7 @@ export function PlayerPersonalTab({
 
   // Lightbox xem ảnh toàn màn hình
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [myLightboxImages, setMyLightboxImages] = useState<LightboxImage[]>([]);
   const [lightboxIndex, setLightboxIndex] = useState(0);
 
   // State cho Modal đổi tên đăng nhập & mật khẩu cá nhân
@@ -124,8 +124,6 @@ export function PlayerPersonalTab({
       </div>
     );
   }
-
-  const myLightboxImages: LightboxImage[] = buildAthleteLightboxImages(me);
 
   const openEditMyProfile = () => {
     setFullName(me.full_name);
@@ -359,6 +357,7 @@ export function PlayerPersonalTab({
           </>
         }
         onOpenLightbox={(imgs, idx) => {
+          setMyLightboxImages(imgs);
           setLightboxIndex(idx);
           setLightboxOpen(true);
         }}
@@ -619,6 +618,7 @@ export function PlayerPersonalTab({
               setCropperOpen(true);
             }}
             onRemoveImage={handleRemoveGalleryImage}
+            onReplacePhoto={(slot, reserve) => setGalleryUrls(urls => replaceFeaturedPhoto(urls, slot, reserve))}
             onPrioritizeImage={(index) => setGalleryUrls((urls) => prioritizePlayerGalleryPhoto(urls, index))}
           />
 

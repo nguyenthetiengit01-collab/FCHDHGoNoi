@@ -1,7 +1,7 @@
 import { publicAttendance, publicSeasons } from "./publicAttendance";
 import { cache } from "react";
 import { getAsyncDb } from "@/lib/db";
-import { formatBirthYear } from "@/lib/athleteProfile";
+import { formatBirthYear, getFeaturedGallery } from "@/lib/athleteProfile";
 import { getTeamStatistics } from "@/lib/teamStatistics";
 import { CLUB_ACTIVITIES_POSTS, type ClubActivityPost } from "@/data/clubActivities";
 import {
@@ -56,7 +56,7 @@ export function toPublicGalleryArray(
       result.push(mapped);
     }
   }
-  return result;
+  return ref.entity === "player" ? getFeaturedGallery(result).map(photo => photo.src) : result;
 }
 
 /**
