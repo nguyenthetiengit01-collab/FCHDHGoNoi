@@ -70,20 +70,19 @@ for (const width of [360, 390, 1440]) {
       await expect(page.getByRole("heading", { name: "Thu Tiền Trận Nhanh — " + firstMatch.label })).toBeVisible();
       await expect(teammateRow.getByText("RSVP: Có mặt", { exact: true })).toBeVisible();
       await expect(teammateRow.getByText("Chưa ghi nhận ra sân", { exact: true })).toBeVisible();
-      await expect(teammateRow.getByText("Chưa nộp", { exact: true })).toBeVisible();
+      await expect(teammateRow.getByText("Chưa nộp", { exact: true })).toHaveCount(0);
       await expect(playerRow.getByText("RSVP: Báo vắng", { exact: true })).toBeVisible();
       await expect(playerRow.getByText("Đã ra sân", { exact: true })).toBeVisible();
-      await expect(playerRow.getByText("Chưa nộp", { exact: true })).toBeVisible();
+      await expect(playerRow.getByText("Chưa nộp", { exact: true })).toHaveCount(0);
 
-      const progress = page.getByRole("progressbar", { name: "Tỷ lệ người đã nộp tiền trận" });
-      await expect(progress).toHaveAttribute("value", "0");
+      await expect(page.getByText("Đã nhận đóng góp từ 0 người")).toBeVisible();
       const search = page.getByRole("searchbox", { name: "Tìm cầu thủ trong phiếu thu" });
       await search.fill("nguyen van qa mot");
       await expect(teammateRow).toBeVisible();
       await expect(playerRow).toHaveCount(0);
       await search.clear();
       await paid.press("Enter");
-      await expect(progress).toHaveAttribute("value", "1");
+      await expect(page.getByText("Đã nhận đóng góp từ 1 người")).toBeVisible();
       await amountInput.fill("125000");
       await expect(paid).toHaveAttribute("aria-pressed", "true");
       await expect(attended).toHaveAttribute("aria-pressed", "false");

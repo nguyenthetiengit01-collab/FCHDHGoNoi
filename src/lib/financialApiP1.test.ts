@@ -170,7 +170,7 @@ describe("Phase 5.2 (P1): Financial API Validation & Transaction Atomicity", () 
     }
   });
 
-  it("rejects contradictory attended=0 & paid=0 & amount > 0 with 400, while allowing attended=1 & paid=0 & amount=defaultFee (debt)", async () => {
+  it("rejects amounts without participation and clears suggested fees for attendance alone", async () => {
     const badSingle = await callTeamPost({
       action: "collect_match_fee",
       payload: {
@@ -199,8 +199,8 @@ describe("Phase 5.2 (P1): Financial API Validation & Transaction Atomicity", () 
     });
     expect(badBatch.status).toBe(400);
 
-    // Valid debt: attended=1, paid=0, amount=100000
-    const validDebt = await callTeamPost({
+    // A legacy client may send a suggested fee for attendance alone.
+    const attendanceOnly = await callTeamPost({
       action: "collect_match_fee",
       payload: {
         match_id: matchId,
@@ -210,13 +210,13 @@ describe("Phase 5.2 (P1): Financial API Validation & Transaction Atomicity", () 
         amount: 100000,
       },
     });
-    expect(validDebt.status).toBe(200);
-    const debtBody = await validDebt.json();
-    const record = debtBody.attendances.find(
+    expect(attendanceOnly.status).toBe(200);
+    const attendanceBody = await attendanceOnly.json();
+    const record = attendanceBody.attendances.find(
       (a: { match_id: number; player_id: number }) =>
         a.match_id === matchId && a.player_id === playerId
     );
-    expect(record).toMatchObject({ attended: 1, paid: 0, amount: 100000 });
+    expect(record).toMatchObject({ attended: 1, paid: 0, amount: 0 });
 
     // Valid exempt/free: attended=1, paid=1, amount=0
     const validFreeBatch = await callTeamPost({
@@ -574,7 +574,7 @@ describe("Phase 5.2 (P1): Financial API Validation & Transaction Atomicity", () 
     );
     expect(singleRec).toMatchObject({ attended: 0, paid: 1, amount: 100000 });
 
-    // Batch: attended=true, paid=false -> attended=1, paid=0 (debt)
+    // Batch saves attendance without a contribution.
     const batchRes = await callTeamPost({
       action: "collect_match_fees_batch",
       payload: {
@@ -595,6 +595,6 @@ describe("Phase 5.2 (P1): Financial API Validation & Transaction Atomicity", () 
       (a: { match_id: number; player_id: number }) =>
         a.match_id === matchId && a.player_id === playerId
     );
-    expect(batchRec).toMatchObject({ attended: 1, paid: 0, amount: 100000 });
+    expect(batchRec).toMatchObject({ attended: 1, paid: 0, amount: 0 });
   });
 });

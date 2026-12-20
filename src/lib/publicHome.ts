@@ -245,7 +245,6 @@ export async function getPublicHomePageData(): Promise<FullAppData> {
       totalIncome: 0,
       totalExpense: 0,
       currentBalance: 0,
-      totalUnpaidAmount: 0,
       categoryBreakdown: [],
     },
     posts,

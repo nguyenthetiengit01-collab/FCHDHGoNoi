@@ -3,7 +3,6 @@
 import React, { useState, useMemo } from "react";
 import {
   Check,
-  Clock,
   Minus,
   Search,
   Eye,
@@ -14,7 +13,7 @@ import type { FullAppData, AuthSession } from "@/types/app";
 import { formatVND, formatShortVND, formatDateVN } from "@/lib/format";
 import { Badge, Button, Card, EmptyState, Input } from "@/components/ui";
 
-type MatrixFilter = "all" | "has_unpaid" | "fully_paid";
+type MatrixFilter = "all" | "paid";
 
 interface MatrixTabProps {
   data: FullAppData;
@@ -42,19 +41,16 @@ export function MatrixTab({
     return map;
   }, [attendances]);
 
-  // Tính sẵn tổng đã nộp và chưa nộp theo cầu thủ (không bị ảnh hưởng bởi bộ lọc hiển thị)
   const playerTotalsMap = useMemo(() => {
-    const map = new Map<number, { paid: number; unpaid: number }>();
+    const map = new Map<number, { paid: number }>();
     for (const p of players) {
-      map.set(p.id, { paid: 0, unpaid: 0 });
+      map.set(p.id, { paid: 0 });
     }
     for (const a of attendances) {
       const entry = map.get(a.player_id);
       if (!entry) continue;
       if (a.paid === 1) {
         entry.paid += a.amount;
-      } else if (a.attended === 1 && a.paid === 0) {
-        entry.unpaid += a.amount;
       }
     }
     return map;
@@ -63,9 +59,8 @@ export function MatrixTab({
   const filteredPlayers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return players.filter((p) => {
-      const pt = playerTotalsMap.get(p.id) ?? { paid: 0, unpaid: 0 };
-      if (filterMode === "has_unpaid" && pt.unpaid <= 0) return false;
-      if (filterMode === "fully_paid" && (pt.unpaid > 0 || pt.paid <= 0))
+      const pt = playerTotalsMap.get(p.id) ?? { paid: 0 };
+      if (filterMode === "paid" && pt.paid <= 0)
         return false;
 
       if (!q) return true;
@@ -130,8 +125,7 @@ export function MatrixTab({
             {(
               [
                 { key: "all", label: `Tất cả (${players.length})` },
-                { key: "has_unpaid", label: "Còn nợ tiền trận" },
-                { key: "fully_paid", label: "Đã đóng đủ" },
+                { key: "paid", label: "Có đóng góp" },
               ] as const
             ).map((item) => (
               <button
@@ -155,12 +149,6 @@ export function MatrixTab({
                 <Check className="h-3.5 w-3.5 stroke-[2.5]" />
               </span>
               <span>Đã đóng tiền</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5 font-medium">
-              <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-amber-100 text-amber-900 border border-amber-300">
-                <Clock className="h-3.5 w-3.5" />
-              </span>
-              <span>Ra sân • Chưa nộp</span>
             </span>
             <span className="inline-flex items-center gap-1.5 font-medium">
               <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-purple-100 text-purple-900 border border-purple-300">
@@ -320,7 +308,6 @@ export function MatrixTab({
               {filteredPlayers.map((player, idx) => {
                 const pt = playerTotalsMap.get(player.id) ?? {
                   paid: 0,
-                  unpaid: 0,
                 };
                 const isSelf = session.playerId === player.id;
 
@@ -361,11 +348,6 @@ export function MatrixTab({
                       >
                         {formatVND(pt.paid)}
                       </span>
-                      {pt.unpaid > 0 && (
-                        <div className="text-[10px] font-semibold text-amber-700">
-                          Chưa nộp: {formatShortVND(pt.unpaid)}
-                        </div>
-                      )}
                     </td>
 
                     {matches.map((m) => {
@@ -373,7 +355,6 @@ export function MatrixTab({
                       const isPaid = cell?.paid === 1;
                       const isAttended = cell?.attended === 1;
                       const isVoluntary = !isAttended && isPaid;
-                      const isUnpaid = isAttended && !isPaid;
 
                       return (
                         <td
@@ -396,14 +377,8 @@ export function MatrixTab({
                               <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
                               <span className="sr-only">Đã nộp</span>
                             </span>
-                          ) : isUnpaid ? (
-                            <span
-                              title={`${player.full_name} - ${m.label}: Ra sân • Chưa nộp ${formatVND(cell?.amount || 100000)}`}
-                              className="mx-auto inline-flex h-7 w-11 items-center justify-center rounded-md bg-amber-100 text-amber-900 font-bold text-[11px] border border-amber-300"
-                            >
-                              Nợ
-                            </span>
-                          ) : (
+                          ) : isAttended ? <span className="text-xs text-slate-600">Ra sân</span> : (
+
                             <span className="text-slate-300 text-xs">
                               <span aria-hidden="true">—</span>
                               <span className="sr-only">Chưa phát sinh</span>

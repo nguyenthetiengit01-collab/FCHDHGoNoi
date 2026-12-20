@@ -7,7 +7,6 @@ export interface CashflowPoint {
   fullLabel: string;
   actualIncome: number;
   expense: number;
-  unpaidDebt: number;
   net: number;
   attendeesCount?: number;
   paidCount?: number;
@@ -16,19 +15,9 @@ export interface CashflowPoint {
 export interface CollectionIntelligence {
   totalAttendanceTurns: number;
   paidAttendedTurns: number;
-  unpaidAttendedTurns: number;
   voluntaryTurns: number;
   totalPaidTurns: number;
-  totalUnpaidAmount: number;
   totalVoluntaryAmount: number;
-  topDebtors: Array<{
-    playerId: number;
-    fullName: string;
-    shortName: string;
-    jerseyNumber: number | null;
-    unpaidAmount: number;
-    unpaidMatchesCount: number;
-  }>;
 }
 
 export interface RecentTransactionItem {
@@ -56,9 +45,7 @@ export interface EnrichedMatchStat {
   registeredCount: number;
   attendeesCount: number;
   paidCount: number;
-  unpaidCount: number;
   collected: number;
-  unpaidAmount: number;
   expense: number;
   pitchExpense: number;
   net: number;
@@ -117,17 +104,11 @@ export function buildEnrichedMatches(data: FullAppData): EnrichedMatchStat[] {
     const collected = matchAtts
       .filter((a) => a.paid === 1)
       .reduce((s, a) => s + (Number(a.amount) || 0), 0);
-    const unpaidAmount = matchAtts
-      .filter((a) => a.attended === 1 && a.paid === 0)
-      .reduce((s, a) => s + (Number(a.amount) || 0), 0);
     const registeredCount = matchAtts.filter(
       (a) => a.rsvp_status === "registered"
     ).length;
     const attendeesCount = matchAtts.filter((a) => a.attended === 1).length;
     const paidCount = matchAtts.filter((a) => a.paid === 1).length;
-    const unpaidCount = matchAtts.filter(
-      (a) => a.attended === 1 && a.paid === 0
-    ).length;
     const countableMatchExpenses = expenses.filter(
       (e) => e.match_id === m.id && isCountableExpense(e)
     );
@@ -161,9 +142,7 @@ export function buildEnrichedMatches(data: FullAppData): EnrichedMatchStat[] {
       registeredCount,
       attendeesCount,
       paidCount,
-      unpaidCount,
       collected,
-      unpaidAmount,
       expense,
       pitchExpense,
       net: collected - expense,
@@ -187,7 +166,6 @@ export function buildCashflowSeries(
       fullLabel: `${m.label} • ${formatDateVN(m.match_date)} (${m.venue || "Chưa rõ sân"})`,
       actualIncome: m.collected,
       expense: m.expense,
-      unpaidDebt: m.unpaidAmount,
       net: m.net,
       attendeesCount: m.attendeesCount,
       paidCount: m.paidCount,
@@ -198,12 +176,12 @@ export function buildCashflowSeries(
   // Monthly aggregation in chronological order
   const byMonth = new Map<
     string,
-    { actualIncome: number; expense: number; unpaidDebt: number }
+    { actualIncome: number; expense: number }
   >();
   const ensureMonth = (monthKey: string) => {
     let bucket = byMonth.get(monthKey);
     if (!bucket) {
-      bucket = { actualIncome: 0, expense: 0, unpaidDebt: 0 };
+      bucket = { actualIncome: 0, expense: 0 };
       byMonth.set(monthKey, bucket);
     }
     return bucket;
@@ -220,8 +198,6 @@ export function buildCashflowSeries(
     const bucket = ensureMonth(monthKey);
     if (a.paid === 1) {
       bucket.actualIncome += Number(a.amount) || 0;
-    } else if (a.attended === 1 && a.paid === 0) {
-      bucket.unpaidDebt += Number(a.amount) || 0;
     }
   }
 
@@ -262,7 +238,6 @@ export function buildCashflowSeries(
       fullLabel: `Tháng ${label}`,
       actualIncome: b.actualIncome,
       expense: b.expense,
-      unpaidDebt: b.unpaidDebt,
       net: b.actualIncome - b.expense,
     };
   });
@@ -273,13 +248,10 @@ export function buildCashflowSeries(
 export function buildCollectionIntelligence(
   data: FullAppData
 ): CollectionIntelligence {
-  const { attendances, players, summary } = data;
+  const { attendances } = data;
   const totalAttendanceTurns = attendances.filter((a) => a.attended === 1).length;
   const paidAttendedTurns = attendances.filter(
     (a) => a.attended === 1 && a.paid === 1
-  ).length;
-  const unpaidAttendedTurns = attendances.filter(
-    (a) => a.attended === 1 && a.paid === 0
   ).length;
   const voluntaryTurns = attendances.filter(
     (a) => a.attended === 0 && a.paid === 1
@@ -289,51 +261,12 @@ export function buildCollectionIntelligence(
     .filter((a) => a.attended === 0 && a.paid === 1)
     .reduce((s, a) => s + (Number(a.amount) || 0), 0);
 
-  const debtByPlayer = new Map<
-    number,
-    { unpaidAmount: number; unpaidMatchesCount: number }
-  >();
-  for (const a of attendances) {
-    if (a.attended === 1 && a.paid === 0) {
-      const cur = debtByPlayer.get(a.player_id) ?? {
-        unpaidAmount: 0,
-        unpaidMatchesCount: 0,
-      };
-      cur.unpaidAmount += Number(a.amount) || 0;
-      cur.unpaidMatchesCount += 1;
-      debtByPlayer.set(a.player_id, cur);
-    }
-  }
-
-  const topDebtors = players
-    .map((p) => {
-      const d = debtByPlayer.get(p.id);
-      if (!d || d.unpaidAmount <= 0) return null;
-      return {
-        playerId: p.id,
-        fullName: p.full_name,
-        shortName: p.short_name,
-        jerseyNumber: p.jersey_number,
-        unpaidAmount: d.unpaidAmount,
-        unpaidMatchesCount: d.unpaidMatchesCount,
-      };
-    })
-    .filter((x): x is NonNullable<typeof x> => x !== null)
-    .sort(
-      (a, b) =>
-        b.unpaidAmount - a.unpaidAmount ||
-        b.unpaidMatchesCount - a.unpaidMatchesCount
-    );
-
   return {
     totalAttendanceTurns,
     paidAttendedTurns,
-    unpaidAttendedTurns,
     voluntaryTurns,
     totalPaidTurns,
-    totalUnpaidAmount: summary.totalUnpaidAmount,
     totalVoluntaryAmount,
-    topDebtors,
   };
 }
 
@@ -445,21 +378,9 @@ export function buildMatchAnalytics(
 export function buildManagementInsights(
   data: FullAppData,
   analytics: MatchAnalytics,
-  collection: CollectionIntelligence,
-  canManageCollection: boolean
 ): ManagementInsight[] {
   const insights: ManagementInsight[] = [];
 
-  if (collection.totalUnpaidAmount > 0) {
-    insights.push({
-      id: "unpaid-debt",
-      severity: "warning",
-      title: `Còn ${formatVND(collection.totalUnpaidAmount)} tiền trận chưa thu`,
-      description: `${collection.unpaidAttendedTurns} lượt cầu thủ đã ra sân nhưng đang ghi nhận chưa nộp quỹ.`,
-      targetTab: canManageCollection ? "collection" : "matrix",
-      actionLabel: canManageCollection ? "Thu tiền trận" : "Xem bảng thu",
-    });
-  }
 
   if (analytics.upcomingMatch && !analytics.upcomingMatch.venue?.trim()) {
     insights.push({

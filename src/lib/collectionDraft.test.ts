@@ -92,14 +92,14 @@ describe("collectionDraft helper", () => {
   ]);
 
   it("lấy đúng trạng thái gốc khi chưa có nháp", () => {
-    const eff1 = getEffectiveAttendance(1, dummyAtts[0], undefined, 100000);
+    const eff1 = getEffectiveAttendance(1, dummyAtts[0], undefined);
     expect(eff1.paid).toBe(1);
     expect(eff1.amount).toBe(100000);
     expect(eff1.isDirty).toBe(false);
 
-    const eff2 = getEffectiveAttendance(2, dummyAtts[1], undefined, 100000);
+    const eff2 = getEffectiveAttendance(2, dummyAtts[1], undefined);
     expect(eff2.paid).toBe(0);
-    expect(eff2.amount).toBe(100000);
+    expect(eff2.amount).toBe(0);
     expect(eff2.isDirty).toBe(false);
   });
 
@@ -111,7 +111,7 @@ describe("collectionDraft helper", () => {
       attended: 1,
       walk_in: 0,
     };
-    const eff2 = getEffectiveAttendance(2, dummyAtts[1], draft2, 100000);
+    const eff2 = getEffectiveAttendance(2, dummyAtts[1], draft2);
     expect(eff2.paid).toBe(1);
     expect(eff2.isDirty).toBe(true);
 
@@ -122,7 +122,7 @@ describe("collectionDraft helper", () => {
       attended: 1,
       walk_in: 0,
     };
-    const eff1 = getEffectiveAttendance(1, dummyAtts[0], draft1, 100000);
+    const eff1 = getEffectiveAttendance(1, dummyAtts[0], draft1);
     expect(eff1.paid).toBe(0);
     expect(eff1.isDirty).toBe(true);
   });
@@ -133,11 +133,10 @@ describe("collectionDraft helper", () => {
       dummyPlayers.slice(0, 2),
       attByPlayer,
       {},
-      100000
     );
     expect(initialTotals.totalCollected).toBe(100000);
     expect(initialTotals.totalPaidCount).toBe(1);
-    expect(initialTotals.totalUnpaidCount).toBe(1);
+    expect(initialTotals).not.toHaveProperty("totalUnpaidCount");
     expect(initialTotals.dirtyCount).toBe(0);
 
     // Nháp: đánh dấu CT2 đã nộp 100k
@@ -148,11 +147,10 @@ describe("collectionDraft helper", () => {
       dummyPlayers.slice(0, 2),
       attByPlayer,
       draft,
-      100000
     );
     expect(totals.totalCollected).toBe(200000);
     expect(totals.totalPaidCount).toBe(2);
-    expect(totals.totalUnpaidCount).toBe(0);
+    expect(totals).not.toHaveProperty("totalUnpaidCount");
     expect(totals.dirtyCount).toBe(1);
     expect(totals.netAmountDiff).toBe(100000);
   });
@@ -164,7 +162,7 @@ describe("collectionDraft helper", () => {
       3: { paid: 0, amount: 0, attended: 0, walk_in: 0, removed: true }, // Bỏ khỏi trận
     };
 
-    const batch = buildBatchPayloadItems(draft, attByPlayer, 100000);
+    const batch = buildBatchPayloadItems(draft, attByPlayer);
     expect(batch.length).toBe(2); // Chỉ có 2 và 3, bỏ qua 1
     expect(batch.find((b) => b.player_id === 2)).toEqual({
       player_id: 2,

@@ -15,9 +15,6 @@ import {
   Copy,
   Download,
   BarChart3,
-  Clock,
-  CheckCircle2,
-  HeartHandshake,
   Receipt,
   Info,
 } from "lucide-react";
@@ -104,10 +101,8 @@ export function DashboardTab({
       buildManagementInsights(
         data,
         matchAnalytics,
-        collection,
-        Boolean(onGoToCollection)
       ).filter((item) => onGoToCollection || item.targetTab !== "finance"),
-    [data, matchAnalytics, collection, onGoToCollection]
+    [data, matchAnalytics, onGoToCollection]
   );
 
   const activePoint = useMemo(() => {
@@ -123,7 +118,7 @@ export function DashboardTab({
       Math.max(
         100000,
         ...cashflow.points.map((p) =>
-          Math.max(p.actualIncome, p.expense, p.unpaidDebt)
+          Math.max(p.actualIncome, p.expense)
         )
       ),
     [cashflow.points]
@@ -304,7 +299,7 @@ export function DashboardTab({
             <div>
               <div className="flex items-center gap-2">
                 <BarChart3 className="h-4 w-4 text-navy-600" />
-                <CardTitle>Biến Động Thu Chi & Công Nợ</CardTitle>
+                <CardTitle>Biến Động Thu Chi</CardTitle>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
                 {chartMode === "match"
@@ -375,10 +370,6 @@ export function DashboardTab({
                 <span className="h-2.5 w-2.5 rounded-xs bg-gold-500" />
                 Chi tiêu
               </span>
-              <span className="inline-flex items-center gap-1.5 text-rose-700">
-                <span className="h-2.5 w-2.5 rounded-xs bg-rose-400" />
-                Chưa thu (Nợ)
-              </span>
             </div>
             {!cashflow.hasEnoughTrendData && cashflow.points.length > 0 && (
               <span className="text-[11px] font-medium text-slate-500">
@@ -406,9 +397,6 @@ export function DashboardTab({
                       (pt.actualIncome / maxBarValue) * 100
                     );
                     const expPct = Math.round((pt.expense / maxBarValue) * 100);
-                    const debtPct = Math.round(
-                      (pt.unpaidDebt / maxBarValue) * 100
-                    );
                     const isSelected = activePoint?.key === pt.key;
 
                     return (
@@ -418,7 +406,7 @@ export function DashboardTab({
                         onMouseEnter={() => setSelectedPointKey(pt.key)}
                         onFocus={() => setSelectedPointKey(pt.key)}
                         onClick={() => setSelectedPointKey(pt.key)}
-                        aria-label={`${pt.fullLabel}: Thực thu ${formatVND(pt.actualIncome)}, Chi ${formatVND(pt.expense)}, Chưa thu ${formatVND(pt.unpaidDebt)}`}
+                        aria-label={`${pt.fullLabel}: Thực thu ${formatVND(pt.actualIncome)}, Chi ${formatVND(pt.expense)}`}
                         className={`flex-1 min-w-[38px] flex flex-col items-center h-full justify-end rounded-lg px-1 py-1 transition cursor-pointer ${isSelected
                             ? "bg-navy-600/[0.06] ring-1 ring-navy-600/25"
                             : "hover:bg-slate-50"
@@ -437,12 +425,6 @@ export function DashboardTab({
                               height: `${pt.expense > 0 ? Math.max(5, expPct) : 0}%`,
                             }}
                           />
-                          {pt.unpaidDebt > 0 && (
-                            <div
-                              className="w-2 bg-rose-400 rounded-t transition-all"
-                              style={{ height: `${Math.max(5, debtPct)}%` }}
-                            />
-                          )}
                         </div>
                         <div className="mt-1.5 text-[11px] font-bold text-ink-primary whitespace-nowrap">
                           {pt.label}
@@ -472,9 +454,6 @@ export function DashboardTab({
                     </span>
                     <span className="text-rose-600 font-bold">
                       Chi: {formatVND(activePoint.expense)}
-                    </span>
-                    <span className="text-amber-700 font-bold">
-                      Chưa thu: {formatVND(activePoint.unpaidDebt)}
                     </span>
                     <span
                       className={`font-extrabold ${activePoint.net >= 0
@@ -571,9 +550,9 @@ export function DashboardTab({
         <Card className="lg:col-span-6 space-y-4">
           <CardHeader>
             <div>
-              <CardTitle>Nguồn Thu & Tình Trạng Đóng Quỹ</CardTitle>
+              <CardTitle>Nguồn Thu</CardTitle>
               <p className="text-xs text-slate-500 mt-0.5">
-                Phân tách thực thu, công nợ chưa thu và đóng góp tự nguyện
+                Tiền trận, tài trợ và đóng góp tự nguyện
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -599,8 +578,8 @@ export function DashboardTab({
             </div>
           </CardHeader>
 
-          {/* 4 chỉ số nguồn thu */}
-          <div className="grid grid-cols-2 gap-3">
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3">
               <span className="text-[11px] font-bold uppercase text-emerald-800 block">
                 Thu tiền trận
@@ -617,14 +596,6 @@ export function DashboardTab({
                 {formatVND(summary.totalOtherIncome)}
               </span>
             </div>
-            <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-3">
-              <span className="text-[11px] font-bold uppercase text-amber-800 block">
-                Tiền trận chưa thu (Nợ)
-              </span>
-              <span className="mt-1 text-base sm:text-lg font-extrabold text-amber-900 tabular-nums block">
-                {formatVND(collection.totalUnpaidAmount)}
-              </span>
-            </div>
             <div className="rounded-lg border border-purple-200 bg-purple-50/70 p-3">
               <span className="text-[11px] font-bold uppercase text-purple-800 block">
                 Đóng góp tự nguyện
@@ -635,75 +606,6 @@ export function DashboardTab({
             </div>
           </div>
 
-          {/* Tách bạch lượt tham dự và lượt thanh toán */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-2.5 text-xs">
-            <div className="flex items-center justify-between font-bold text-ink-primary">
-              <span>Đối chiếu lượt tham dự & thanh toán</span>
-              <span className="tabular-nums text-slate-600">
-                {collection.totalAttendanceTurns} lượt ra sân thực tế
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <div className="rounded-lg bg-white border border-slate-200 px-3 py-2 flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Ra sân • Đã đóng
-                </span>
-                <strong className="tabular-nums text-ink-primary">
-                  {collection.paidAttendedTurns}
-                </strong>
-              </div>
-              <div className="rounded-lg bg-white border border-slate-200 px-3 py-2 flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-amber-700 font-semibold">
-                  <Clock className="h-3.5 w-3.5" />
-                  Ra sân • Còn nợ
-                </span>
-                <strong className="tabular-nums text-rose-600">
-                  {collection.unpaidAttendedTurns}
-                </strong>
-              </div>
-              <div className="rounded-lg bg-white border border-slate-200 px-3 py-2 flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-purple-700 font-semibold">
-                  <HeartHandshake className="h-3.5 w-3.5" />
-                  Vắng • Tự nguyện
-                </span>
-                <strong className="tabular-nums text-purple-800">
-                  {collection.voluntaryTurns}
-                </strong>
-              </div>
-            </div>
-          </div>
-
-          {/* Danh sách cầu thủ còn nợ quỹ trận */}
-          {collection.topDebtors.length > 0 && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                <span>Cầu thủ có lượt ra sân chưa đóng quỹ</span>
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab("matrix")}
-                  className="text-navy-600 hover:underline cursor-pointer"
-                >
-                  Chi tiết công nợ →
-                </button>
-              </div>
-              <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
-                {collection.topDebtors.slice(0, 4).map((d) => (
-                  <div
-                    key={d.playerId}
-                    className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <span className="font-semibold text-ink-primary truncate">
-                      #{d.jerseyNumber ?? "-"} {d.fullName}
-                    </span>
-                    <span className="shrink-0 tabular-nums font-bold text-rose-600">
-                      {formatVND(d.unpaidAmount)} ({d.unpaidMatchesCount} trận)
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </Card>
 
         {/* 4D. Lịch sử giao dịch gần đây */}

@@ -12,7 +12,6 @@ export interface FinancialSummaryResult {
   totalIncome: number;
   totalExpense: number;
   currentBalance: number;
-  totalUnpaidAmount: number;
   totalAttendeesCount: number;
   totalPaidCount: number;
   totalVoluntaryDonorsCount: number;
@@ -25,12 +24,11 @@ export interface FinancialSummaryResult {
 }
 
 /**
- * Tính toán toàn bộ bức tranh tài chính (Thu, Chi, Quỹ tồn, Nợ tiền trận)
+ * Tính toán toàn bộ bức tranh tài chính (Thu, Chi, Quỹ tồn)
  * Tuân thủ nguyên tắc kế toán:
  * - Tổng thu = Tiền quỹ trận thực thu (paid === 1) + Thu khác hợp lệ (không tính chuyển quỹ nội bộ)
  * - Tổng chi = Các khoản chi hợp lệ
  * - Số dư hiện tại = Tổng thu - Tổng chi
- * - Nợ tiền trận = Cầu thủ đã ra sân thực tế nhưng chưa nộp (attended === 1 && paid === 0)
  * - Đóng góp tự nguyện = Cầu thủ vắng mặt nhưng vẫn nộp quỹ (attended === 0 && paid === 1)
  */
 export function calculateFinancialSummary<Source extends {
@@ -46,11 +44,6 @@ export function calculateFinancialSummary<Source extends {
     0
   );
 
-  // 2. Tiền trận chưa thu (có ra sân thực tế nhưng chưa nộp: attended === 1 && paid === 0)
-  const totalUnpaidAmount = attendances.reduce(
-    (sum, a) => sum + (a.attended === 1 && !a.paid ? Number(a.amount) || 0 : 0),
-    0
-  );
 
   // 3. Số lượt cầu thủ thực sự có mặt ra sân thi đấu (không nhầm với người chỉ nộp tiền)
   const totalAttendeesCount = attendances.filter((a) => a.attended === 1).length;
@@ -103,7 +96,6 @@ export function calculateFinancialSummary<Source extends {
     totalIncome,
     totalExpense,
     currentBalance,
-    totalUnpaidAmount,
     totalAttendeesCount,
     totalPaidCount,
     totalVoluntaryDonorsCount,
@@ -117,7 +109,6 @@ export interface MatchStatsItem extends MatchRecord {
   attendeesCount: number;
   paidCount: number;
   rsvpCount: number;
-  unpaidCount: number;
   voluntaryDonorsCount: number;
   expense: number;
   net: number;
@@ -128,7 +119,6 @@ export interface MatchStatsItem extends MatchRecord {
  * - rsvpCount: Số người đăng ký trước (RSVP)
  * - attendeesCount: Số người THỰC TẾ có mặt ra sân (không bao gồm người vắng)
  * - paidCount: Số người đã nộp tiền
- * - unpaidCount: Số người ra sân nhưng chưa đóng quỹ
  * - voluntaryDonorsCount: Số người vắng mặt nhưng tự nguyện đóng góp quỹ trận
  */
 export function calculateMatchStats(
@@ -138,7 +128,7 @@ export function calculateMatchStats(
 ): MatchStatsItem[] {
   const empty = () => ({
     collected: 0, attendeesCount: 0, paidCount: 0, rsvpCount: 0,
-    unpaidCount: 0, voluntaryDonorsCount: 0,
+    voluntaryDonorsCount: 0,
   });
   const byMatch = new Map<number, ReturnType<typeof empty>>();
   for (const row of attendances) {
@@ -154,7 +144,6 @@ export function calculateMatchStats(
     }
     if (row.attended === 1) {
       stats.attendeesCount++;
-      if (row.paid === 0) stats.unpaidCount++;
     }
     if (row.rsvp_status === "registered") stats.rsvpCount++;
   }
@@ -178,10 +167,7 @@ export function calculateMatchStats(
   });
 }
 
-/**
- * Tính số trận và số tiền nợ quỹ của một cầu thủ cụ thể
- */
-export function calculatePlayerAttendanceDebt(
+export function calculatePlayerParticipation(
   playerId: number,
   attendances: MatchAttendance[]
 ) {
@@ -189,18 +175,10 @@ export function calculatePlayerAttendanceDebt(
 
   const attendedCount = playerRecords.filter((a) => a.attended === 1).length;
   const paidCount = playerRecords.filter((a) => a.paid === 1).length;
-  const unpaidRecords = playerRecords.filter(
-    (a) => a.attended === 1 && a.paid === 0
-  );
   const voluntaryRecords = playerRecords.filter(
     (a) => a.attended === 0 && a.paid === 1
   );
 
-  const unpaidCount = unpaidRecords.length;
-  const debtAmount = unpaidRecords.reduce(
-    (sum, a) => sum + (Number(a.amount) || 0),
-    0
-  );
   const voluntaryCount = voluntaryRecords.length;
   const voluntaryAmount = voluntaryRecords.reduce(
     (sum, a) => sum + (Number(a.amount) || 0),
@@ -210,8 +188,6 @@ export function calculatePlayerAttendanceDebt(
   return {
     attendedCount,
     paidCount,
-    unpaidCount,
-    debtAmount,
     voluntaryCount,
     voluntaryAmount,
   };

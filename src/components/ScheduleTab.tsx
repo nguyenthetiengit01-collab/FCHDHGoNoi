@@ -1,5 +1,6 @@
 "use client";
 
+import { matchInvitation } from "../lib/matchInvitation";
 import { ClubLogo } from "@/components/ClubLogo";
 import React, { useState } from "react";
 import {
@@ -332,9 +333,10 @@ export function ScheduleTab({
       )
       .join("\n");
 
+    const copy = matchInvitation(m.id);
     const baseLines = [
-      `🔥 [THÔNG BÁO LỊCH THI ĐẤU TUẦN] — FC HĐH GÒ NỔI TẠI TP. HCM ⚽`,
-      `💛💙 Gắn kết tình quê hương Xã Gò Nổi (TP. Đà Nẵng) – cội nguồn 3 xã Điện Quang, Điện Trung, Điện Phong cũ trên sân cỏ Sài Gòn!`,
+      `⚽ ${copy.title} | FC HĐH Gò Nổi tại TP.HCM`,
+      copy.opening,
       ``,
       `🏆 Trận đấu: ${m.label} (${m.opponent})`,
       `⏰ Thời gian: ${m.kickoff_time} | Ngày ${formatDateVN(m.match_date)}`,
@@ -354,11 +356,11 @@ export function ScheduleTab({
     }
 
     baseLines.push(
-      `👉 Anh em cầu thủ vào App điểm danh [Có Mặt Ra Sân] hoặc [Báo Vắng] sớm để Ban Quản Lý chốt đội hình thi đấu nhé!`,
-      `📣 Kính mời bà con đồng hương Gò Nổi tại TP. HCM đến sân cổ vũ và tiếp lửa cho đội bóng!`,
+      "👉 Anh em nhớ điểm danh có mặt hoặc báo vắng sớm để Ban Quản Lý sắp xếp đội hình nhé!",
+      copy.invite,
       ``,
       `🌐 Fanpage chính thức: ${settings.fanpage_url || FANPAGE_URL}`,
-      `#FCHDHGoNoi #HoiDongHuongGoNoi #DienBan #QuangNam #BongDaPhongTrao`
+      "#FCHDHGoNoi #HoiDongHuongGoNoi #BongDaPhongTrao"
     );
 
     return baseLines.join("\n");
@@ -991,7 +993,7 @@ export function ScheduleTab({
                   />
 
                   {/* Hộp tài chính & chuyên cần cá nhân */}
-                  <div className="text-center text-white">
+                  <div className="grid grid-cols-1 gap-2 text-center text-white">
                     <div className="rounded-xl bg-gradient-to-br from-navy-500 to-navy-600 p-3 border border-sky-300/30 flex flex-col justify-center">
                       <span className="text-[10px] uppercase font-bold text-sky-200 tracking-wider">
                         Tiền Quỹ Đã Nộp
@@ -1465,8 +1467,8 @@ export function ScheduleTab({
                             }
                             if (a?.attended === 1 && a?.paid === 0) {
                               return (
-                                <span className="rounded bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[9px] font-bold">
-                                  Ra sân (Nợ)
+                                <span className="rounded bg-slate-100 text-slate-700 px-1.5 py-0.5 text-[9px] font-bold">
+                                  Ra sân
                                 </span>
                               );
                             }

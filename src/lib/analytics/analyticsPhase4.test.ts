@@ -213,7 +213,7 @@ describe("Phase 4 — KPI Engine, Validation & Smart Insights", () => {
       periodTo: "2026-10-31",
     });
 
-    expect(fin.collectionRate).toBeNull();
+    expect(fin).not.toHaveProperty("outstandingDebt");
     expect(fin.averageMatchCost).toBeNull();
     expect(fin.costPerAttendance).toBeNull();
     expect(fin.otherIncome).toBe(2000000);
@@ -265,8 +265,8 @@ describe("Phase 4 — KPI Engine, Validation & Smart Insights", () => {
         recentForm: [], totalMatchCost: 1800000, totalAttendees: 30, costPerAttendee: 60000, matches: [],
       },
       currentFinance: {
-        matchIncome: 1500000, mandatoryExpected: 2000000, mandatoryCollected: 1200000,
-        collectionRate: 0.6, outstandingDebt: 800000, voluntaryContribution: 300000,
+        matchIncome: 1500000,
+         voluntaryContribution: 300000,
         voluntaryCount: 3, otherIncome: 0, totalIncome: 1500000, operatingExpense: 1800000,
         operatingBalance: -300000, cumulativeBalance: 5000000, averageMatchCost: 900000,
         costPerAttendance: 60000, sponsorAttributedIncome: 0, unattributedOtherIncome: 0,
@@ -302,8 +302,8 @@ describe("Phase 4 — KPI Engine, Validation & Smart Insights", () => {
             completedMatches: 3, scoredMatches: 2, wins: 1, draws: 1, losses: 0, winRate: 0.5, recentForm: [],
           },
           finance: {
-            operatingBalance: -300000, cumulativeBalance: 5000000, collectionRate: 0.6,
-            outstandingDebt: 800000, totalIncome: 1500000, operatingExpense: 1800000,
+            operatingBalance: -300000, cumulativeBalance: 5000000,
+            totalIncome: 1500000, operatingExpense: 1800000,
           },
           trends: { attendanceByMonth: [], cashflowByMonth: [], lifecycleByMonth: [] },
           insights,

@@ -49,8 +49,6 @@ export function buildAnalyticsCsv(params: {
     rows.push(["Trận hoàn thành", d.matchPerformance.completedMatches, "Status completed trong kỳ"]);
     rows.push(["Tỷ lệ thắng (Win Rate)", fmtPct(d.matchPerformance.winRate), "Wins / Scored completed matches"]);
     rows.push(["Số dư vận hành kỳ (VNĐ)", d.finance.operatingBalance, "Tổng thu kỳ - Tổng chi kỳ"]);
-    rows.push(["Tỷ lệ thu quỹ trận", fmtPct(d.finance.collectionRate), "Mandatory collected / expected"]);
-    rows.push(["Công nợ quỹ trận (VNĐ)", d.finance.outstandingDebt, "attended=1 AND paid=0"]);
   } else if (section === "matches" && envelope.data) {
     const d = envelope.data as MatchPerformanceMetrics;
     rows.push(["Ngày", "Trận", "Đối thủ", "Trạng thái", "Tỷ số", "KQ", "RSVP", "Ra sân", "Thu (VNĐ)", "Chi (VNĐ)", "Chi phí/người"]);
@@ -84,9 +82,6 @@ export function buildAnalyticsCsv(params: {
     const d = envelope.data as FinanceAnalyticsMetrics;
     rows.push(["Khoản mục Tài chính", "Giá trị (VNĐ)"]);
     rows.push(["Tiền quỹ trận thực thu", d.matchIncome]);
-    rows.push(["Quỹ trận phải thu (attended=1)", d.mandatoryExpected]);
-    rows.push(["Tỷ lệ thu quỹ trận", fmtPct(d.collectionRate)]);
-    rows.push(["Công nợ tồn đọng", d.outstandingDebt]);
     rows.push(["Đóng góp tự nguyện (vắng nhưng đóng)", d.voluntaryContribution]);
     rows.push(["Thu khác hợp lệ", d.otherIncome]);
     rows.push(["Thu gắn nhà tài trợ", d.sponsorAttributedIncome]);

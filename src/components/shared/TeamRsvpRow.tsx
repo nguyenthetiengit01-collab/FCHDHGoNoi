@@ -59,7 +59,6 @@ export function TeamRsvpRow({
               {isMe && <Badge variant="gold">Bạn</Badge>}
               {attendance?.attended === 1 && <Badge variant="info">Đã ra sân</Badge>}
               {attendance?.paid === 1 && <Badge variant="success">Đã nộp quỹ</Badge>}
-              {attendance?.attended === 1 && attendance.paid !== 1 && <Badge variant="warning">Chưa nộp</Badge>}
             </div>
           </div>
         </div>

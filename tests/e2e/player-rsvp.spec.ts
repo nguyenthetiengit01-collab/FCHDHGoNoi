@@ -66,9 +66,10 @@ for (const viewport of [
 
       await openPersonal.press("Enter");
       const history = page.getByRole("group", { name: "Lọc lịch sử đóng quỹ" });
-      const unpaid = history.getByRole("button", { name: "Chưa nộp" });
-      await unpaid.click();
-      await expect(unpaid).toHaveAttribute("aria-pressed", "true");
+      await expect(history.getByText("Chưa nộp")).toHaveCount(0);
+      const paidFilter = history.getByRole("button", { name: "Đã đóng" });
+      await paidFilter.click();
+      await expect(paidFilter).toHaveAttribute("aria-pressed", "true");
       await history.getByRole("button", { name: "Tất cả" }).click();
       await expect(first).toHaveAttribute("aria-pressed", "true");
       await expect(going).toHaveAttribute("aria-pressed", "true");

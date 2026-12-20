@@ -744,6 +744,6 @@ describe("Phase 3.5 – Task E: Financial Calculations Regression", () => {
     expect(summary.totalIncome).toBe(600000);
     expect(summary.totalExpense).toBe(400000);
     expect(summary.currentBalance).toBe(200000);
-    expect(summary.totalUnpaidAmount).toBe(100000);
+    expect(summary).not.toHaveProperty("totalUnpaidAmount");
   });
 });

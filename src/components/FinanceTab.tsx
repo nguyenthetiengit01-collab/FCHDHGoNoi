@@ -402,7 +402,7 @@ export function FinanceTab({ data, onMutate, onSaveTransaction, isSaving }: Fina
               <div className="flex items-center gap-2">
                 <TrendingUp className="h-4 w-4 text-emerald-700" />
                 <CardTitle className="text-sm">
-                  Cơ Cấu Nguồn Thu & Công Nợ Trận
+                  Cơ Cấu Nguồn Thu
                 </CardTitle>
               </div>
               <span className="text-xs font-bold text-emerald-700 tabular-nums">
@@ -452,14 +452,6 @@ export function FinanceTab({ data, onMutate, onSaveTransaction, isSaving }: Fina
               </div>
 
               <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 block">
-                    Chưa thu tiền trận
-                  </span>
-                  <span className="text-sm font-extrabold text-amber-950 tabular-nums">
-                    {formatVND(summary.totalUnpaidAmount)}
-                  </span>
-                </div>
                 <div className="rounded-lg bg-navy-800/[0.04] border border-navy-600/15 px-3 py-2">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-navy-600 flex items-center gap-1">
                     <Trophy className="h-3 w-3 text-gold-600" />

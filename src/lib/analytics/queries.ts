@@ -750,21 +750,6 @@ export async function queryAnalyticsSection(params: {
                   (currentHealth.rsvpResponseRate - prevHealth.rsvpResponseRate) * 1000
                 ) / 10
               : null,
-          collectionRateDeltaPp:
-            currentFinance.collectionRate !== null &&
-            prevFinance.collectionRate !== null
-              ? Math.round(
-                  (currentFinance.collectionRate - prevFinance.collectionRate) * 1000
-                ) / 10
-              : null,
-          outstandingDebtDeltaPct:
-            prevFinance.outstandingDebt > 0
-              ? Math.round(
-                  ((currentFinance.outstandingDebt - prevFinance.outstandingDebt) /
-                    prevFinance.outstandingDebt) *
-                    1000
-                ) / 10
-              : null,
         }
       : undefined;
 
@@ -799,8 +784,6 @@ export async function queryAnalyticsSection(params: {
       finance: {
         operatingBalance: currentFinance.operatingBalance,
         cumulativeBalance: currentFinance.cumulativeBalance,
-        collectionRate: currentFinance.collectionRate,
-        outstandingDebt: currentFinance.outstandingDebt,
         totalIncome: currentFinance.totalIncome,
         operatingExpense: currentFinance.operatingExpense,
       },

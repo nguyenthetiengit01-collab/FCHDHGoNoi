@@ -143,7 +143,6 @@ export interface FinancialSummary {
   totalIncome: number;
   totalExpense: number;
   currentBalance: number;
-  totalUnpaidAmount: number;
   totalAttendeesCount?: number;
   totalPaidCount?: number;
   totalVoluntaryDonorsCount?: number;

@@ -11,7 +11,6 @@ import {
   Trash2,
   Eye,
   CheckCircle2,
-  Clock,
   KeyRound,
   RotateCcw,
   FileSpreadsheet,
@@ -369,14 +368,10 @@ export function PlayersTab({
       const totalPaid = pAtt
         .filter((a) => a.paid === 1)
         .reduce((s, a) => s + a.amount, 0);
-      const unpaid = pAtt
-        .filter((a) => a.attended === 1 && a.paid === 0)
-        .reduce((s, a) => s + a.amount, 0);
       return {
         ...p,
         matchesPlayed: attStats.matchesPlayed,
         totalPaid,
-        unpaid,
         rate: attStats.attendanceRate,
       };
     })
@@ -819,11 +814,6 @@ export function PlayersTab({
                         style={{ width: `${Math.min(100, Math.max(0, p.rate ?? 0))}%` }}
                       />
                     </div>
-                    {canSeePrivate && p.unpaid > 0 && (
-                      <p className="text-[11px] font-bold text-rose-600 tabular-nums">
-                        Còn thiếu quỹ trận: {formatVND(p.unpaid)}
-                      </p>
-                    )}
                   </div>
 
                   {/* Thông tin đầy đủ chỉ hiển thị cho Ban Quản Lý hoặc chính Cầu thủ đó */}
@@ -1033,7 +1023,6 @@ export function PlayersTab({
                       a.match_id === m.id && a.player_id === detailPlayer.id
                   );
                   const isPaid = att?.paid === 1;
-                  const isUnpaid = att?.attended === 1 && att?.paid === 0;
 
                   return (
                     <div
@@ -1054,11 +1043,8 @@ export function PlayersTab({
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             Đã nộp {formatVND(att?.amount || 100000)}
                           </span>
-                        ) : isUnpaid ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
-                            <Clock className="h-3.5 w-3.5" />
-                            Chưa nộp ({formatVND(att?.amount || 100000)})
-                          </span>
+                        ) : att?.attended === 1 ? (
+                          <span className="text-sm text-slate-600">Đã ra sân</span>
                         ) : (
                           <span className="text-xs text-slate-400">Vắng</span>
                         )}

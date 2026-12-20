@@ -504,7 +504,7 @@ export default function PublicFinancialReportPage() {
                 <p className="leading-relaxed">
                   Báo cáo được tổng hợp trực tiếp từ hệ thống kế toán chuẩn của CLB (chỉ tính
                   khoản thu đã hoàn tất, loại trừ các giao dịch chuyển quỹ nội bộ, tách riêng
-                  Quỹ giải độc lập). Trang công khai không hiển thị thông tin cá nhân, công nợ
+                  Quỹ giải độc lập). Trang công khai không hiển thị thông tin cá nhân
                   thành viên hoặc chứng từ nội bộ.
                 </p>
               </div>

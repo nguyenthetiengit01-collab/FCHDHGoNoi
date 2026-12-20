@@ -417,22 +417,6 @@ export function AnalyticsCenterTab({ onNavigateTab }: AnalyticsCenterTabProps) {
                 hint={`Quỹ lũy kế: ${formatVND(d.finance.cumulativeBalance)}`}
                 accent={d.finance.operatingBalance >= 0 ? "emerald" : "rose"}
               />
-              <StatCard
-                label="Tỷ lệ thu quỹ trận"
-                value={fmtPct(d.finance.collectionRate)}
-                hint={
-                  activeEnvelope.comparison && d.comparisonSummary
-                    ? `So kỳ trước: ${fmtDeltaPp(d.comparisonSummary.collectionRateDeltaPp)}`
-                    : "Mandatory collected / expected"
-                }
-                accent="navy"
-              />
-              <StatCard
-                label="Công nợ quỹ trận (Manager)"
-                value={formatVND(d.finance.outstandingDebt)}
-                hint="Chỉ tính cầu thủ đã ra sân nhưng chưa nộp"
-                accent={d.finance.outstandingDebt > 0 ? "rose" : "emerald"}
-              />
             </div>
 
             {/* Smart Insights */}

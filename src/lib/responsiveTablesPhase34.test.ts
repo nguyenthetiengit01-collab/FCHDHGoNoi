@@ -179,7 +179,6 @@ const SAMPLE_DATA: FullAppData = {
     totalIncome: 600000,
     totalExpense: 900000,
     currentBalance: -300000,
-    totalUnpaidAmount: 100000,
     totalMatchesCount: 1,
     totalPlayersCount: 2,
     categoryBreakdown: [{ category: "Tiền sân", amount: 900000, percentage: 100 }],
@@ -245,7 +244,7 @@ describe("Phase 3.4 – Responsive Data Tables & Mobile UX", () => {
     expect(html).toContain("Nguyễn Văn A");
     expect(html).toContain("Trần Văn B");
     expect(html).toContain("Tuần 1");
-    expect(html).toContain("Nợ");
+    expect(html).not.toContain("Nợ");
     expect(html).toContain("Bạn");
     expect(html).toContain("Đã nộp");
     expect(html).toContain('aria-hidden="true"');

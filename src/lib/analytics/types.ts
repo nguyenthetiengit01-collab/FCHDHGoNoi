@@ -150,10 +150,6 @@ export interface EngagementMetrics {
 
 export interface FinanceAnalyticsMetrics {
   matchIncome: number;
-  mandatoryExpected: number;
-  mandatoryCollected: number;
-  collectionRate: number | null;
-  outstandingDebt: number;
   voluntaryContribution: number;
   voluntaryCount: number;
   otherIncome: number;
@@ -249,13 +245,11 @@ export interface OverviewAnalyticsData {
   >;
   finance: Pick<
     FinanceAnalyticsMetrics,
-    "operatingBalance" | "cumulativeBalance" | "collectionRate" | "outstandingDebt" | "totalIncome" | "operatingExpense"
+    "operatingBalance" | "cumulativeBalance" | "totalIncome" | "operatingExpense"
   >;
   comparisonSummary?: {
     attendanceRateDeltaPp: number | null;
     rsvpResponseDeltaPp: number | null;
-    collectionRateDeltaPp: number | null;
-    outstandingDebtDeltaPct: number | null;
   };
   trends: {
     attendanceByMonth: EngagementMetrics["activityTrend"];

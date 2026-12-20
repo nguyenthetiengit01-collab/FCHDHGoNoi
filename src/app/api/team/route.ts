@@ -148,15 +148,15 @@ function resolveMatchFeeAmount(params: {
       return {
         ok: false,
         error:
-          "Không thể ghi nhận số tiền > 0 khi cầu thủ chưa ra sân và chưa đóng tiền.",
+          "Chỉ nhập số tiền khi có đóng góp.",
       };
     }
-    return parsed;
+    return isPaid === 1 ? parsed : { ok: true, value: 0 };
   }
 
   return {
     ok: true,
-    value: isPaid === 1 || isAttended === 1 ? defaultFee : 0,
+    value: isPaid === 1 ? defaultFee : 0,
   };
 }
 
@@ -1599,7 +1599,7 @@ async function handlePOST(req: NextRequest) {
             Number(match_id),
             targetPlayerId,
             isPaid,
-            feeAmount,
+            isPaid ? feeAmount : 0,
             String(collected_by || "Tiếng"),
           ]
         );

@@ -1764,7 +1764,7 @@ export async function getFullAppData(): Promise<FullAppData> {
     settingsRow,
     rawPlayers,
     matches,
-    attendances,
+    rawAttendances,
     otherIncomes,
     expenses,
     rawPosts,
@@ -1786,6 +1786,11 @@ export async function getFullAppData(): Promise<FullAppData> {
         return null;
       }),
   ]);
+
+  // Older rows may carry a suggested fee even when no contribution was received.
+  const attendances = rawAttendances.map(row =>
+    row.paid === 1 ? row : { ...row, amount: 0 }
+  );
 
   const settings = settingsRow || {
     id: 1,

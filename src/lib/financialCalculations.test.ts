@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   calculateFinancialSummary,
   calculateMatchStats,
-  calculatePlayerAttendanceDebt,
+  calculatePlayerParticipation,
 } from "./financialCalculations";
 import type { MatchAttendance, OtherIncome, ExpenseRecord, MatchRecord } from "@/types/app";
 
@@ -22,7 +22,7 @@ describe("Financial Calculations (Quản lý Quỹ & Thu Chi)", () => {
     });
 
     expect(summary.totalMatchIncome).toBe(200000);
-    expect(summary.totalUnpaidAmount).toBe(100000);
+    expect(summary).not.toHaveProperty("totalUnpaidAmount");
   });
 
   it("tính chuẩn xác tổng thu = thu trận + thu tài trợ/khác", () => {
@@ -73,13 +73,13 @@ describe("Financial Calculations (Quản lý Quỹ & Thu Chi)", () => {
     expect(summary.totalIncome).toBe(0);
     expect(summary.totalExpense).toBe(0);
     expect(summary.currentBalance).toBe(0);
-    expect(summary.totalUnpaidAmount).toBe(0);
+    expect(summary).not.toHaveProperty("totalUnpaidAmount");
     expect(summary.categoryBreakdown.every((c) => c.percentage === 0)).toBe(true);
   });
 });
 
-describe("Player Debt Calculations (Nợ tiền quỹ của cầu thủ)", () => {
-  it("tính đúng số trận nợ và số tiền nợ của từng cầu thủ cụ thể", () => {
+describe("Thống kê ra sân", () => {
+  it("giữ chuyên cần và chỉ ghi nhận đóng góp thực tế", () => {
     const mockAttendances: MatchAttendance[] = [
       { id: 1, match_id: 1, player_id: 10, attended: 1, paid: 1, amount: 100000, note: "", rsvp_status: "registered", walk_in: 0, collected_by: "" },
       { id: 2, match_id: 2, player_id: 10, attended: 1, paid: 0, amount: 100000, note: "", rsvp_status: "registered", walk_in: 0, collected_by: "" }, // nợ
@@ -87,12 +87,11 @@ describe("Player Debt Calculations (Nợ tiền quỹ của cầu thủ)", () =>
       { id: 4, match_id: 4, player_id: 10, attended: 0, paid: 0, amount: 0, note: "", rsvp_status: "none", walk_in: 0, collected_by: "" },
     ];
 
-    const debt = calculatePlayerAttendanceDebt(10, mockAttendances);
+    const participation = calculatePlayerParticipation(10, mockAttendances);
 
-    expect(debt.attendedCount).toBe(3);
-    expect(debt.paidCount).toBe(1);
-    expect(debt.unpaidCount).toBe(2);
-    expect(debt.debtAmount).toBe(220000); // 100k + 120k
+    expect(participation.attendedCount).toBe(3);
+    expect(participation.paidCount).toBe(1);
+    expect(participation).not.toHaveProperty("debtAmount");
   });
 });
 
