@@ -82,7 +82,7 @@ function CompactPlayerRow({
       aria-label={`Xem thẻ cầu thủ ${player.full_name}`}
       aria-controls="selected-player-profile"
       className={`group w-full text-left flex items-center justify-between p-3 rounded-lg transition-colors border focus-visible:outline-2 focus-visible:outline-offset-2 ${isSelected
-        ? "bg-navy-950 text-white border-l-4 border-l-gold-400 border-y-navy-950 border-r-navy-950 focus-visible:outline-focus-on-dark"
+        ? "bg-navy-950 text-white border-l-4 border-l-gold-400 border-y-white/20 border-r-white/20 focus-visible:outline-focus-on-dark"
         : "bg-white text-navy-950 border-slate-200 hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-navy-900"
         }`}
     >
@@ -194,19 +194,19 @@ export function RosterShowcase({
   return (
       <section
         id="squad-section"
-        className="relative bg-slate-50 text-slate-900 py-16 sm:py-24 overflow-hidden border-y border-slate-200"
+        className="relative bg-navy-950 text-slate-100 py-16 sm:py-24 overflow-hidden border-y border-white/10"
       >
         <PageContainer variant="broadcast">
           <Reveal>
-            <div className="pb-6 border-b border-slate-200">
+            <div className="pb-6 border-b border-white/10">
               <SectionHeader
                 eyebrow={`03 // ĐỘI HÌNH & HỒ SƠ ${totalPlayerCount}+ CẦU THỦ`}
                 title={`Đội hình ${totalPlayerCount}+ chiến binh`}
                 description="Chọn cầu thủ để xem thẻ VĐV, hồ sơ và thành tích theo năm thi đấu."
-                surface="light"
+                surface="dark"
                 displayFont
                 actions={
-                  <Badge variant="gold" surface="light" size="md">
+                  <Badge variant="gold" surface="dark" size="md">
                     {totalPlayerCount}+ Cầu thủ chính thức
                   </Badge>
                 }
@@ -285,7 +285,7 @@ export function RosterShowcase({
               <div className="max-h-72 space-y-2 overflow-y-auto pr-1 lg:max-h-[640px]">
                 {displayedSquad.length === 0 ? (
                   <EmptyState
-                    surface="light"
+                    surface="dark"
                     compact
                     title="Không tìm thấy cầu thủ"
                     description="Thử đổi từ khóa hoặc bộ lọc vị trí."
