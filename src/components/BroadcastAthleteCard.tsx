@@ -1,12 +1,9 @@
 "use client";
 
 import { ClubLogo } from "@/components/ClubLogo";
-import React, { useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Camera,
-  Check,
-  Download,
-  Loader2,
   MapPin,
   Maximize2,
   Quote,
@@ -26,10 +23,7 @@ import {
   getPlayerAgeText,
   type PositionBadgeInfo,
 } from "@/lib/athleteProfile";
-import {
-  downloadElementAsPng,
-  buildAthleteCardFilename,
-} from "@/lib/exportImage";
+import { AthleteCardExport } from "./AthleteCardExport";
 
 export type Attendance = MatchAttendance;
 export type Match = MatchRecord;
@@ -70,36 +64,7 @@ export function BroadcastAthleteCard({
   showProfileShareActions = true,
   className = "",
 }: BroadcastAthleteCardProps) {
-  const cardRef = useRef<HTMLDivElement>(null);
-  const [isExporting, setIsExporting] = useState(false);
-  const [exportSuccess, setExportSuccess] = useState(false);
-
   const [failed, setFailed] = useState<string[]>([]);
-  const [exportError, setExportError] = useState(false);
-  const handleExportCard = async () => {
-    if (!cardRef.current || isExporting) return;
-    setIsExporting(true);
-    setExportError(false);
-    try {
-      const filename = buildAthleteCardFilename(
-        player.full_name,
-        player.jersey_number
-      );
-      // Tải trực tiếp file ảnh PNG sắc nét về máy (Downloads)
-      await downloadElementAsPng(cardRef.current, filename, {
-        pixelRatio: 2.5,
-        quality: 0.98,
-      });
-      setExportSuccess(true);
-      setTimeout(() => setExportSuccess(false), 3000);
-    } catch (err) {
-      setExportError(true);
-      console.error("Export athlete card failed:", err);
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
   const posBadge = getPlayerPositionBadge(player);
   const hamlet = getPlayerHamlet(player);
 
@@ -157,6 +122,23 @@ export function BroadcastAthleteCard({
   const allLightboxImages = buildAthleteLightboxImages(player, fallbackPhotos);
 
   const profileImageSrc = getPlayerProfileImage(player);
+  const avatar = player.avatar_url?.trim() || "";
+  const portrait = [profileImageSrc, avatar].find(src => src && !failed.includes(src));
+  const position = player.position;
+  const card = useMemo(() => ({
+    name: player.full_name,
+    number: String(player.jersey_number ?? ""),
+    position: getPlayerPositionBadge({ position }),
+    hometown: player.hometown?.trim() ? hamlet : "",
+    birth: cleanBirthYear || "",
+    season: period,
+    appearances: matchesPlayed + " / " + eligibleMatchesCount,
+    rate: formatAttendanceRate(attendanceRate),
+    profile: "fchdhgonoi.vercel.app/cau-thu/" + player.id,
+  }), [player.full_name, player.jersey_number, player.hometown, player.id, position, hamlet,
+    cleanBirthYear, period, matchesPlayed, eligibleMatchesCount, attendanceRate]);
+  const exportButton = <AthleteCardExport key={player.id} card={card} portrait={portrait || ""}
+    avatar={avatar} compact={layout === "compact"} />;
 
   const handleImageClick = (index = 0) => {
     if (onOpenLightbox && allLightboxImages.length > 0) {
@@ -198,28 +180,12 @@ export function BroadcastAthleteCard({
   if (layout === "compact") {
     return (
       <div
-        ref={cardRef}
         className={`relative rounded-xl overflow-hidden border border-gold-500/70 bg-gradient-to-br from-navy-500 via-navy-600 to-navy-800 p-4 text-white shadow-[0_10px_30px_rgba(14,49,100,0.45)] ${className}`}
       >
         {exportable && (
           <div data-export-ignore="true" className="mb-3 flex flex-wrap items-start justify-end gap-2">
             {showProfileShareActions && <PlayerProfileShareActions key={player.id} player={player} />}
-            <button
-              type="button"
-              onClick={handleExportCard}
-              disabled={isExporting}
-              className="inline-flex items-center gap-1 p-1.5 px-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold text-white transition cursor-pointer"
-              title="Xuất ảnh thẻ VĐV gửi Zalo"
-            >
-              {isExporting ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-gold-400" />
-              ) : exportSuccess ? (
-                <Check className="h-3.5 w-3.5 text-emerald-400" />
-              ) : (
-                <Download className="h-3.5 w-3.5 text-gold-400" />
-              )}
-              <span className="text-[10px]">Xuất ảnh</span>
-            </button>
+            {exportButton}
           </div>
         )}
 
@@ -304,7 +270,6 @@ export function BroadcastAthleteCard({
   }
 
   const Heading = primary ? "h1" : "h2";
-  const portrait = [profileImageSrc, player.avatar_url?.trim()].find(src => src && !failed.includes(src));
   const portraitIndex = allLightboxImages.findIndex(photo => photo.src === portrait);
   const canZoom = portraitIndex >= 0 && Boolean(onOpenLightbox);
   const alias = player.nickname?.trim() || player.short_name?.trim();
@@ -314,7 +279,7 @@ export function BroadcastAthleteCard({
   return (
     <div className={`min-w-0 space-y-5 ${className}`}>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
-      <div ref={cardRef} data-player-card className="overflow-hidden rounded-xl border border-white/15 bg-navy-900 text-white shadow-xl">
+      <div data-player-card className="overflow-hidden rounded-xl border border-white/15 bg-navy-900 text-white shadow-xl">
         <div className={wide ? "grid md:grid-cols-[40%_minmax(0,1fr)]" : ""}>
           <button type="button" disabled={!canZoom}
             aria-label={canZoom ? `Phóng to ảnh của ${player.full_name}` : `Chân dung ${player.full_name}`}
@@ -378,13 +343,8 @@ export function BroadcastAthleteCard({
         </div>}
       </div>
       <div className="flex flex-wrap items-start gap-2">
-        {exportable && <button type="button" onClick={handleExportCard} disabled={isExporting}
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-gold-300 px-4 text-sm font-bold text-navy-950 hover:bg-gold-500 disabled:opacity-60">
-          {isExporting ? <Loader2 className="size-4 animate-spin" /> : exportSuccess ? <Check size={16} /> : <Download size={16} />}
-          {isExporting ? "Đang tạo ảnh…" : exportSuccess ? "Đã tải thẻ" : "Tải thẻ cầu thủ (PNG)"}
-        </button>}
+        {exportable && exportButton}
         {showProfileShareActions && <PlayerProfileShareActions key={player.id} player={player} />}
-        {exportError && <p role="alert" className="text-sm text-rose-200">Chưa thể tải thẻ. Vui lòng thử lại.</p>}
       </div>
       {featuredPhotos}
     </div>

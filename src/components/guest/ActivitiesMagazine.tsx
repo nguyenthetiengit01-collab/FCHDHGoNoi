@@ -12,7 +12,7 @@ import {
 } from "@/data/clubActivities";
 import type { LightboxImage } from "../ImageLightboxModal";
 import { FilterBar, PageContainer, SectionHeader } from "@/components/ui";
-import { MOSAIC, Reveal } from "./shared";
+import { TEAM_PHOTOS, Reveal } from "./shared";
 
 export interface ActivitiesMagazineProps {
   fanpageUrl: string;
@@ -37,28 +37,41 @@ export function ActivitiesMagazine({
   filteredActivityPosts,
   handleOpenLightbox,
 }: ActivitiesMagazineProps) {
+  const [showFeed, setShowFeed] = React.useState(false);
+  const years = new Set(allActivityPosts.map(post => post.eventYear || "unknown"));
+  const seasons = [...years].filter(year => /^\d{4}$/.test(year)).sort().reverse();
+  const yearOptions = ["all", ...seasons, ...(years.has("unknown") ? ["unknown"] : [])];
+  const inYear = allActivityPosts.filter(post =>
+    selectedTimelineYear === "all" || (post.eventYear || "unknown") === selectedTimelineYear
+  );
+  const params = new URLSearchParams();
+  if (selectedTimelineYear !== "all") params.set("year", selectedTimelineYear);
+  if (activeActivityCategory !== "all") params.set("category", activeActivityCategory);
+  const archiveHref = params.size
+    ? "/hoat-dong?" + params + "#hoat-dong-cong-dong"
+    : "/hoat-dong#ban-tin";
   return (
     <>
       <section
         id="activities"
-        className="relative bg-white text-slate-900 py-16 sm:py-24 border-b border-slate-200"
+        className="relative bg-navy-900 text-slate-100 py-16 sm:py-24 border-b border-white/10"
       >
         <PageContainer variant="broadcast">
           <Reveal>
-            <div className="pb-6 border-b border-slate-200">
+            <div className="pb-6 border-b border-white/10">
               <SectionHeader
                 eyebrow="02 // TIN TỨC • SỰ KIỆN • CỘNG ĐỒNG"
                 title="Hoạt động & Ký ức sân cỏ"
                 description="Nơi ghi dấu những trận cầu nảy lửa, giải đấu truyền thống, khoảnh khắc giao lưu anh em đồng hương Điện Quang, Điện Trung, Điện Phong và tình cảm của các nhà tài trợ."
-                surface="light"
+                surface="dark"
                 displayFont
                 actions={
                   <Link
-                    href="/hoat-dong#ban-tin"
-                    className="inline-flex min-h-11 items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-white bg-navy-950 hover:bg-navy-800 px-5 py-2.5 rounded-[10px] transition shrink-0"
+                    href={archiveHref}
+                    className="inline-flex min-h-11 items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-white border border-gold-500/50 bg-navy-950 hover:bg-navy-800 px-5 py-2.5 rounded-[10px] transition shrink-0"
                   >
                     <BookOpen className="h-4 w-4 text-gold-400" aria-hidden="true" />
-                    <span>Xem kho bài viết hoàn chỉnh</span>
+                    <span>{params.size ? "Xem trong kho bài viết" : "Xem kho bài viết hoàn chỉnh"}</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
                 }
@@ -71,20 +84,20 @@ export function ActivitiesMagazine({
               <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs font-bold uppercase tracking-wider w-full">
                 <span className="text-slate-600 font-extrabold text-[10px] uppercase mr-1 shrink-0 flex items-center gap-1">
                   <Calendar className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
-                  <span>Niên khóa:</span>
+                  <span>Năm</span>
                 </span>
-                {CLUB_TIMELINE_YEARS.map((y) => (
+                {yearOptions.map(year => (
                   <button
-                    key={y.id}
+                    key={year}
+                    aria-pressed={selectedTimelineYear === year}
                     type="button"
-                    onClick={() => setSelectedTimelineYear(y.id)}
-                    className={`min-h-9 px-3 py-1.5 rounded-lg whitespace-nowrap transition cursor-pointer border text-xs flex items-center gap-1.5 ${selectedTimelineYear === y.id
+                    onClick={() => setSelectedTimelineYear(year)}
+                    className={`min-h-11 px-3 py-1.5 rounded-lg whitespace-nowrap transition cursor-pointer border text-xs flex items-center gap-1.5 ${selectedTimelineYear === year
                       ? "bg-navy-950 text-white font-bold border-navy-950"
                       : "bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:text-navy-950"
                       }`}
                   >
-                    <span>{y.label}</span>
-                    <span className="text-[10px] opacity-75 font-normal">({y.highlight})</span>
+                    {CLUB_TIMELINE_YEARS.find(y => y.id === year)?.label ?? (year === "unknown" ? "Chưa rõ năm" : year)}
                   </button>
                 ))}
               </div>
@@ -94,9 +107,10 @@ export function ActivitiesMagazine({
                 {ACTIVITY_CATEGORIES.map((cat) => (
                   <button
                     key={cat.id}
+                    aria-pressed={activeActivityCategory === cat.id}
                     type="button"
                     onClick={() => setActiveActivityCategory(cat.id)}
-                    className={`min-h-9 px-3.5 py-1.5 rounded-lg whitespace-nowrap transition cursor-pointer border ${activeActivityCategory === cat.id
+                    className={`min-h-11 px-3.5 py-1.5 rounded-lg whitespace-nowrap transition cursor-pointer border ${activeActivityCategory === cat.id
                       ? "bg-amber-50 text-amber-900 border-amber-300 font-extrabold"
                       : "bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:text-navy-950"
                       }`}
@@ -105,8 +119,8 @@ export function ActivitiesMagazine({
                     <span className="ml-1 opacity-70 text-[11px] tabular-nums">
                       (
                       {cat.id === "all"
-                        ? allActivityPosts.length
-                        : allActivityPosts.filter((p) => p.category === cat.id).length}
+                        ? inYear.length
+                        : inYear.filter((p) => p.category === cat.id).length}
                       )
                     </span>
                   </button>
@@ -118,7 +132,11 @@ export function ActivitiesMagazine({
           {/* EDITORIAL MAGAZINE GRID (7 COLS BÀI TIÊU ĐIỂM + 5 COLS DÒNG TIN HOẠT ĐỘNG) */}
           {filteredActivityPosts.length === 0 ? (
             <div className="mt-10 p-12 text-center rounded-xl bg-slate-50 border border-slate-200 text-slate-600 text-sm">
-              Chưa có bài viết nào trong chuyên mục hoặc năm đã chọn.
+              <p role="status">Chưa có bài viết nào trong chuyên mục hoặc năm đã chọn.</p>
+              <button type="button" className="mt-3 min-h-11 rounded-lg bg-navy-950 px-5 font-bold text-white"
+                onClick={() => { setActiveActivityCategory("all"); setSelectedTimelineYear("all"); }}>
+                Xóa bộ lọc hoạt động
+              </button>
             </div>
           ) : (
             <div className="mt-8 space-y-8">
@@ -279,10 +297,10 @@ export function ActivitiesMagazine({
 
                   <div className="pt-3 border-t border-slate-200 text-center">
                     <Link
-                      href="/hoat-dong#hoat-dong-cong-dong"
+                      href={params.size ? archiveHref : "/hoat-dong#hoat-dong-cong-dong"}
                       className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-navy-950 hover:text-amber-700"
                     >
-                      <span>Xem toàn bộ chuyên mục hoạt động</span>
+                      <span>{params.size ? "Xem thêm theo bộ lọc" : "Xem toàn bộ chuyên mục hoạt động"}</span>
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   </div>
@@ -291,8 +309,8 @@ export function ActivitiesMagazine({
 
               {/* CÁC BÀI VIẾT BỔ SUNG (NẾU CÒN) TRÌNH BÀY DẠNG 3 CỘT GỌN GÀNG */}
               {filteredActivityPosts.length > 4 && (
-                <div className="pt-6 border-t border-slate-200">
-                  <h4 className="text-xs uppercase font-extrabold tracking-widest text-slate-500 mb-4">
+                <div className="pt-6 border-t border-white/10">
+                  <h4 className="text-xs uppercase font-extrabold tracking-widest text-slate-300 mb-4">
                     Bài viết lưu trữ khác ({filteredActivityPosts.length - 4})
                   </h4>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -329,73 +347,57 @@ export function ActivitiesMagazine({
           )}
         </PageContainer>
       </section>
-      <section id="gallery" className="bg-slate-50 text-slate-900">
+      <section id="gallery" className="bg-navy-950 text-slate-100">
         <PageContainer variant="broadcast" className="pt-16 sm:pt-24 pb-10">
           <Reveal>
             <SectionHeader
               eyebrow="06 // TƯ LIỆU SÂN CỎ • HÌNH ẢNH THỰC TẾ"
               title="Khoảnh khắc của đội"
-              surface="light"
+              surface="dark"
               displayFont
             />
             <Link href="/hoat-dong#ky-niem" className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-navy-950 px-4 text-sm font-bold text-gold-300 hover:bg-navy-700">
               Xem kho ảnh và dòng thời gian →
             </Link>
           </Reveal>
+          <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5">
+            {TEAM_PHOTOS.map(({ src, title }, i) => (
+              <button
+                type="button"
+                key={src}
+                aria-label={`Phóng to ảnh • ${title}`}
+                onClick={() => handleOpenLightbox(TEAM_PHOTOS, i)}
+                className="group overflow-hidden rounded-xl border border-white/10 bg-navy-900 text-left transition-colors hover:border-gold-300/60 ds-focus-dark"
+              >
+                <span className="relative block aspect-[4/3] overflow-hidden">
+                  <Image
+                    src={src}
+                    alt={title}
+                    fill
+                    sizes="(max-width: 767px) 50vw, (max-width: 1600px) 33vw, 480px"
+                    className="object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-[1.03]"
+                  />
+                </span>
+                <span className="flex items-center justify-between gap-1 px-3 py-3 text-sm font-semibold sm:px-4 sm:text-base">
+                  {title}
+                  <Camera aria-hidden size={16} className="hidden shrink-0 text-gold-300 sm:block" />
+                </span>
+              </button>
+            ))}
+          </div>
         </PageContainer>
 
-        {/* Gallery WebP */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 auto-rows-[220px] sm:auto-rows-[300px] gap-1">
-          {MOSAIC.map((img, i) => {
-            const mosaicLightboxImages: LightboxImage[] = MOSAIC.map((m) => ({
-              src: m.src,
-              title: m.title,
-              caption: `Khoảnh khắc FC HĐH Gò Nổi • ${m.title}`,
-              tag: m.tag,
-            }));
-
-            return (
-              <figure
-                key={i}
-                onClick={() => handleOpenLightbox(mosaicLightboxImages, i)}
-                className={`relative overflow-hidden group ${img.span} cursor-pointer`}
-              >
-                <Image
-                  src={img.src}
-                  alt={img.title}
-                  fill
-                  sizes={img.span.includes("col-span-2") ? "(max-width: 639px) 320px, 50vw" : "(max-width: 639px) 320px, (max-width: 1200px) 400px, 25vw"}
-                  unoptimized={!img.src.startsWith("/")}
-                  className="object-cover group-hover:scale-110 transition duration-1000"
-                />
-                <figcaption className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-navy-800/90 via-transparent to-transparent p-5 opacity-90 group-hover:opacity-100 transition">
-                  <span className="text-gold-500 text-[11px] font-bold uppercase tracking-[0.25em]">
-                    {img.tag}
-                  </span>
-                  <p className="font-display font-bold uppercase text-2xl sm:text-3xl leading-none mt-1 text-white">
-                    {img.title}
-                  </p>
-                  <span className="text-xs text-sky-200/80 opacity-0 group-hover:opacity-100 transition mt-1.5 flex items-center gap-1.5">
-                    <Camera className="h-3 w-3 text-gold-500" />
-                    <span>Nhấp để phóng to toàn màn hình</span>
-                  </span>
-                </figcaption>
-              </figure>
-            );
-          })}
-        </div>
-
         {/* Fanpage Facebook */}
-        <div className="bg-white border-t border-slate-200">
+        <div className="bg-navy-900 border-t border-white/10">
           <PageContainer
             variant="broadcast"
             className="py-16 sm:py-20 grid grid-cols-1 lg:grid-cols-2 gap-12 items-center"
           >
             <Reveal>
-              <h3 className="font-display font-bold uppercase leading-[0.88] text-5xl sm:text-7xl text-navy-950">
-                Theo dõi <span className="text-amber-600">Fanpage</span>
+              <h3 className="font-display font-bold uppercase leading-[0.88] text-5xl sm:text-7xl text-white">
+                Theo dõi <span className="text-gold-300">Fanpage</span>
               </h3>
-              <p className="mt-5 max-w-md text-base sm:text-lg text-slate-600 leading-relaxed">
+              <p className="mt-5 max-w-md text-base sm:text-lg text-slate-300 leading-relaxed">
                 Ảnh, video bàn thắng và tin nóng của đội bóng được cập nhật sau mỗi trận. Anh em đồng hương muốn giao lưu hoặc gia nhập đội thì nhắn thẳng cho chúng mình nhé!
               </p>
               <a
@@ -408,7 +410,7 @@ export function ActivitiesMagazine({
               </a>
             </Reveal>
             <div className="flex lg:justify-end">
-              <iframe
+              {showFeed ? <iframe
                 title="Fanpage FC HĐH Gò Nổi"
                 src={`https://www.facebook.com/plugins/page.php?href=${encodedFanpage}&tabs=timeline&width=360&height=420&small_header=true&adapt_container_width=true&hide_cover=false&show_facepile=true`}
                 width="360"
@@ -417,7 +419,17 @@ export function ActivitiesMagazine({
                 scrolling="no"
                 loading="lazy"
                 allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
-              />
+              /> : (
+                <div className="w-full rounded-xl border border-white/10 bg-navy-950 p-6 text-white sm:p-8">
+                  <p className="text-xs font-bold uppercase tracking-widest text-gold-300">Xã Gò Nổi • TP. Đà Nẵng</p>
+                  <p className="mt-3 text-xl font-bold">FC HĐH Gò Nổi tại TP.HCM</p>
+                  <p className="mt-2 text-sm text-slate-300">Khi bạn mở bảng tin, trình duyệt sẽ kết nối với Facebook.</p>
+                  <button type="button" onClick={() => setShowFeed(true)}
+                    className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg bg-gold-300 px-4 text-sm font-bold text-navy-950 hover:bg-gold-500">
+                    Xem bảng tin tại đây <ArrowRight className="size-4" />
+                  </button>
+                </div>
+              )}
             </div>
           </PageContainer>
         </div>

@@ -152,7 +152,7 @@ export function PublicGuestPortal({
     const matchYear =
       selectedTimelineYear === "all"
         ? true
-        : (p.eventYear || p.publishedDate?.slice(0, 4)) === selectedTimelineYear;
+        : (p.eventYear || "unknown") === selectedTimelineYear;
     return matchCat && matchYear;
   });
 

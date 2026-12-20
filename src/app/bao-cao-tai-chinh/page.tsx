@@ -28,7 +28,6 @@ import {
   EmptyState,
   ErrorState,
   FilterBar,
-  LoadingState,
   PageContainer,
   SectionHeader,
   Select,
@@ -74,13 +73,13 @@ export default function PublicFinancialReportPage() {
           throw new Error("Không thể tải dữ liệu báo cáo tài chính.");
         }
         const json = (await res.json()) as PublicFinancialReportResponse;
-        setReport(json);
+        if (!controller.signal.aborted) setReport(json);
       } catch (err) {
-        if ((err as Error).name !== "AbortError") {
+        if (!controller.signal.aborted && (err as Error).name !== "AbortError") {
           setError("Không thể tải báo cáo tài chính công khai. Vui lòng thử lại.");
         }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
@@ -214,7 +213,7 @@ export default function PublicFinancialReportPage() {
                 surface="dark"
                 value={selectedYear}
                 onChange={(e) => handleYearChange(e.target.value)}
-                className="w-auto min-w-[150px] text-xs sm:text-sm font-semibold"
+                className="w-[150px] max-w-full text-xs sm:text-sm font-semibold"
               >
                 <option value="all">Tất cả các năm</option>
                 {(report?.availableYears ?? []).map((y) => (
@@ -229,7 +228,7 @@ export default function PublicFinancialReportPage() {
                 surface="dark"
                 value={selectedMonth}
                 onChange={(e) => setSelectedMonth(e.target.value)}
-                className="w-auto min-w-[170px] text-xs sm:text-sm font-semibold"
+                className="w-[170px] max-w-full text-xs sm:text-sm font-semibold"
               >
                 <option value="all">Tất cả các tháng</option>
                 {monthsForSelectedYear.map((m) => (
@@ -263,9 +262,18 @@ export default function PublicFinancialReportPage() {
         </PageContainer>
 
         {/* Main Content */}
-        <PageContainer variant="workspace" className="py-8 space-y-8">
+        <PageContainer variant="workspace" className="min-h-svh py-8 space-y-8">
           {loading ? (
-            <LoadingState surface="dark" label="Đang tải báo cáo tài chính..." />
+            <div role="status" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <span className="sr-only">Đang tải báo cáo tài chính...</span>
+              {Array.from({ length: 4 }, (_, index) => (
+                <div key={index} aria-hidden="true" className="h-32 space-y-3 rounded-xl border border-white/10 bg-navy-900 p-5 motion-safe:animate-pulse">
+                  <div className="h-3 w-24 rounded bg-white/15" />
+                  <div className="h-6 w-36 rounded bg-white/15" />
+                  <div className="h-3 w-32 rounded bg-white/10" />
+                </div>
+              ))}
+            </div>
           ) : error ? (
             <ErrorState
               surface="dark"

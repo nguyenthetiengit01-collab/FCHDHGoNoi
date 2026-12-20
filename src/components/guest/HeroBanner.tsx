@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Pause, Play, ArrowRight, BookOpen, ChevronDown, HeartHandshake, MapPin } from "lucide-react";
 import { Button, PageContainer } from "@/components/ui";
-import { HERO_PHOTOS, SoccerBallIcon } from "./shared";
+import { TEAM_PHOTOS, SoccerBallIcon } from "./shared";
 
 export interface HeroBannerProps {
   menuOpen: boolean;
@@ -54,7 +54,7 @@ export function HeroBanner({
 
   React.useEffect(() => {
     if (!visible || paused || menuOpen) return;
-    const next = (heroIdx + 1) % HERO_PHOTOS.length;
+    const next = (heroIdx + 1) % TEAM_PHOTOS.length;
     const preload = window.setTimeout(() => setPreloadIndex(next), 6000);
     const advance = window.setTimeout(() => setHeroIdx(next), 8000);
     return () => {
@@ -65,7 +65,7 @@ export function HeroBanner({
 
   function stepPhoto(delta: number) {
     setPaused(true);
-    setHeroIdx(i => (i + delta + HERO_PHOTOS.length) % HERO_PHOTOS.length);
+    setHeroIdx(i => (i + delta + TEAM_PHOTOS.length) % TEAM_PHOTOS.length);
   }
 
   return (
@@ -168,11 +168,11 @@ export function HeroBanner({
           <div className="lg:col-span-6">
             <div className="rounded-xl border border-white bg-white shadow-xl shadow-blue-900/15 overflow-hidden">
               <div className="relative aspect-[16/10] w-full overflow-hidden bg-navy-950">
-                {HERO_PHOTOS.map((src, i) => (i === heroIdx || i === preloadIndex || loaded.includes(i)) && (
+                {TEAM_PHOTOS.map(({ src, title }, i) => (i === heroIdx || i === preloadIndex || loaded.includes(i)) && (
                   <Image
                     key={src}
                     src={src}
-                    alt={displayedIndex === i ? "Tập thể FC HĐH Gò Nổi tại TP.HCM" : ""}
+                    alt={displayedIndex === i ? title + " • FC HĐH Gò Nổi tại TP.HCM" : ""}
                     aria-hidden={displayedIndex !== i}
                     fill
                     sizes="(max-width: 1024px) 100vw, (max-width: 1440px) 50vw, 680px"
@@ -189,12 +189,12 @@ export function HeroBanner({
 
               <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-t border-white/[0.08] bg-navy-900 text-xs">
                 <span className="font-medium text-slate-200">
-                  Tập thể FC HĐH Gò Nổi trên sân cỏ TP.HCM
+                  {TEAM_PHOTOS[displayedIndex].title}
                 </span>
                 <div className="flex shrink-0 items-center gap-1">
                   <button type="button" className="grid size-11 place-items-center rounded-lg bg-white/10 text-white hover:bg-white/20 ds-focus-dark" aria-label="Ảnh bìa trước" onClick={() => stepPhoto(-1)}><ChevronLeft size={18} /></button>
                   <span className="font-semibold tabular-nums text-white">
-                  {displayedIndex + 1} / {HERO_PHOTOS.length}
+                  {displayedIndex + 1} / {TEAM_PHOTOS.length}
                   </span>
                   <button type="button" className="grid size-11 place-items-center rounded-lg bg-white/10 text-white hover:bg-white/20 ds-focus-dark" aria-label="Ảnh bìa tiếp theo" onClick={() => stepPhoto(1)}><ChevronRight size={18} /></button>
                   <button type="button" className="grid size-11 place-items-center rounded-lg bg-gold-300 text-navy-950 ds-focus-dark" aria-label={paused ? "Phát ảnh bìa" : "Dừng chuyển ảnh bìa"} onClick={() => setPaused(p => !p)}>{paused ? <Play size={16} /> : <Pause size={16} />}</button>

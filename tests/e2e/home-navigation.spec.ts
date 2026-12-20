@@ -1,3 +1,4 @@
+import { TEAM_PHOTOS } from "../../src/components/guest/shared";
 import { test, expect } from "@playwright/test";
 import { loginQaMember } from "./qaLogin";
 
@@ -31,7 +32,7 @@ test("Home defers extra photos and opens on-demand dialogs", async ({ page }) =>
   await page.goto("/");
   let release!: () => void;
   const waiting = new Promise<void>(resolve => { release = resolve; });
-  const secondPhoto = (url: URL) => url.href.includes("DSC06522.webp");
+  const secondPhoto = (url: URL) => (url.searchParams.get("url") ?? url.pathname) === TEAM_PHOTOS[1].src;
   await page.route(secondPhoto, async route => {
     await waiting;
     await route.continue();
@@ -46,7 +47,7 @@ test("Home defers extra photos and opens on-demand dialogs", async ({ page }) =>
   release();
   await expect(hero.locator("img").nth(1)).toHaveAttribute("aria-hidden", "false");
   await expect(page.getByRole("button", { name: /Tải Ảnh (Đội Hình|Điểm Danh)/i })).toHaveCount(0);
-  await page.locator("#gallery figure").first().click();
+  await page.locator("#gallery").getByRole("button", { name: /^Phóng to ảnh/ }).first().click();
   await expect(page.getByLabel("Xem ảnh phóng to")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByLabel("Xem ảnh phóng to")).toBeHidden();

@@ -20,10 +20,8 @@ import {
   type ClubGalleryPhoto,
 } from "@/data/clubPhotoGallery";
 import { OFFICIAL_LOGO_URL, FANPAGE_URL } from "@/types/app";
-import {
-  ImageLightboxModal,
-  type LightboxImage,
-} from "@/components/ImageLightboxModal";
+import dynamic from "next/dynamic";
+import type { LightboxImage } from "@/components/ImageLightboxModal";
 import {
   Badge,
   FilterBar,
@@ -49,6 +47,12 @@ import {
   BookOpen,
 } from "lucide-react";
 
+const ImageLightboxModal = dynamic(
+  () => import("@/components/ImageLightboxModal").then(m => m.ImageLightboxModal),
+  { ssr: false }
+);
+const ARTICLE_STEP = 9;
+
 function formatPostDate(date: string) {
   return date.split("-").reverse().join("/");
 }
@@ -72,6 +76,28 @@ export default function HoatDongPage() {
     setLightboxOpen(true);
   };
 
+  const [visibleCount, setVisibleCount] = useState(ARTICLE_STEP);
+  const [filtersReady, setFiltersReady] = useState(false);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const year = params.get("year");
+    const category = ACTIVITY_CATEGORIES.find(c => c.id === params.get("category"));
+    if (year && /^(\d{4}|unknown)$/.test(year)) setSelectedYear(year);
+    if (category) setSelectedCategory(category.id);
+    setFiltersReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!filtersReady) return;
+    const url = new URL(window.location.href);
+    for (const [key, value] of [["year", selectedYear], ["category", selectedCategory]]) {
+      if (value === "all") url.searchParams.delete(key);
+      else url.searchParams.set(key, value);
+    }
+    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+  }, [filtersReady, selectedYear, selectedCategory]);
+
   const [archiveError, setArchiveError] = useState(false);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -85,12 +111,14 @@ export default function HoatDongPage() {
         const page: { posts: ClubActivityPost[]; more: boolean } = await response.json();
         const previousSize = items.size;
         for (const post of page.posts) items.set(post.id, post);
+        if (offset === 0 && page.more && !controller.signal.aborted) setPosts([...items.values()]);
         if (!page.more) break;
         if (items.size === previousSize) throw new Error("pagination");
       }
       if (!controller.signal.aborted) setPosts([...items.values()]);
     }
-    loadArchive().catch(() => { if (!controller.signal.aborted) setArchiveError(true); });
+    loadArchive().catch(() => { if (!controller.signal.aborted) setArchiveError(true); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [retry]);
 
@@ -103,7 +131,12 @@ export default function HoatDongPage() {
     { id: "taitro", label: "Đồng hành cùng CLB" },
   ] as const).map(channel => ({ ...channel, articles: sorted.filter(p => p.category === channel.id) }));
 
+  const searchIndex = useMemo(() => new Map(posts.map(post => [
+    post.id, normalizeRosterTerm([post.title, post.summary, post.author,
+      post.categoryLabel, ...(post.taggedPlayerNames ?? [])].join(" ")),
+  ])), [posts]);
   const filteredPosts = useMemo(() => {
+    const query = normalizeRosterTerm(searchQuery);
     return (order === "new" ? sorted : [...sorted].reverse()).filter((post) => {
       const matchCat =
         selectedCategory === "all" || post.category === selectedCategory;
@@ -111,11 +144,10 @@ export default function HoatDongPage() {
         selectedYear === "all"
           ? true
           : (post.eventYear || "unknown") === selectedYear;
-      const matchQuery = normalizeRosterTerm([post.title, post.summary, post.author,
-        post.categoryLabel, ...(post.taggedPlayerNames ?? [])].join(" ")).includes(normalizeRosterTerm(searchQuery));
+      const matchQuery = !query || searchIndex.get(post.id)?.includes(query);
       return matchCat && matchYear && matchQuery;
     });
-  }, [sorted, order, selectedCategory, selectedYear, searchQuery]);
+  }, [sorted, searchIndex, order, selectedCategory, selectedYear, searchQuery]);
 
   const allGalleryPhotos = useMemo(
     () => buildClubGalleryPhotos(posts, true),
@@ -133,10 +165,13 @@ export default function HoatDongPage() {
     }));
   }, [posts, allGalleryPhotos]);
 
-  function chooseYear(year: string) {
+  function chooseYear(year: string, resetCategories = true) {
+    setVisibleCount(ARTICLE_STEP);
     setSelectedYear(year);
-    setGalleryCategory("all");
-    setSelectedCategory("all");
+    if (resetCategories) {
+      setGalleryCategory("all");
+      setSelectedCategory("all");
+    }
     setVisiblePhotoCount(INITIAL_GALLERY_LIMIT);
   }
 
@@ -207,10 +242,10 @@ export default function HoatDongPage() {
             />
             <div>
               <span className="font-display font-extrabold uppercase text-lg sm:text-xl tracking-wide text-white block">
-                FC HĐH GÒ NỔI
+                FC HĐH Gò Nổi tại TP.HCM
               </span>
               <span className="text-[10px] uppercase tracking-widest text-gold-500 font-bold block">
-                Chuyên trang Hoạt động & Bài viết
+                Xã Gò Nổi • TP. Đà Nẵng
               </span>
             </div>
           </Link>
@@ -271,14 +306,14 @@ export default function HoatDongPage() {
                 aria-label="Tìm bài viết và kỷ niệm theo tên, tác giả hoặc cầu thủ"
                 surface="dark"
                 value={searchQuery}
-                onChange={(e) => { setSearchQuery(e.target.value); setVisiblePhotoCount(INITIAL_GALLERY_LIMIT); }}
+                onChange={(e) => { setVisibleCount(ARTICLE_STEP); setSearchQuery(e.target.value); setVisiblePhotoCount(INITIAL_GALLERY_LIMIT); }}
                 placeholder="Tìm kiếm bài viết, tác giả, giải đấu..."
                 className="pl-10 pr-12 text-sm"
               />
               {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery("")}
+                  onClick={() => { setVisibleCount(ARTICLE_STEP); setSearchQuery(""); }}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-300 hover:text-white ds-focus-dark rounded px-1"
                 >
                   Xóa
@@ -309,13 +344,14 @@ export default function HoatDongPage() {
 
       {/* ==================== BỘ LỌC DÒNG THỜI GIAN & CHUYÊN MỤC ==================== */}
       <div className="max-w-7xl mx-auto w-full px-4 sm:px-8 py-8 space-y-5">
+          {loading && <p role="status" className="border-l-2 border-gold-300 pl-3 text-sm text-slate-200">Đang cập nhật bài viết và ảnh…</p>}
           {archiveError && <p role="alert" className="my-3 text-sm text-amber-200">
-            Không tải được bài viết mới. Đang hiển thị tư liệu có sẵn.{" "}
-            <button type="button" className="min-h-11 underline" onClick={() => { setArchiveError(false); setRetry(n => n + 1); }}>Thử lại</button>
+            Chưa tải đủ bài viết và ảnh. Kết quả tìm kiếm có thể còn thiếu.{" "}
+            <button type="button" className="min-h-11 underline" onClick={() => { setLoading(true); setArchiveError(false); setRetry(n => n + 1); }}>Thử lại</button>
           </p>}
         {!searchQuery && latest && (
           <section id="ban-tin" aria-label="Bản tin FC HĐH Gò Nổi" className="grid gap-4 lg:grid-cols-[1.6fr_1fr] scroll-mt-24">
-            <Link href={"/hoat-dong/" + latest.id} className="group relative isolate flex min-h-80 items-end overflow-hidden rounded-xl bg-navy-800 p-5 sm:p-8 ds-focus-dark">
+            <Link href={"/hoat-dong/" + encodeURIComponent(latest.id)} className="group relative isolate flex min-h-80 items-end overflow-hidden rounded-xl bg-navy-800 p-5 sm:p-8 ds-focus-dark">
               {latest.featuredImage && <Image src={latest.featuredImage} alt="" fill sizes="(min-width: 1024px) 60vw, 100vw" unoptimized={!latest.featuredImage.startsWith("/")} className="-z-20 object-cover" />}
               <div className="absolute inset-0 -z-10 bg-gradient-to-t from-navy-950 via-navy-950/85 to-transparent" />
               <div className="min-w-0 break-words">
@@ -334,7 +370,7 @@ export default function HoatDongPage() {
                     className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-gold-300 hover:underline">
                     {getCategoryIcon(id)} {label} ({articles.length}) →
                   </a>
-                  {articles[0].id !== latest.id && <Link className="block break-words text-sm font-medium text-white hover:underline" href={"/hoat-dong/" + articles[0].id}>{articles[0].title}</Link>}
+                  {articles[0].id !== latest.id && <Link className="block break-words text-sm font-medium text-white hover:underline" href={"/hoat-dong/" + encodeURIComponent(articles[0].id)}>{articles[0].title}</Link>}
                 </div>
               ))}
             </div>
@@ -344,7 +380,7 @@ export default function HoatDongPage() {
           <h2 className="font-display text-3xl uppercase text-white">Tin tức CLB</h2>
           <div className="flex flex-wrap items-center gap-3 text-sm text-slate-100">
             <span role="status">{filteredPosts.length} bài viết</span>
-            <select aria-label="Sắp xếp bài viết" className="min-h-11 rounded-lg border border-white/20 bg-navy-900 px-3" value={order} onChange={e => setOrder(e.target.value)}>
+            <select aria-label="Sắp xếp bài viết" className="min-h-11 rounded-lg border border-white/20 bg-navy-900 px-3" value={order} onChange={e => { setVisibleCount(ARTICLE_STEP); setOrder(e.target.value); }}>
               <option value="new">Mới nhất</option>
               <option value="old">Cũ nhất</option>
             </select>
@@ -354,7 +390,7 @@ export default function HoatDongPage() {
         </div>
         <div role="group" aria-label="Lọc kỷ niệm theo năm" className="flex flex-wrap gap-2">
           {["all", ...timeline.map(t => t.year), "unknown"].map(year => (
-            <button key={year} type="button" aria-pressed={selectedYear === year} onClick={() => chooseYear(year)}
+            <button key={year} type="button" aria-pressed={selectedYear === year} onClick={() => chooseYear(year, false)}
               className="min-h-11 rounded-lg border border-white/15 bg-navy-800 px-4 text-sm font-semibold text-white aria-pressed:bg-gold-300 aria-pressed:text-navy-950">
               {year === "all" ? "Tất cả các năm" : year === "unknown" ? "Chưa rõ năm" : year}
             </button>
@@ -370,7 +406,7 @@ export default function HoatDongPage() {
                 key={cat.id}
                 type="button"
                 aria-pressed={isSelected}
-                onClick={() => setSelectedCategory(cat.id)}
+                onClick={() => { setVisibleCount(ARTICLE_STEP); setSelectedCategory(cat.id); }}
                 className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold uppercase tracking-wider transition cursor-pointer ${
                   isSelected
                     ? "bg-gold-500 text-slate-950"
@@ -392,8 +428,7 @@ export default function HoatDongPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedCategory("all");
-                  setSelectedYear("all");
+                  chooseYear("all");
                   setSearchQuery("");
                 }}
                 className="mt-4 px-4 py-2 rounded-xl bg-gold-500 text-slate-950 font-bold text-xs uppercase"
@@ -403,7 +438,7 @@ export default function HoatDongPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {filteredPosts.map((post: ClubActivityPost) => {
+              {filteredPosts.slice(0, visibleCount).map((post: ClubActivityPost) => {
                 const postLightboxImages: LightboxImage[] = [
                   {
                     src: post.featuredImage,
@@ -523,6 +558,15 @@ export default function HoatDongPage() {
           )}
         </div>
 
+        {visibleCount < filteredPosts.length && (
+          <div className="flex flex-col items-center gap-2 py-4">
+            <span className="text-sm text-slate-300" role="status">Đã hiện {visibleCount} / {filteredPosts.length} bài viết</span>
+            <button type="button" onClick={() => setVisibleCount(n => n + ARTICLE_STEP)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-gold-300 px-5 text-sm font-bold text-navy-950 hover:bg-gold-500">
+              <BookOpen className="size-4" /> Xem thêm bài viết
+            </button>
+          </div>
+        )}
         <section id="ky-niem" aria-label="Dòng thời gian đội bóng" className="scroll-mt-24 rounded-xl border border-white/15 bg-navy-950 p-4 sm:p-7">
           <p className="text-xs font-bold uppercase tracking-widest text-gold-300">FC HĐH Gò Nổi tại TP.HCM</p>
           <h2 className="mt-2 font-display text-3xl uppercase text-white sm:text-5xl">Dòng thời gian</h2>
@@ -577,7 +621,7 @@ export default function HoatDongPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <select aria-label="Năm của kho ảnh" value={selectedYear} onChange={e => chooseYear(e.target.value)}
+            <select aria-label="Năm của kho ảnh" value={selectedYear} onChange={e => chooseYear(e.target.value, false)}
               className="min-h-11 rounded-lg border border-white/25 bg-navy-900 px-3 text-white">
               <option value="all">Tất cả các năm</option>
               {timeline.map(t => <option key={t.year} value={t.year}>{t.year}</option>)}
@@ -768,17 +812,17 @@ export default function HoatDongPage() {
       </main>
 
       {/* Lightbox Modal */}
-      <ImageLightboxModal
+      {lightboxOpen && <ImageLightboxModal
         isOpen={lightboxOpen}
         onClose={() => setLightboxOpen(false)}
         images={lightboxImages}
         currentIndex={lightboxIndex}
         onNavigate={setLightboxIndex}
-      />
+      />}
 
       {/* ==================== FOOTER ==================== */}
       <footer className="mt-auto border-t border-gold-500/20 bg-navy-950 py-8 text-center text-xs text-slate-400">
-        <p>FC HĐH Gò Nổi © 2026 · Hào Khí Đất Quảng Giữa Lòng Sài Gòn</p>
+        <p>FC HĐH Gò Nổi tại TP.HCM · Xã Gò Nổi • TP. Đà Nẵng</p>
       </footer>
     </div>
   );

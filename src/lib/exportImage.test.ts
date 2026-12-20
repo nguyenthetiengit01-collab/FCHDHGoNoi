@@ -1,9 +1,23 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { toBlob, toPng } from "html-to-image";
 import {
+  captureElementToBlob,
   sanitizeFilename,
   buildAthleteCardFilename,
   buildMatchdayRosterFilename,
 } from "./exportImage";
+
+vi.mock("html-to-image", () => ({ toBlob: vi.fn(), toPng: vi.fn() }));
+
+it("keeps player IDs and photo versions in cache keys for both PNG export paths", async () => {
+  const card = {} as HTMLElement;
+  vi.mocked(toBlob).mockResolvedValueOnce(null);
+  vi.mocked(toPng).mockResolvedValueOnce("data:image/png;base64,iVBORw0KGgo=");
+  await captureElementToBlob(card);
+  const options = expect.objectContaining({ includeQueryParams: true });
+  expect(toBlob).toHaveBeenCalledWith(card, options);
+  expect(toPng).toHaveBeenCalledWith(card, options);
+});
 
 describe("exportImage helper functions", () => {
   describe("sanitizeFilename", () => {

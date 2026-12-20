@@ -97,21 +97,19 @@ export async function captureElementToBlob(
     return true;
   };
 
-  const blob = await toBlob(element, {
+  const captureOptions = {
     pixelRatio,
     quality,
+    // /api/media/legacy identifies each portrait by entity, id, field and version.
+    includeQueryParams: true,
     cacheBust: true,
     filter,
-  });
+  };
+  const blob = await toBlob(element, captureOptions);
 
   if (!blob) {
     // Fallback qua toPng nếu toBlob trả null
-    const dataUrl = await toPng(element, {
-      pixelRatio,
-      quality,
-      cacheBust: true,
-      filter,
-    });
+    const dataUrl = await toPng(element, captureOptions);
     const res = await fetch(dataUrl);
     return await res.blob();
   }
