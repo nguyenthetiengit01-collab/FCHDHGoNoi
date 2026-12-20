@@ -75,7 +75,7 @@ export interface AthleteLightboxImageItem {
   tag?: string;
 }
 
-export const PLAYER_FEATURED_PHOTO_LIMIT = 7;
+export const PLAYER_FEATURED_PHOTO_LIMIT = 8;
 
 export type PlayerPhotos = Pick<Player, "avatar_url" | "profile_image_url" | "gallery_urls">;
 
@@ -152,6 +152,24 @@ export function getAthletePhotoOrder(
     if (src) add({ src, kind: "gallery", index });
   });
   return images;
+}
+
+export function getFeaturedGallery(gallery: string[]) {
+  return getAthletePhotoOrder({ avatar_url: "", profile_image_url: "", gallery_urls: gallery });
+}
+
+/** Keep duplicate copies of the displaced photo out of the featured slots. */
+export function replaceFeaturedPhoto(gallery: string[], slot: number, reserve: number) {
+  const featured = getFeaturedGallery(gallery);
+  const target = featured[slot];
+  const next = gallery[reserve]?.trim();
+  if (target?.kind !== "gallery" || !next ||
+      featured.some(photo => photoKey(photo.src) === photoKey(next))) return gallery;
+  const used = new Set(featured.map(photo => photo.kind === "gallery" ? photo.index : -1));
+  return [
+    ...featured.map((photo, i) => i === slot ? next : photo.src),
+    ...gallery.flatMap((src, i) => used.has(i) ? [] : [i === reserve ? target.src : src]),
+  ];
 }
 
 export function buildAthleteLightboxImages(

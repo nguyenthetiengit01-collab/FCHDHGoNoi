@@ -55,7 +55,7 @@ import {
 import { ImageLightboxModal, type LightboxImage } from "./ImageLightboxModal";
 import { BroadcastAthleteCard } from "./BroadcastAthleteCard";
 import { AvatarCropperModal } from "./AvatarCropperModal";
-import { formatBirthYear, BIRTH_YEAR_OPTIONS, getPlayerHamlet, prioritizePlayerGalleryPhoto } from "@/lib/athleteProfile";
+import { formatBirthYear, BIRTH_YEAR_OPTIONS, getPlayerHamlet, replaceFeaturedPhoto, prioritizePlayerGalleryPhoto } from "@/lib/athleteProfile";
 
 interface PlayersTabProps {
   data: FullAppData;
@@ -1202,6 +1202,7 @@ export function PlayersTab({
               setCropperOpen(true);
             }}
             onRemoveImage={handleRemoveGalleryImage}
+            onReplacePhoto={(slot, reserve) => setGalleryUrls(urls => replaceFeaturedPhoto(urls, slot, reserve))}
             onPrioritizeImage={(index) => setGalleryUrls((urls) => prioritizePlayerGalleryPhoto(urls, index))}
           />
 

@@ -8,12 +8,14 @@ import {
   Download,
   Loader2,
   MapPin,
+  Maximize2,
   Quote,
 } from "lucide-react";
 import type { Player, MatchAttendance, MatchRecord } from "@/types/app";
 import { seasonFixtures, seasonResults } from "@/lib/seasonStats";
 import { formatAttendanceRate } from "@/lib/teamStatistics";
 import type { LightboxImage } from "./ImageLightboxModal";
+import { photoGridClass } from "./shared/photoGridClass";
 import { PlayerProfileShareActions } from "./shared/PlayerProfileShareActions";
 import {
   getPlayerPositionBadge,
@@ -45,6 +47,7 @@ export interface BroadcastAthleteCardProps {
   player: Player;
   attendances?: Attendance[];
   matches?: Match[];
+  primary?: boolean;
   layout?: "stacked" | "split" | "compact";
   actions?: React.ReactNode;
   fallbackPhotos?: string[];
@@ -58,6 +61,7 @@ export function BroadcastAthleteCard({
   player,
   attendances = [],
   matches,
+  primary = false,
   layout = "stacked",
   actions,
   fallbackPhotos = [],
@@ -70,9 +74,12 @@ export function BroadcastAthleteCard({
   const [isExporting, setIsExporting] = useState(false);
   const [exportSuccess, setExportSuccess] = useState(false);
 
+  const [failed, setFailed] = useState<string[]>([]);
+  const [exportError, setExportError] = useState(false);
   const handleExportCard = async () => {
     if (!cardRef.current || isExporting) return;
     setIsExporting(true);
+    setExportError(false);
     try {
       const filename = buildAthleteCardFilename(
         player.full_name,
@@ -86,6 +93,7 @@ export function BroadcastAthleteCard({
       setExportSuccess(true);
       setTimeout(() => setExportSuccess(false), 3000);
     } catch (err) {
+      setExportError(true);
       console.error("Export athlete card failed:", err);
     } finally {
       setIsExporting(false);
@@ -115,6 +123,16 @@ export function BroadcastAthleteCard({
         )}
       </div>
       <div aria-live="polite">
+        <dl className="mt-3 grid grid-cols-2 divide-x divide-white/15 border-y border-white/15 py-3 text-center">
+          <div>
+            <dt className="text-xs text-slate-300">Ra sân</dt>
+            <dd className="font-display text-3xl font-bold text-white">{matchesPlayed}<span className="text-lg text-slate-300"> / {eligibleMatchesCount} trận</span></dd>
+          </div>
+          <div>
+            <dt className="text-xs text-slate-300">Chuyên cần</dt>
+            <dd className="font-display text-3xl font-bold text-gold-300">{formatAttendanceRate(attendanceRate)}</dd>
+          </div>
+        </dl>
         {scored > 0 && (
           <dl className="mt-2 grid grid-cols-3 divide-x divide-white/15 text-center">
             {[["Thắng", wins], ["Hòa", draws], ["Thua", losses]].map(([label, count]) => (
@@ -126,7 +144,7 @@ export function BroadcastAthleteCard({
           </dl>
         )}
         <p className="mt-2 text-xs text-slate-300">
-          {!games.length ? "Chưa có trận kết thúc." : !matchesPlayed ? "Chưa ghi nhận lần ra sân nào." :
+          {!games.length ? "Chưa có trận kết thúc." : !matchesPlayed ? "Chưa ghi nhận lần ra sân nào." : !scored ? "Chưa có tỷ số cho các trận đã ra sân." :
             "Kết quả của đội trong " + scored + "/" + matchesPlayed + " trận ra sân đã có tỷ số."}
         </p>
       </div>
@@ -134,18 +152,11 @@ export function BroadcastAthleteCard({
   );
 
   const cleanBirthYear = formatBirthYear(player.birth_year);
-  const playerAge = getPlayerAgeText(player.birth_year);
+
 
   const allLightboxImages = buildAthleteLightboxImages(player, fallbackPhotos);
 
   const profileImageSrc = getPlayerProfileImage(player);
-
-  const profileImgIdx = allLightboxImages.findIndex(
-    (img) => img.src === profileImageSrc
-  );
-  const avatarImgIdx = allLightboxImages.findIndex(
-    (img) => img.src === (player.avatar_url || "")
-  );
 
   const handleImageClick = (index = 0) => {
     if (onOpenLightbox && allLightboxImages.length > 0) {
@@ -153,36 +164,35 @@ export function BroadcastAthleteCard({
     }
   };
 
-  const featuredPhotos = Boolean(player.gallery_urls?.length) && allLightboxImages.length > 0 && (
-    <section aria-label="Ảnh nổi bật" className="space-y-2" data-export-ignore="true">
+  const featured = buildAthleteLightboxImages({
+    ...player, profile_image_url: "", avatar_url: "",
+  }, fallbackPhotos);
+  const featuredPhotos = featured.length > 0 && (
+    <section aria-label="Ảnh nổi bật" className="space-y-3 rounded-xl border border-white/10 bg-navy-900 p-3 sm:p-4" data-export-ignore="true">
       <div className="flex items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-bold text-white">
           <Camera className="h-4 w-4 text-gold-400" aria-hidden="true" />
           Ảnh nổi bật
         </h3>
-        <span className="text-xs text-slate-300">{allLightboxImages.length} ảnh</span>
+        <span className="text-xs text-slate-300">{featured.length} ảnh</span>
       </div>
-      <ul className="grid grid-cols-4 gap-2 sm:grid-cols-7">
-        {allLightboxImages.map((image, index) => (
+      <ul className={photoGridClass(featured.length)}>
+        {featured.map((image, index) => (
           <li key={image.src}>
             <button
               type="button"
-              onClick={() => handleImageClick(index)}
+              onClick={() => onOpenLightbox?.(featured, index)}
               aria-label={`Xem ảnh ${index + 1} của ${player.full_name}`}
-              className="block aspect-square min-h-11 w-full overflow-hidden rounded-lg border border-white/20 bg-navy-800 transition hover:border-gold-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-400"
+              className="group block aspect-[4/3] min-h-11 w-full overflow-hidden rounded-lg border border-white/20 bg-navy-800 transition hover:border-gold-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-400"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={image.src} alt="" loading="lazy" className="h-full w-full object-cover" />
+              <img src={image.src} alt="" loading="lazy" className="h-full w-full object-cover object-[center_32%] motion-safe:transition-transform motion-safe:duration-300 group-hover:scale-105" />
             </button>
           </li>
         ))}
       </ul>
     </section>
   );
-
-  const bioText =
-    player.bio?.trim() ||
-    "Chiến binh nhiệt huyết của FC HĐH Gò Nổi. Luôn thi đấu với tinh thần fair-play, kỷ luật và niềm tự hào quê hương xứ Quảng sâu nặng.";
 
   // LAYOUT 1: COMPACT (Dùng cho Modal chi tiết cầu thủ của Ban Quản Lý)
   if (layout === "compact") {
@@ -293,500 +303,90 @@ export function BroadcastAthleteCard({
     );
   }
 
-  // LAYOUT 2: SPLIT (Dùng cho Trang cá nhân PlayerPersonalTab)
-  if (layout === "split") {
-    return (
-      <section
-        ref={cardRef}
-        className={`rounded-xl overflow-hidden bg-gradient-to-b from-navy-500 via-navy-600 to-navy-800 border border-gold-500/70 shadow-[0_20px_50px_rgba(10,35,80,0.5)] text-white p-5 sm:p-7 space-y-5 ${className}`}
-      >
-        {/* Top bar: Technical badge + Số áo kỹ thuật + Action Buttons */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/15">
-          <div className="flex items-center gap-3.5">
-            <div className="h-14 w-14 rounded-lg bg-navy-800 border border-gold-400/70 flex items-center justify-center shrink-0 shadow-inner">
-              <span className="font-display font-black text-3xl sm:text-4xl text-gold-400 leading-none">
-                #{player.jersey_number ?? "--"}
-              </span>
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span
-                  className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-black uppercase tracking-wider border ${posBadge.badgeClass}`}
-                >
-                  {posBadge.code} • {posBadge.label}
-                </span>
-                <span className="text-[10px] uppercase tracking-widest text-sky-200 font-bold">
-                  OFFICIAL ATHLETE CARD
-                </span>
-              </div>
-              <div className="flex items-center gap-2 mt-1 flex-wrap">
-                <span className="text-xs text-sky-100 font-medium">
-                  Đại diện: <strong className="text-gold-400">Xã Gò Nổi • TP. Đà Nẵng</strong>
-                </span>
-                {hamlet && (
-                  <span className="text-xs text-sky-200/80">
-                    • Cội nguồn: {hamlet}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
+  const Heading = primary ? "h1" : "h2";
+  const portrait = [profileImageSrc, player.avatar_url?.trim()].find(src => src && !failed.includes(src));
+  const portraitIndex = allLightboxImages.findIndex(photo => photo.src === portrait);
+  const canZoom = portraitIndex >= 0 && Boolean(onOpenLightbox);
+  const alias = player.nickname?.trim() || player.short_name?.trim();
+  const initials = player.full_name.trim().split(/\s+/).slice(-2).map(word => word[0]).join("");
+  const wide = layout === "split";
 
-          <div className="flex min-w-0 flex-wrap items-start gap-2.5 sm:self-start">
-            {showProfileShareActions && <PlayerProfileShareActions key={player.id} player={player} />}
-            {exportable && (
-              <button
-                type="button"
-                data-export-ignore="true"
-                onClick={handleExportCard}
-                disabled={isExporting}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-white px-3.5 py-2.5 text-xs font-bold transition cursor-pointer shadow-md disabled:opacity-60"
-                title="Xuất ảnh thẻ vận động viên sắc nét để gửi Zalo"
-              >
-                {isExporting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin text-gold-400" />
-                    <span>Đang tạo ảnh...</span>
-                  </>
-                ) : exportSuccess ? (
-                  <>
-                    <Check className="h-4 w-4 text-gold-300" />
-                    <span>Đã lưu / chia sẻ!</span>
-                  </>
-                ) : (
-                  <>
-                    <Download className="h-4 w-4 text-gold-400" />
-                    <span>Tải Ảnh Thẻ Về Máy (PNG)</span>
-                  </>
-                )}
-              </button>
-            )}
-            {actions}
-          </div>
-        </div>
-
-        {/* ẢNH ĐẠI DIỆN GIỚI THIỆU PROFILE CẦU THỦ (KHUNG RỘNG) */}
-        {profileImageSrc && (
-          <div
-            onClick={() => handleImageClick(profileImgIdx >= 0 ? profileImgIdx : 0)}
-            className="relative w-full aspect-[21/9] sm:aspect-[24/9] max-h-[220px] rounded-xl overflow-hidden border border-white/20 shadow-md group cursor-pointer bg-slate-900"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              loading={player.publicSeasons ? "lazy" : undefined}
-              decoding="async"
-              src={profileImageSrc}
-              alt={`${player.full_name} - Ảnh Giới Thiệu Profile`}
-              className="w-full h-full object-cover object-center filter brightness-105 group-hover:scale-105 transition duration-700"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-navy-800 via-transparent to-transparent pointer-events-none"
-            />
-            <div className="absolute top-2.5 right-3 opacity-0 group-hover:opacity-100 transition-opacity bg-black/70 backdrop-blur-md text-white text-[10px] font-bold px-2 py-1 rounded border border-white/20 flex items-center gap-1">
-              <Camera className="h-3 w-3 text-gold-400" />
-              <span>Phóng to</span>
-            </div>
-          </div>
-        )}
-
-        {onOpenLightbox && featuredPhotos}
-
-        {/* Nội dung danh tính + Ảnh Avatar 3:4 hồ sơ thi đấu + Lối chơi */}
-        <div className="grid grid-cols-1 md:grid-cols-[160px_1fr] lg:grid-cols-[180px_1fr] gap-6 items-start">
-          <div
-            onClick={() => handleImageClick(avatarImgIdx >= 0 ? avatarImgIdx : 0)}
-            className="relative aspect-[3/4] rounded-lg overflow-hidden border-2 border-gold-400/70 bg-gradient-to-b from-navy-600 via-navy-600 to-navy-800 shadow-lg group cursor-pointer"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              loading={player.publicSeasons ? "lazy" : undefined}
-              decoding="async"
-              src={player.avatar_url || "/uploads/avatars/member-1.jpg"}
-              alt={player.full_name}
-              className="w-full h-full object-cover object-top filter brightness-110 contrast-105 saturate-105 group-hover:scale-105 transition duration-500"
-            />
-            <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity bg-black/70 backdrop-blur-md text-white text-[10px] font-bold px-2 py-1 rounded border border-white/20 flex items-center gap-1">
-              <Camera className="h-3 w-3 text-gold-400" />
-              <span>Avatar 3:4</span>
-            </div>
-            <div className="absolute bottom-1.5 left-1.5 bg-black/75 backdrop-blur-xs px-2 py-0.5 rounded text-[9px] font-bold text-gold-400 border border-white/10 pointer-events-none">
-              Avatar 3:4 Hồ Sơ
-            </div>
-            <div
-              aria-hidden="true"
-              className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-navy-800 to-transparent pointer-events-none"
-            />
-            <span
-              aria-hidden="true"
-              className="absolute right-2 bottom-0 font-display font-black text-6xl text-transparent [-webkit-text-stroke:1px_rgba(255,215,0,0.4)] pointer-events-none select-none leading-none"
-            >
-              {player.jersey_number ?? ""}
-            </span>
-          </div>
-
-          <div className="space-y-4">
-            <div>
-              <div className="flex flex-wrap items-baseline gap-2">
-                <h2 className="font-display font-black uppercase text-2xl sm:text-3xl text-white">
-                  {player.full_name}
-                </h2>
-                {player.short_name && (
-                  <span className="text-lg text-gold-400 font-bold">
-                    ({player.short_name})
-                  </span>
-                )}
-                {player.nickname && (
-                  <span className="text-xs font-bold text-gold-300 bg-gold-500/25 border border-gold-500/50 px-2.5 py-0.5 rounded">
-                    Biệt danh: &ldquo;{player.nickname}&rdquo;
-                  </span>
-                )}
-              </div>
-              <p className="text-xs sm:text-sm text-sky-100 mt-1 flex items-center gap-1 flex-wrap">
-                <span className="font-semibold text-white">Thành viên</span>
-                <span>•</span>
-                <span>
-                  {cleanBirthYear
-                    ? `Sinh năm ${cleanBirthYear}`
-                    : "Thành viên nòng cốt"}
-                </span>
-                <span>•</span>
-                <span className="inline-flex items-center gap-1 font-semibold text-white">
-                  <MapPin className="h-3.5 w-3.5 text-gold-400" />
-                  <span>Xã {hamlet} (Gò Nổi)</span>
-                </span>
-              </p>
-              {player.playing_style && (
-                <div className="mt-2.5 inline-flex items-center gap-2 bg-navy-700/80 border border-sky-300/30 px-3 py-1.5 rounded-md text-xs text-sky-100">
-                  <span className="text-gold-400 font-bold uppercase tracking-wider text-[10px]">
-                    Lối chơi:
-                  </span>
-                  <span className="font-semibold">{player.playing_style}</span>
-                </div>
-              )}
-            </div>
-
-            {seasonPanel}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-center">
-              <div className="bg-navy-700/85 p-2.5 rounded-lg border border-sky-300/25 backdrop-blur-xs">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-sky-200 block">
-                  Ra sân
-                </span>
-                <span className="text-lg font-display font-black text-gold-400 block mt-0.5">
-                  {matchesPlayed}/{eligibleMatchesCount} trận
-                </span>
-                <span className="text-[9px] text-sky-200/80 block mt-0.5">
-                  Chuyên cần {formatAttendanceRate(attendanceRate)}
-                </span>
-              </div>
-              <div className="bg-navy-700/85 p-2.5 rounded-lg border border-sky-300/25 backdrop-blur-xs">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-sky-200 block">
-                  Độ Tuổi
-                </span>
-                <span className="text-lg font-display font-black text-white block mt-0.5">
-                  {playerAge}
-                </span>
-                <span className="text-[9px] text-sky-200/80 block mt-0.5">
-                  Thể lực bền bỉ
-                </span>
-              </div>
-              <div className="bg-navy-700/85 p-2.5 rounded-lg border border-sky-300/25 backdrop-blur-xs">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-sky-200 block">
-                  Quê Quán
-                </span>
-                <span className="text-base font-display font-black text-white block mt-0.5 truncate">
-                  Xã {hamlet}
-                </span>
-                <span className="text-[9px] text-sky-200/80 block mt-0.5">
-                  Xã Gò Nổi • TP. Đà Nẵng
-                </span>
-              </div>
-              <div className="bg-navy-700/85 p-2.5 rounded-lg border border-sky-300/25 backdrop-blur-xs">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-sky-200 block">
-                  Vị Trí Sân
-                </span>
-                <span className="text-base font-display font-black text-white block mt-0.5 truncate">
-                  {player.position}
-                </span>
-                <span className="text-[9px] text-sky-200/80 block mt-0.5">
-                  Kỹ thuật cá nhân
-                </span>
-              </div>
-            </div>
-
-            {/* Trích dẫn châm ngôn */}
-            <div className="rounded-lg bg-gradient-to-r from-navy-700 to-navy-500 border-l-4 border-gold-400 p-3.5 text-xs text-slate-100 shadow-sm">
-              <span className="text-[10px] uppercase font-black tracking-widest text-gold-400 block mb-1">
-                LỜI NHẮN NHỦ &amp; TINH THẦN SÂN CỎ
-              </span>
-              <p className="italic leading-relaxed">
-                <Quote className="h-3 w-3 text-gold-400 inline mr-1" />
-                &ldquo;{bioText}&rdquo;
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Chân trang nhận diện bản quyền khi xuất ảnh */}
-        <div className="pt-3 border-t border-white/15 flex items-center justify-between text-[11px] text-slate-300">
-          <div className="flex items-center gap-2 font-bold uppercase tracking-wider text-gold-400">
-            <ClubLogo
-              alt="FC HĐH Gò Nổi"
-              className="h-4 w-4 rounded-full object-contain bg-white shrink-0"
-            />
-            <span>FC HỘI ĐỒNG HƯƠNG GÒ NỔI • OFFICIAL ATHLETE</span>
-          </div>
-          <span className="text-slate-300 font-mono text-[10px] hidden sm:inline">
-            fchdhgonoi.vercel.app/cau-thu/{player.id}
-          </span>
-        </div>
-      </section>
-    );
-  }
-
-  // LAYOUT 3: STACKED (Mặc định - Dùng cho Section 3 ngoài PublicGuestPortal)
   return (
-    <div
-      ref={cardRef}
-      className={`rounded-xl overflow-hidden bg-gradient-to-b from-navy-500 via-navy-600 to-navy-800 border border-gold-500/70 shadow-[0_20px_50px_rgba(10,35,80,0.5)] p-5 sm:p-6 space-y-5 ${className}`}
-    >
-      {/* Top Bar: Số áo kỹ thuật + Huy hiệu vị trí + Quê quán */}
-      <div className="flex flex-col gap-3 border-b border-white/15 pb-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
-        <div className="flex items-center gap-3.5">
-          <div className="h-14 w-14 rounded-lg bg-navy-800 border border-gold-400/70 flex items-center justify-center shrink-0 shadow-inner">
-            <span className="font-display font-black text-3xl sm:text-4xl text-gold-400 leading-none">
-              #{player.jersey_number ?? "--"}
-            </span>
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span
-                className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-black uppercase tracking-wider border ${posBadge.badgeClass}`}
-              >
-                {posBadge.code} • {posBadge.label}
-              </span>
-              <span className="text-[10px] uppercase tracking-widest text-sky-200 font-bold hidden sm:inline">
-                OFFICIAL ROSTER
-              </span>
-            </div>
-            <span className="text-xs text-sky-100 font-medium block mt-1">
-              FC HĐH Gò Nổi tại TP.HCM
-            </span>
-          </div>
-        </div>
-
-        <div className="flex min-w-0 flex-col items-start gap-1.5 sm:items-end sm:text-right">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-white/15 px-3 py-1 rounded-md border border-white/20">
-              <MapPin className="h-3.5 w-3.5 text-gold-400" />
-              <span>Xã {hamlet}</span>
-            </span>
-
-            {exportable && (
-              <button
-                type="button"
-                data-export-ignore="true"
-                onClick={handleExportCard}
-                disabled={isExporting}
-                className="inline-flex items-center gap-1.5 rounded-md bg-gold-500/25 hover:bg-gold-500/40 border border-gold-500/60 text-gold-300 px-2.5 py-1 text-xs font-extrabold transition cursor-pointer shadow-xs disabled:opacity-60"
-                title="Xuất ảnh thẻ cầu thủ gửi Zalo"
-              >
-                {isExporting ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-gold-400" />
-                    <span className="hidden sm:inline">Đang xuất...</span>
-                  </>
-                ) : exportSuccess ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    <span className="hidden sm:inline">Đã tải!</span>
-                  </>
-                ) : (
-                  <>
-                    <Download className="h-3.5 w-3.5 text-gold-400" />
-                    <span>Tải Ảnh Thẻ</span>
-                  </>
-                )}
-              </button>
+    <div className={`min-w-0 space-y-5 ${className}`}>
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      <div ref={cardRef} data-player-card className="overflow-hidden rounded-xl border border-white/15 bg-navy-900 text-white shadow-xl">
+        <div className={wide ? "grid md:grid-cols-[40%_minmax(0,1fr)]" : ""}>
+          <button type="button" disabled={!canZoom}
+            aria-label={canZoom ? `Phóng to ảnh của ${player.full_name}` : `Chân dung ${player.full_name}`}
+            onClick={() => handleImageClick(portraitIndex)}
+            className={`group relative isolate block w-full overflow-hidden bg-navy-800 enabled:cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-gold-300 ${wide ? "h-[clamp(17rem,86vw,27rem)] md:h-full md:min-h-[28rem]" : "h-[clamp(16rem,80vw,23rem)]"}`}>
+            {portrait ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img key={portrait} src={portrait} alt={portrait === player.profile_image_url ? player.full_name + " - Ảnh Giới Thiệu Profile" : player.full_name}
+                loading={primary ? "eager" : "lazy"} fetchPriority={primary ? "high" : "auto"}
+                onError={() => setFailed(prev => [...prev, portrait])}
+                className="absolute inset-0 h-full w-full object-cover object-[center_22%] motion-safe:transition-transform motion-safe:duration-500 group-hover:scale-[1.025]" />
+            ) : (
+              <span className="absolute inset-0 grid place-items-center bg-gradient-to-br from-navy-500 to-navy-950 font-display text-9xl font-extrabold text-white/75">{initials}</span>
             )}
-          </div>
-
-          {showProfileShareActions && <PlayerProfileShareActions key={player.id} player={player} />}
-
-          {player.nickname && (
-            <span className="text-[11px] font-bold text-gold-300 tracking-wide">
-              Biệt danh: &ldquo;{player.nickname}&rdquo;
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Khung Ảnh Profile Khung Rộng & Avatar Chân Dung Kết Hợp Kép */}
-      <div className="space-y-3">
-        {/* 1. Ảnh Profile Khung Rộng (Toàn thân / Hoạt động sân cỏ) */}
-        <div
-          onClick={() => handleImageClick(profileImgIdx >= 0 ? profileImgIdx : 0)}
-          className="relative w-full aspect-[16/9] sm:aspect-[16/10] max-h-[380px] rounded-xl overflow-hidden border border-white/20 shadow-[0_15px_40px_rgba(10,35,80,0.5)] bg-slate-900 group cursor-pointer"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            loading={player.publicSeasons ? "lazy" : undefined}
-            decoding="async"
-            src={profileImageSrc || player.avatar_url || "/uploads/avatars/member-1.jpg"}
-            alt={`${player.full_name} - Ảnh Giới Thiệu Profile`}
-            className="w-full h-full object-cover object-center filter brightness-105 group-hover:scale-105 transition duration-700"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-navy-800 via-transparent to-transparent pointer-events-none"
-          />
-          <div className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity bg-black/70 backdrop-blur-md text-white text-xs font-bold px-2.5 py-1 rounded-md border border-white/20 flex items-center gap-1.5">
-            <Camera className="h-3.5 w-3.5 text-gold-400" />
-            <span>Phóng to</span>
-          </div>
-
-          {/* Huy hiệu Avatar 3:4 chân dung lồng ở góc dưới */}
-          <div
-            onClick={(e) => {
-              e.stopPropagation();
-              handleImageClick(avatarImgIdx >= 0 ? avatarImgIdx : 0);
-            }}
-            className="absolute bottom-3 left-3 flex items-center gap-2.5 bg-slate-950/85 backdrop-blur-md p-1.5 rounded-xl border border-gold-400/70 shadow-2xl hover:scale-105 transition"
-            title="Nhấp để xem ảnh thẻ Avatar chuẩn 3:4"
-          >
-            <div className="relative h-16 w-12 rounded-lg overflow-hidden border border-white/30 bg-slate-800 shrink-0">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                loading={player.publicSeasons ? "lazy" : undefined}
-                decoding="async"
-                src={player.avatar_url || "/uploads/avatars/member-1.jpg"}
-                alt="Avatar 3:4"
-                className="h-full w-full object-cover object-top filter brightness-110"
-              />
-            </div>
-            <div className="pr-2">
-              <span className="text-[9px] font-bold uppercase tracking-wider text-gold-400 block">
-                Avatar 3:4
+            <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-navy-950 via-navy-950/65 to-transparent" />
+            {player.jersey_number != null && (
+              <span className="absolute bottom-4 left-5 flex items-baseline gap-1 font-display text-gold-300">
+                <span className="sr-only">Số áo </span>
+                <span aria-hidden="true" className="text-3xl font-bold">#</span>
+                <span className="text-8xl font-extrabold leading-none tracking-tight">{player.jersey_number}</span>
               </span>
-              <span className="text-xs font-extrabold text-white block">
-                Hồ sơ thi đấu
-              </span>
+            )}
+            {canZoom && <span data-export-ignore="true" className="absolute right-4 top-4 grid size-11 place-items-center rounded-lg border border-white/30 bg-navy-950/65 text-white">
+              <Maximize2 size={19} />
+            </span>}
+            <span aria-hidden="true" className="absolute bottom-0 right-6 flex -skew-x-[28deg] gap-1">
+              <span className="h-14 w-2 bg-gold-500" /><span className="h-14 w-2 bg-gold-300" /><span className="h-14 w-2 bg-white" />
+            </span>
+          </button>
+          <div className={`flex min-w-0 flex-col justify-center gap-5 bg-gradient-to-br from-navy-700 to-navy-950 p-5 [overflow-wrap:anywhere] ${wide ? "lg:p-9" : ""}`}>
+            <div className="flex items-center gap-3">
+              <ClubLogo alt="" className="size-11 shrink-0 rounded-full bg-white p-0.5 ring-1 ring-gold-500" />
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wide text-gold-300">FC HĐH Gò Nổi tại TP.HCM</p>
+                <p className="mt-1 text-xs text-slate-300">Xã Gò Nổi • TP. Đà Nẵng</p>
+              </div>
             </div>
+            <div>
+              <Heading className={`font-display text-[2.6rem] font-extrabold uppercase leading-[1.06] text-white ${wide ? "lg:text-6xl" : ""}`}>{player.full_name}</Heading>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <span className={`rounded border px-2.5 py-1 text-xs font-bold tracking-wide ${posBadge.badgeClass}`}>{posBadge.code} · {posBadge.label}</span>
+                {alias && alias !== player.full_name && <span className="text-sm font-semibold text-gold-300">“{alias}”</span>}
+              </div>
+            </div>
+            {(player.hometown?.trim() || cleanBirthYear) && (
+              <dl className="flex flex-wrap gap-x-10 gap-y-3 border-t border-white/15 pt-4 text-base font-semibold">
+                {player.hometown?.trim() && <div><dt className="text-xs font-normal text-slate-300">Quê quán</dt><dd>{hamlet}</dd></div>}
+                {cleanBirthYear && <div><dt className="text-xs font-normal text-slate-300">Năm sinh</dt><dd>{cleanBirthYear}</dd></div>}
+              </dl>
+            )}
+            {player.playing_style?.trim() && <div className="border-l-2 border-gold-500 pl-3">
+              <p className="mb-1 text-xs font-bold uppercase tracking-widest text-gold-300">Lối chơi</p>
+              <p className="text-sm leading-relaxed text-slate-100">{player.playing_style}</p>
+            </div>}
+            {seasonPanel}
           </div>
-
-          {/* Số áo in chìm */}
-          <span
-            aria-hidden="true"
-            className="absolute right-3 bottom-0 font-display font-black text-6xl sm:text-7xl text-transparent [-webkit-text-stroke:1.5px_rgba(255,215,0,0.4)] pointer-events-none select-none leading-none drop-shadow-lg"
-          >
-            {player.jersey_number ?? ""}
-          </span>
         </div>
+        {player.bio?.trim() && <div className="flex gap-4 border-t border-white/10 bg-navy-950 p-5 sm:p-6">
+          <Quote aria-hidden="true" className="size-6 shrink-0 text-gold-500" />
+          <p className="max-w-prose whitespace-pre-line text-sm leading-relaxed text-slate-200 [overflow-wrap:anywhere] sm:text-base">{player.bio}</p>
+        </div>}
       </div>
-
-      {onOpenLightbox && featuredPhotos}
-
-      {/* Thông tin danh tính & Lối chơi */}
-      <div>
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="font-display font-black uppercase text-2xl sm:text-3xl text-white">
-            {player.full_name}
-          </h3>
-          {player.short_name && (
-            <span className="text-lg text-gold-400 font-bold">
-              ({player.short_name})
-            </span>
-          )}
-        </div>
-        <p className="text-xs sm:text-sm text-sky-100 mt-1">
-          <span className="font-semibold text-white">Thành viên</span> •{" "}
-          {cleanBirthYear
-            ? `Năm sinh ${cleanBirthYear}`
-            : "Thành viên nòng cốt"}
-        </p>
-
-        {player.playing_style && (
-          <div className="mt-2.5 inline-flex items-center gap-2 bg-navy-700/80 border border-sky-300/30 px-3 py-1.5 rounded-md text-xs text-sky-100">
-            <span className="text-gold-400 font-bold uppercase tracking-wider text-[10px]">
-              Lối chơi:
-            </span>
-            <span className="font-semibold">{player.playing_style}</span>
-          </div>
-        )}
+      <div className="flex flex-wrap items-start gap-2">
+        {exportable && <button type="button" onClick={handleExportCard} disabled={isExporting}
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-gold-300 px-4 text-sm font-bold text-navy-950 hover:bg-gold-500 disabled:opacity-60">
+          {isExporting ? <Loader2 className="size-4 animate-spin" /> : exportSuccess ? <Check size={16} /> : <Download size={16} />}
+          {isExporting ? "Đang tạo ảnh…" : exportSuccess ? "Đã tải thẻ" : "Tải thẻ cầu thủ (PNG)"}
+        </button>}
+        {showProfileShareActions && <PlayerProfileShareActions key={player.id} player={player} />}
+        {exportError && <p role="alert" className="text-sm text-rose-200">Chưa thể tải thẻ. Vui lòng thử lại.</p>}
       </div>
-
-      {seasonPanel}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-white/15 text-center">
-        <div className="bg-navy-700/85 p-2.5 sm:p-3 rounded-lg border border-sky-300/25 backdrop-blur-xs">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-sky-200 block">
-            Ra sân
-          </span>
-          <span className="text-lg sm:text-xl font-display font-black text-gold-400 block mt-0.5">
-            {matchesPlayed}/{eligibleMatchesCount} trận
-          </span>
-          <span className="text-[9px] text-sky-200/80 block mt-0.5">
-            Chuyên cần {formatAttendanceRate(attendanceRate)}
-          </span>
-        </div>
-        <div className="bg-navy-700/85 p-2.5 sm:p-3 rounded-lg border border-sky-300/25 backdrop-blur-xs">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-sky-200 block">
-            Độ Tuổi
-          </span>
-          <span className="text-lg sm:text-xl font-display font-black text-white block mt-0.5">
-            {playerAge}
-          </span>
-          <span className="text-[9px] text-sky-200/80 block mt-0.5">
-            Thể lực ổn định
-          </span>
-        </div>
-        <div className="bg-navy-700/85 p-2.5 sm:p-3 rounded-lg border border-sky-300/25 backdrop-blur-xs">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-sky-200 block">
-            Quê Quán
-          </span>
-          <span className="text-base sm:text-lg font-display font-black text-white block mt-0.5 truncate">
-            Xã {hamlet}
-          </span>
-          <span className="text-[9px] text-sky-200/80 block mt-0.5">
-            Xã Gò Nổi • TP. Đà Nẵng
-          </span>
-        </div>
-        <div className="bg-navy-700/85 p-2.5 sm:p-3 rounded-lg border border-sky-300/25 backdrop-blur-xs">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-sky-200 block">
-            Vị Trí Sân
-          </span>
-          <span className="text-base sm:text-lg font-display font-black text-white block mt-0.5 truncate">
-            {player.position}
-          </span>
-          <span className="text-[9px] text-sky-200/80 block mt-0.5">
-            {posBadge.code}
-          </span>
-        </div>
-      </div>
-
-      {/* Trích dẫn châm ngôn / Bio cá nhân */}
-      <div className="rounded-lg bg-gradient-to-r from-navy-700 to-navy-500 border-l-4 border-gold-400 p-3.5 text-xs text-slate-100 shadow-sm">
-        <span className="text-[10px] uppercase font-black tracking-widest text-gold-400 block mb-1">
-          CHÂM NGÔN &amp; LỜI GIỚI THIỆU SÂN CỎ
-        </span>
-        <p className="italic leading-relaxed">
-          <Quote className="h-3 w-3 text-gold-400 inline mr-1" />
-          &ldquo;{bioText}&rdquo;
-        </p>
-      </div>
-
-      {/* Chân trang nhận diện bản quyền khi xuất ảnh */}
-      <div className="pt-3 border-t border-white/15 flex items-center justify-between text-[11px] text-slate-300">
-        <div className="flex items-center gap-2 font-bold uppercase tracking-wider text-gold-400">
-          <ClubLogo
-            alt="FC HĐH Gò Nổi"
-            className="h-4 w-4 rounded-full object-contain bg-white shrink-0"
-          />
-          <span>FC HỘI ĐỒNG HƯƠNG GÒ NỔI • OFFICIAL ATHLETE</span>
-        </div>
-        <span className="text-slate-300 font-mono text-[10px] hidden sm:inline">
-          fchdhgonoi.vercel.app/cau-thu/{player.id}
-        </span>
-      </div>
+      {featuredPhotos}
     </div>
   );
 }

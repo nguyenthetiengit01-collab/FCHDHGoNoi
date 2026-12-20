@@ -23,7 +23,7 @@ async function expectPublicPhoto(page: Page, src: string, expected: string) {
   expect(await response.body()).toEqual(Buffer.from(expected.split(",")[1], "base64"));
 }
 
-for (const width of [360, 390]) {
+for (const width of [360, 390, 1440]) {
   for (const role of ["Player", "Manager"]) {
     test(`${role} previews, retries and publishes the same player photos at ${width}px`, async ({ page, browser, baseURL }) => {
       const { qaDbPath } = validateQaPaths();
@@ -51,7 +51,10 @@ for (const width of [360, 390]) {
           name: manager ? `Sửa hồ sơ ${playerName}` : "Sửa Thông Tin & Ảnh Hồ Sơ",
           exact: true,
         });
-        if (manager) {
+        if (width >= 768) {
+          await page.getByRole("navigation", { name: "Điều hướng chính" })
+            .getByRole("button", { name: manager ? /Đội Hình & DS Thi Đấu/ : /Cá Nhân/ }).click();
+        } else if (manager) {
           await mobileNav.getByRole("button", { name: "Thêm", exact: true }).click();
           await page.getByRole("dialog", { name: "Tất cả chức năng ứng dụng" })
             .getByRole("button", { name: /Đội Hình & DS Thi Đấu/ }).click();
@@ -67,7 +70,7 @@ for (const width of [360, 390]) {
         await expect(preview.getByRole("status")).toHaveText("Ảnh hồ sơ đã lưu");
         await expect(order).toHaveCount(0);
 
-        const photoCount = width === 360 ? 8 : 3;
+        const photoCount = width !== 390 ? 9 : 5;
         const uploads = await Promise.all(Array.from({ length: photoCount }, async (_, index) => ({
           name: `qa-match-${index + 1}.png`,
           mimeType: "image/png",
@@ -76,12 +79,21 @@ for (const width of [360, 390]) {
         await editor.locator('input[type="file"][multiple]').setInputFiles(uploads);
         await expect(editor.getByRole("status").filter({ hasText: `Đã chuyển thành công ${photoCount} ảnh` })).toBeVisible();
 
+        await editor.getByRole("button", { name: "Cắt ảnh #2 làm ảnh Profile rộng" }).click();
+        await page.getByRole("button", { name: /Áp Dụng Vào Biểu Mẫu/i }).click();
         const promote = editor.getByRole("button", { name: `Ưu tiên ảnh ${photoCount}`, exact: true });
         await promote.focus();
         await page.keyboard.press("Enter");
         await editor.getByRole("button", { name: "Đặt ảnh #1 làm ảnh Profile rộng", exact: true }).click();
         await expect(preview.getByRole("status")).toHaveText("Thay đổi ảnh chưa lưu");
-        await expect(order.getByRole("listitem")).toHaveCount(width === 360 ? 7 : 4);
+        await expect(order.getByRole("listitem")).toHaveCount(width !== 390 ? 8 : 5);
+        if (photoCount > 8) {
+          const before = await imageSources(order);
+          const replacement = await editor.getByRole("img", { name: "Ảnh 9", exact: true }).getAttribute("src");
+          await editor.getByRole("combobox", { name: "Chọn vị trí cho ảnh dự phòng 9" }).selectOption("3");
+          before[2] = replacement!;
+          expect(await imageSources(order)).toEqual(before);
+        }
         const expected = await imageSources(order);
         const draftCover = await cover.getAttribute("src");
         expect(draftCover).toMatch(/^data:image\/webp;base64,/);
@@ -145,6 +157,14 @@ for (const width of [360, 390]) {
         await guestGallery.getByRole("button", { name: `Xem ảnh ${expected.length} của ${playerName}`, exact: true }).focus();
         await publicPage.keyboard.press("Enter");
         await expect(publicPage.getByRole("dialog", { name: "Xem ảnh phóng to" })).toBeVisible();
+        const viewer = publicPage.getByRole("dialog", { name: "Xem ảnh phóng to" });
+        await viewer.getByRole("button", { name: "Ảnh trước" }).click();
+        await viewer.getByRole("button", { name: "Ảnh tiếp theo" }).click();
+        await expect(viewer.getByRole("link", { name: "Mở hoặc tải ảnh gốc" })).toHaveAttribute("href", /.+/);
+        await publicPage.keyboard.press("Escape");
+        await expect(viewer).toBeHidden();
+        await editor.getByRole("button", { name: "Xoá ảnh #1 khỏi Album" }).click();
+        await expect(editor.getByRole("button", { name: /Xoá ảnh #/ })).toHaveCount(photoCount - 1);
         expect(await publicPage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       } finally {
         releaseFailure();
