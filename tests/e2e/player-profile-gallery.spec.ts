@@ -24,7 +24,7 @@ async function expectPublicPhoto(page: Page, src: string, expected: string) {
 }
 
 for (const width of [360, 390, 1440]) {
-  for (const role of ["Player", "Manager"]) {
+  for (const role of ["Player", "Manager", "Schedule"]) {
     test(`${role} previews, retries and publishes the same player photos at ${width}px`, async ({ page, browser, baseURL }) => {
       const { qaDbPath } = validateQaPaths();
       const sqlite = new DatabaseSync(qaDbPath);
@@ -47,23 +47,24 @@ for (const width of [360, 390, 1440]) {
         const manager = role === "Manager";
         await loginQaMember(page, manager ? "qamanager" : "qaplayer2");
         const mobileNav = page.getByRole("navigation", { name: "Điều hướng di động" });
-        const editButton = page.getByRole("button", {
+        const schedule = role === "Schedule";
+        const editButton = schedule ? page.getByRole("button", { name: /Cập Nhật Hồ Sơ, Ảnh/ }).first() : page.getByRole("button", {
           name: manager ? `Sửa hồ sơ ${playerName}` : "Sửa Thông Tin & Ảnh Hồ Sơ",
           exact: true,
         });
-        if (width >= 768) {
+        if (!schedule && width >= 768) {
           await page.getByRole("navigation", { name: "Điều hướng chính" })
             .getByRole("button", { name: manager ? /Đội Hình & DS Thi Đấu/ : /Cá Nhân/ }).click();
         } else if (manager) {
           await mobileNav.getByRole("button", { name: "Thêm", exact: true }).click();
           await page.getByRole("dialog", { name: "Tất cả chức năng ứng dụng" })
             .getByRole("button", { name: /Đội Hình & DS Thi Đấu/ }).click();
-        } else {
+        } else if (!schedule) {
           await mobileNav.getByRole("button", { name: "Cá nhân", exact: true }).click();
         }
         await editButton.click();
 
-        const editor = page.getByRole("dialog", { name: manager ? /Cập Nhật Hồ Sơ & Ảnh/ : /Cập Nhật Hồ Sơ Cá Nhân/ });
+        const editor = page.getByRole("dialog", { name: schedule ? /Cập Nhật Hồ Sơ & Bài Viết/ : manager ? /Cập Nhật Hồ Sơ & Ảnh/ : /Cập Nhật Hồ Sơ Cá Nhân/ });
         const preview = editor.getByRole("region", { name: "Xem trước bộ ảnh công khai" });
         const order = preview.getByRole("list", { name: "Thứ tự ảnh nổi bật" });
         const cover = preview.getByRole("img", { name: "Ảnh bìa công khai" });
@@ -117,7 +118,7 @@ for (const width of [360, 390, 1440]) {
           await route.fallback();
         });
 
-        const save = editor.getByRole("button", { name: manager ? "Lưu Hồ Sơ" : "Lưu Hồ Sơ Của Tôi", exact: true });
+        const save = editor.getByRole("button", { name: schedule ? "Lưu Hồ Sơ & Bài Viết" : manager ? "Lưu Hồ Sơ" : "Lưu Hồ Sơ Của Tôi", exact: true });
         await save.click();
         await expect(preview.getByRole("status")).toHaveText("Đang lưu hồ sơ…");
         await expect(editor.locator('button[type="submit"]')).toBeDisabled();
@@ -131,7 +132,7 @@ for (const width of [360, 390, 1440]) {
         await expect(editor).toBeHidden();
         expect(saveAttempts).toBe(2);
 
-        if (!manager) {
+        if (!manager && !schedule) {
           const memberGallery = page.getByRole("region", { name: "Ảnh nổi bật" });
           await expect(memberGallery.getByRole("button")).toHaveCount(expected.length);
           expect(await imageSources(memberGallery)).toEqual(expected);
