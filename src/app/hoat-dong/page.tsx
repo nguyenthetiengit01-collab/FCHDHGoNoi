@@ -355,7 +355,7 @@ export default function HoatDongPage() {
             Chưa tải đủ bài viết và ảnh. Kết quả tìm kiếm có thể còn thiếu.{" "}
             <button type="button" className="min-h-11 underline" onClick={() => { setLoading(true); setArchiveError(false); setRetry(n => n + 1); }}>Thử lại</button>
           </p>}
-        {filtersReady && !searchQuery && selectedYear === "all" && selectedCategory === "all" && order === "new" && latest && (
+        {filtersReady && !searchQuery && selectedYear === "all" && selectedCategory === "all" && latest && (
           <section id="ban-tin" aria-label="Bản tin FC HĐH Gò Nổi" className="grid gap-4 lg:grid-cols-[1.6fr_1fr] scroll-mt-24">
             <Link href={"/hoat-dong/" + encodeURIComponent(latest.id)} className="group relative isolate flex min-h-80 items-end overflow-hidden rounded-xl bg-navy-800 p-5 sm:p-8 ds-focus-dark">
               {latest.featuredImage && <Image src={latest.featuredImage} alt="" fill sizes="(min-width: 1024px) 60vw, 100vw" unoptimized={!latest.featuredImage.startsWith("/")} className="-z-20 object-cover" />}
