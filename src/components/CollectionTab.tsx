@@ -51,7 +51,7 @@ const VENUE_PRESETS = [
 
 const QUICK_PAYERS = ["Tiếng", "Tín", "H.Sơn", "Thịnh", "Huy", "Trí"];
 
-type PlayerFilterStatus = "all" | "unpaid" | "paid" | "attended" | "absent";
+type PlayerFilterStatus = "all" | "paid" | "attended" | "absent";
 
 interface CollectionTabProps {
   initialMatchId?: number;
@@ -155,10 +155,9 @@ export function CollectionTab({
   // Lấy attendance thực tế sau khi đã áp dụng nháp cục bộ
   const getPlayerEffective = useCallback(
     (playerId: number) => {
-      const defaultFee = activeMatch?.fee_per_player || 100000;
       const origAtt = attByPlayer.get(playerId);
       const draftItem = draft[playerId];
-      const eff = getEffectiveAttendance(playerId, origAtt, draftItem, defaultFee);
+      const eff = getEffectiveAttendance(playerId, origAtt, draftItem);
 
       return {
         ...origAtt,
@@ -172,7 +171,7 @@ export function CollectionTab({
         collected_by: origAtt?.collected_by || collectorName,
       };
     },
-    [attByPlayer, draft, activeMatch, collectorName]
+    [attByPlayer, draft, collectorName]
   );
 
   // Danh sách thu tiền trận = Các cầu thủ đã Điểm danh (rsvp_status === 'registered')
@@ -196,7 +195,6 @@ export function CollectionTab({
     return participatingPlayers.filter((p) => {
       const eff = getPlayerEffective(p.id);
       if (statusFilter === "paid" && eff.paid !== 1) return false;
-      if (statusFilter === "unpaid" && eff.paid === 1) return false;
       if (statusFilter === "attended" && eff.attended !== 1) return false;
       if (statusFilter === "absent" && eff.attended === 1) return false;
 
@@ -218,14 +216,12 @@ export function CollectionTab({
 
   // Tính toán tổng thu và số lượng theo nháp
   const totals = useMemo(() => {
-    const defaultFee = activeMatch?.fee_per_player || 100000;
     return calculateDraftTotals(
       participatingPlayers,
       attByPlayer,
       draft,
-      defaultFee
     );
-  }, [participatingPlayers, attByPlayer, draft, activeMatch]);
+  }, [participatingPlayers, attByPlayer, draft]);
 
   const dirtyCount = totals.dirtyCount;
 
@@ -251,7 +247,7 @@ export function CollectionTab({
         ? eff.amount > 0
           ? eff.amount
           : defaultFee
-        : eff.amount;
+        : 0;
 
     setDraft((prev) => ({
       ...prev,
@@ -275,7 +271,7 @@ export function CollectionTab({
       [playerId]: {
         attended: newAttended,
         paid: eff.paid,
-        amount: eff.amount,
+        amount: eff.paid ? eff.amount : 0,
         walk_in: eff.walk_in,
         removed: false,
       },
@@ -324,7 +320,6 @@ export function CollectionTab({
     const items = buildBatchPayloadItems(
       draft,
       attByPlayer,
-      activeMatch.fee_per_player || 100000
     );
     if (items.length === 0) return;
 
@@ -449,34 +444,16 @@ export function CollectionTab({
         <div className="rounded-lg bg-navy-950 p-4 text-white">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <span className="text-sm font-bold tabular-nums">
-              Đã nộp {totals.totalPaidCount}/{participatingPlayers.length} người
+              Đã nhận đóng góp từ {totals.totalPaidCount} người
             </span>
             <strong className="text-xl tabular-nums text-gold-300">{formatVND(totals.totalCollected)}</strong>
           </div>
-          {participatingPlayers.length > 0 && (
-            <progress
-              aria-label="Tỷ lệ người đã nộp tiền trận"
-              className="mt-2 block h-2 w-full accent-emerald-500"
-              value={totals.totalPaidCount}
-              max={participatingPlayers.length}
-            />
-          )}
           <p className="mt-2 text-xs text-slate-300">
             {dirtyCount > 0 ? "Đang tính cả thay đổi chưa lưu. Bấm Lưu phiếu thu để ghi nhận." : "Số liệu theo phiếu thu đã lưu."}
           </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <StatCard
-            label="Chưa nộp tiền trận"
-            value={`${totals.totalUnpaidCount} người`}
-            hint={
-              participatingPlayers.length === 0 ? "Chưa có người tham gia" : totals.totalUnpaidCount > 0
-                ? "Cần đối chiếu & thu thêm"
-                : "Đã hoàn tất thu trận này"
-            }
-            accent="amber"
-          />
           <StatCard
             label={`Tiền sân (${activeMatch.venue})`}
             value={formatVND(activeMatch.pitch_cost)}
@@ -624,7 +601,6 @@ export function CollectionTab({
                 {(
                   [
                     { key: "all", label: `Tất cả (${participatingPlayers.length})` },
-                    { key: "unpaid", label: `Chưa nộp (${totals.totalUnpaidCount})` },
                     { key: "paid", label: `Đã thu (${totals.totalPaidCount})` },
                     { key: "attended", label: "Ra sân" },
                     { key: "absent", label: "Vắng mặt" },
@@ -717,9 +693,7 @@ export function CollectionTab({
                           <Badge variant={eff.attended === 1 ? "info" : "neutral"}>
                             {eff.attended === 1 ? "Đã ra sân" : "Chưa ghi nhận ra sân"}
                           </Badge>
-                          <Badge variant={isPaid ? "success" : "neutral"}>
-                            {isPaid ? "Đã nộp" : "Chưa nộp"}
-                          </Badge>
+                          {isPaid && <Badge variant="success">Đã nộp</Badge>}
                           {isWalkIn && <Badge variant="info">Vãng lai</Badge>}
                           {isDirty && (
                             <Badge variant="gold" className="animate-pulse">

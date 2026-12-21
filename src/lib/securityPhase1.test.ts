@@ -154,7 +154,6 @@ const mockFullAppData: FullAppData = {
     currentBalance: 4500000,
     totalMatchesCount: 1,
     totalPlayersCount: 3,
-    totalUnpaidAmount: 0,
     categoryBreakdown: [],
   },
 };

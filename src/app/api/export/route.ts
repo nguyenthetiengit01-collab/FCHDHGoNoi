@@ -222,7 +222,7 @@ export async function GET(req: NextRequest) {
     const wsChi = XLSX.utils.aoa_to_sheet(chiRows);
     XLSX.utils.book_append_sheet(wb, wsChi, "5. Chi");
 
-    // 6. Sheet Dữ liệu Chi tiết (App) - Bảo toàn 100% trạng thái attended/paid/amount/match_id khi Round-Trip
+    // Lưu chuyên cần và số tiền thực nhận để nhập lại từ Excel.
     const playerNameById = new Map<number, string>(
       data.players.map((p) => [p.id, p.full_name])
     );
@@ -282,7 +282,7 @@ export async function GET(req: NextRequest) {
         a.walk_in,
         a.attended,
         a.paid,
-        a.amount,
+        a.paid === 1 ? a.amount : 0,
         sanitizeExcelTextCell(a.collected_by),
         sanitizeExcelTextCell(a.note),
       ]),

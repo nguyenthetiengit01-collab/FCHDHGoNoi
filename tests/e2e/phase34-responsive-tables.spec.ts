@@ -238,7 +238,7 @@ test.describe("Phase 3.4 – Pre-Merge Remediation E2E Matrix", () => {
       if (width === 390) {
         // Real Keyboard Navigation & Horizontal Scroll Test on Matrix
         const beforeFilterBtn = page
-          .getByRole("button", { name: /Đã đóng đủ/i })
+          .getByRole("button", { name: /Có đóng góp/i })
           .first();
         await beforeFilterBtn.click();
         await page.getByRole("button", { name: /^Tất cả/i }).first().click();

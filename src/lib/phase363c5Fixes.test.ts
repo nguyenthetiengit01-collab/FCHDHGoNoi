@@ -71,7 +71,6 @@ function makeBaseData(overrides: Partial<FullAppData> = {}): FullAppData {
       currentBalance: 1470000,
       totalMatchesCount: 15,
       totalPlayersCount: 25,
-      totalUnpaidAmount: 0,
       totalVoluntaryAmount: 0,
       categoryBreakdown: [],
     },

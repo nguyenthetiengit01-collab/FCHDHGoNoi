@@ -222,7 +222,6 @@ describe("FINAL PRE-MERGE AUDIT SUITE", () => {
           currentBalance: totalMatches * 100000,
           totalMatchesCount: totalMatches,
           totalPlayersCount: 1,
-          totalUnpaidAmount: 0,
           categoryBreakdown: [],
         },
       };
@@ -347,7 +346,6 @@ describe("FINAL PRE-MERGE AUDIT SUITE", () => {
           currentBalance: 100000,
           totalMatchesCount: 1,
           totalPlayersCount: 2,
-          totalUnpaidAmount: 0,
           categoryBreakdown: [],
         },
       };
@@ -379,7 +377,6 @@ describe("FINAL PRE-MERGE AUDIT SUITE", () => {
           currentBalance: 0,
           totalMatchesCount: 0,
           totalPlayersCount: 2,
-          totalUnpaidAmount: 0,
           categoryBreakdown: [],
         },
       };

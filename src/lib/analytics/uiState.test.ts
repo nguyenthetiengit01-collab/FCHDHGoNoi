@@ -35,7 +35,7 @@ const VALID_PAYLOADS: Record<ManagerAnalyticsSection, unknown> = {
   overview: {
     clubHealth: { activePlayers: 2, pausedPlayers: 0, stoppedPlayers: 0 },
     matchPerformance: { completedMatches: 1, wins: 0, draws: 0, losses: 0, winRate: null },
-    finance: { operatingBalance: -900000, cumulativeBalance: -900000, collectionRate: null, outstandingDebt: 0 },
+    finance: { operatingBalance: -900000, cumulativeBalance: -900000 },
     trends: { attendanceByMonth: [], cashflowByMonth: [] },
     insights: [],
   },

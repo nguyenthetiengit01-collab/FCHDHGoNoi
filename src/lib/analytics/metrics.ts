@@ -571,15 +571,6 @@ export function computeFinanceAnalytics(params: {
   const matchIncome = periodAtts
     .filter((a) => a.paid === 1)
     .reduce((s, a) => s + (Number(a.amount) || 0), 0);
-  const mandatoryExpected = periodAtts
-    .filter((a) => a.attended === 1)
-    .reduce((s, a) => s + (Number(a.amount) || 0), 0);
-  const mandatoryCollected = periodAtts
-    .filter((a) => a.attended === 1 && a.paid === 1)
-    .reduce((s, a) => s + (Number(a.amount) || 0), 0);
-  const outstandingDebt = periodAtts
-    .filter((a) => a.attended === 1 && a.paid === 0)
-    .reduce((s, a) => s + (Number(a.amount) || 0), 0);
   const voluntaryAtts = periodAtts.filter((a) => a.attended === 0 && a.paid === 1);
   const voluntaryContribution = voluntaryAtts.reduce(
     (s, a) => s + (Number(a.amount) || 0),
@@ -705,13 +696,6 @@ export function computeFinanceAnalytics(params: {
 
   return {
     matchIncome,
-    mandatoryExpected,
-    mandatoryCollected,
-    collectionRate:
-      mandatoryExpected > 0
-        ? Math.round((mandatoryCollected / mandatoryExpected) * 10000) / 10000
-        : null,
-    outstandingDebt,
     voluntaryContribution,
     voluntaryCount: voluntaryAtts.length,
     otherIncome,
@@ -852,8 +836,6 @@ export function generateSmartInsights(params: {
     currentHealth,
     previousHealth,
     currentMatches,
-    currentFinance,
-    previousFinance,
     sponsorSummary,
     generatedAt,
   } = params;
@@ -928,46 +910,6 @@ export function generateSmartInsights(params: {
     }
   }
 
-  // Rule 3: Collection rate drop >= 10pp or outstanding debt increase >= 20%
-  if (
-    previousFinance &&
-    currentFinance.mandatoryExpected > 0 &&
-    currentFinance.collectionRate !== null &&
-    previousFinance.collectionRate !== null
-  ) {
-    const collDeltaPp = Math.round(
-      (currentFinance.collectionRate - previousFinance.collectionRate) * 1000
-    ) / 10;
-    const debtIncreasePct =
-      previousFinance.outstandingDebt > 0
-        ? Math.round(
-            ((currentFinance.outstandingDebt - previousFinance.outstandingDebt) /
-              previousFinance.outstandingDebt) *
-              1000
-          ) / 10
-        : null;
-
-    if (collDeltaPp <= -10 || (debtIncreasePct !== null && debtIncreasePct >= 20)) {
-      insights.push({
-        id: `collection-alert-${period.from}-${period.to}`,
-        severity: "warning",
-        title: "Tỷ lệ thu quỹ trận giảm hoặc công nợ tăng đáng kể",
-        description: `Tỷ lệ thu quỹ đạt ${Math.round(
-          currentFinance.collectionRate * 1000
-        ) / 10}% (${collDeltaPp >= 0 ? "+" : ""}${collDeltaPp} pp).`,
-        metricKey: "collectionRate",
-        currentValue: currentFinance.collectionRate,
-        comparisonValue: previousFinance.collectionRate,
-        changePct: collDeltaPp,
-        period,
-        evidenceCount: currentMatches.completedMatches,
-        coverage: currentHealth.attendanceCoverage,
-        targetTab: "collection",
-        actionLabel: "Mở Thu tiền trận",
-        generatedAt,
-      });
-    }
-  }
 
   // Rule 4: Completed matches missing score
   if (currentMatches.missingScoreMatches > 0) {

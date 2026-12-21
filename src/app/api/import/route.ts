@@ -1360,7 +1360,7 @@ export async function POST(req: NextRequest) {
             att.walkIn,
             att.attended,
             att.paid,
-            att.amount,
+            att.paid === 1 ? att.amount : 0,
             att.collectedBy,
             att.note,
           ]

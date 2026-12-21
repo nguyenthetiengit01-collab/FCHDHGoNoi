@@ -192,7 +192,6 @@ function buildSyntheticData(): FullAppData {
       totalIncome: 600000,
       totalExpense: 900000,
       currentBalance: -300000,
-      totalUnpaidAmount: 0,
       categoryBreakdown: [],
     },
   };

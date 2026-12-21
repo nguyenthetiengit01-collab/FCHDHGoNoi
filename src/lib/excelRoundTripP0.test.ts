@@ -269,7 +269,7 @@ describe("Phase 5.2 P0: Import Transaction Atomicity & Excel Round-Trip Integrit
     );
     const matchId = Number(mRes.lastInsertRowid);
 
-    // Case A: attended=1, paid=0 (nợ 120k)
+    // Case A: attended=1, paid=0 (mức gợi ý cũ 120k)
     await db.run(
       `INSERT INTO match_attendances (match_id, player_id, rsvp_status, walk_in, attended, paid, amount, collected_by, note)
        VALUES (?, ?, 'registered', 0, 1, 0, 120000, '', 'Chưa đóng')`,
@@ -346,7 +346,7 @@ describe("Phase 5.2 P0: Import Transaction Atomicity & Excel Round-Trip Integrit
       (a: { match_id: number; player_id: number }) =>
         a.match_id === reimportedMatch.id && a.player_id === p1New.id
     );
-    expect(att1).toMatchObject({ attended: 1, paid: 0, amount: 120000 });
+    expect(att1).toMatchObject({ attended: 1, paid: 0, amount: 0 });
 
     const att2 = afterImport.attendances.find(
       (a: { match_id: number; player_id: number }) =>
@@ -385,9 +385,7 @@ describe("Phase 5.2 P0: Import Transaction Atomicity & Excel Round-Trip Integrit
     expect(afterImport.summary.totalExpense).toBe(
       beforeExport.summary.totalExpense
     );
-    expect(afterImport.summary.totalUnpaidAmount).toBe(
-      beforeExport.summary.totalUnpaidAmount
-    );
+    expect(afterImport.summary).not.toHaveProperty("totalUnpaidAmount");
   });
 
   it("imports legacy 5-sheet workbook cleanly for backward compatibility", async () => {

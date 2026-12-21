@@ -246,9 +246,8 @@ describe("Phase 3.6 – Dashboard Intelligence Selectors", () => {
     const byMatch = buildCashflowSeries(data, "match");
     expect(byMatch.hasEnoughTrendData).toBe(true);
     expect(byMatch.points).toHaveLength(3);
-    // Trận 1: 200,000 collected (#1 + #3), 100,000 unpaid debt (#2)
     expect(byMatch.points[0].actualIncome).toBe(200000);
-    expect(byMatch.points[0].unpaidDebt).toBe(100000);
+    expect(byMatch.points[0]).not.toHaveProperty("unpaidDebt");
     expect(byMatch.points[0].expense).toBe(900000);
     expect(byMatch.points[0].net).toBe(-700000);
 
@@ -257,7 +256,6 @@ describe("Phase 3.6 – Dashboard Intelligence Selectors", () => {
     // T11/2026: Trận 2 match income (100,000) + Anh Sơn otherIncome (500,000) = 600,000
     expect(byMonth.points[1].actualIncome).toBe(600000);
     expect(byMonth.points[1].expense).toBe(950000);
-    expect(byMonth.points[1].unpaidDebt).toBe(0);
 
     // Insufficient data flag when < 2 periods
     const singleMatchData: FullAppData = {
@@ -275,16 +273,12 @@ describe("Phase 3.6 – Dashboard Intelligence Selectors", () => {
 
     expect(ci.totalAttendanceTurns).toBe(3); // #1 (T1), #2 (T1), #1 (T2)
     expect(ci.paidAttendedTurns).toBe(2);
-    expect(ci.unpaidAttendedTurns).toBe(1);
+    expect(ci).not.toHaveProperty("unpaidAttendedTurns");
     expect(ci.voluntaryTurns).toBe(1); // #3 (T1)
     expect(ci.totalPaidTurns).toBe(3);
-    expect(ci.totalUnpaidAmount).toBe(100000);
+    expect(ci).not.toHaveProperty("totalUnpaidAmount");
     expect(ci.totalVoluntaryAmount).toBe(100000);
 
-    // Voluntary donor (#3) must NEVER appear in topDebtors
-    expect(ci.topDebtors).toHaveLength(1);
-    expect(ci.topDebtors[0].playerId).toBe(2);
-    expect(ci.topDebtors[0].unpaidAmount).toBe(100000);
   });
 
   it("buildRecentTransactions excludes internal tournament reserve notes and sorts newest first", () => {
@@ -300,35 +294,22 @@ describe("Phase 3.6 – Dashboard Intelligence Selectors", () => {
   it("buildMatchAnalytics & buildManagementInsights emit only verified real alerts", () => {
     const data = makeFixtureData();
     const analytics = buildMatchAnalytics(data, new Date("2026-11-13T10:00:00Z"));
-    const collection = buildCollectionIntelligence(data);
 
     expect(analytics.upcomingMatch?.id).toBe(3);
     expect(analytics.latestMatch?.id).toBe(2);
     expect(analytics.missingPitchCostCount).toBe(1);
 
-    const insights = buildManagementInsights(data, analytics, collection, true);
+    const insights = buildManagementInsights(data, analytics);
     expect(insights.map((i) => i.id)).toEqual(
       expect.arrayContaining([
-        "unpaid-debt",
         "missing-venue",
         "missing-pitch-cost",
         "empty-rsvp",
         "latest-expense",
       ])
     );
-    expect(insights.find((i) => i.id === "unpaid-debt")?.targetTab).toBe(
-      "collection"
-    );
+    expect(insights.map(i => i.id)).not.toContain("unpaid-debt");
 
-    const playerInsights = buildManagementInsights(
-      data,
-      analytics,
-      collection,
-      false
-    );
-    expect(playerInsights.find((i) => i.id === "unpaid-debt")?.targetTab).toBe(
-      "matrix"
-    );
   });
 
   it("excludes internal transfer incomes (transfer & Chuyển quỹ nội bộ) from cashflow and recent transactions", () => {
@@ -472,12 +453,12 @@ describe("Phase 3.6 – Dashboard Intelligence Selectors", () => {
     expect(nov?.expense).toBe(950000 + 120000);
   });
 
-  it("preserves debt and voluntary donation semantics unchanged", () => {
+  it("keeps voluntary donations without ranking players by debt", () => {
     const data = makeFixtureData();
     const ci = buildCollectionIntelligence(data);
 
-    expect(ci.unpaidAttendedTurns).toBe(1);
-    expect(ci.totalUnpaidAmount).toBe(100000);
+    expect(ci).not.toHaveProperty("topDebtors");
+    expect(ci).not.toHaveProperty("totalUnpaidAmount");
     expect(ci.voluntaryTurns).toBe(1);
     expect(ci.totalVoluntaryAmount).toBe(100000);
   });

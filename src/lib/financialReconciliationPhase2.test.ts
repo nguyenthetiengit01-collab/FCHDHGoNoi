@@ -223,7 +223,7 @@ describe("Phase 2 — Financial & Business Reconciliation Test Suite", () => {
     expect(stats.attendeesCount).toBe(1); // Chỉ player B thực sự ra sân
     expect(stats.paidCount).toBe(1);
     expect(stats.collected).toBe(100000);
-    expect(stats.unpaidCount).toBe(0); // Không ai ra sân mà nợ
+    expect(stats).not.toHaveProperty("unpaidCount"); // Không ai ra sân mà nợ
   });
 
   // 4. Cầu thủ vắng mặt nhưng đóng tiền (Attended=0, Paid=1)
@@ -258,7 +258,7 @@ describe("Phase 2 — Financial & Business Reconciliation Test Suite", () => {
   });
 
   // 5. Cầu thủ có mặt nhưng chưa đóng (Attended=1, Paid=0)
-  it("5. Cầu thủ có mặt nhưng chưa đóng tiền (Attended=1, Paid=0): tính vào attendeesCount và nợ đọng, KHÔNG tính vào doanh thu", () => {
+  it("5. Cầu thủ có mặt nhưng chưa đóng tiền (Attended=1, Paid=0): tính vào attendeesCount và không tạo khoản phải thu, KHÔNG tính vào doanh thu", () => {
     const unpaidAttendee: MatchAttendance = {
       id: 1,
       match_id: 1,
@@ -275,7 +275,7 @@ describe("Phase 2 — Financial & Business Reconciliation Test Suite", () => {
     const [matchStats] = calculateMatchStats([mockMatch], [unpaidAttendee], []);
     expect(matchStats.attendeesCount).toBe(1);
     expect(matchStats.paidCount).toBe(0);
-    expect(matchStats.unpaidCount).toBe(1);
+    expect(matchStats).not.toHaveProperty("unpaidCount");
     expect(matchStats.collected).toBe(0);
 
     const summary = calculateFinancialSummary({
@@ -284,7 +284,7 @@ describe("Phase 2 — Financial & Business Reconciliation Test Suite", () => {
       expenses: [],
     });
     expect(summary.totalMatchIncome).toBe(0);
-    expect(summary.totalUnpaidAmount).toBe(100000);
+    expect(summary).not.toHaveProperty("totalUnpaidAmount");
     expect(summary.totalAttendeesCount).toBe(1);
   });
 
@@ -403,7 +403,6 @@ describe("Phase 2 — Financial & Business Reconciliation Test Suite", () => {
         currentBalance: 0,
         totalMatchesCount: 1,
         totalPlayersCount: 1,
-        totalUnpaidAmount: 0,
         categoryBreakdown: [],
       },
     });
@@ -559,7 +558,6 @@ describe("Phase 2 — Financial & Business Reconciliation Test Suite", () => {
         currentBalance: -200000,
         totalMatchesCount: 1,
         totalPlayersCount: 2,
-        totalUnpaidAmount: 0,
         categoryBreakdown: [],
       },
     };
@@ -611,7 +609,6 @@ describe("Phase 2 — Financial & Business Reconciliation Test Suite", () => {
         currentBalance: 0,
         totalMatchesCount: 0,
         totalPlayersCount: 2,
-        totalUnpaidAmount: 0,
         categoryBreakdown: [],
       },
     };

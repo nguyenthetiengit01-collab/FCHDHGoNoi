@@ -26,7 +26,6 @@ export function getEffectiveAttendance(
   playerId: number,
   existingAtt: MatchAttendance | undefined,
   draftItem: DraftItem | undefined,
-  defaultFee: number
 ): EffectiveAttendance {
   if (draftItem) {
     const isRemoved = Boolean(draftItem.removed);
@@ -52,7 +51,7 @@ export function getEffectiveAttendance(
   if (existingAtt) {
     return {
       paid: existingAtt.paid,
-      amount: existingAtt.amount > 0 ? existingAtt.amount : (existingAtt.paid ? defaultFee : defaultFee),
+      amount: existingAtt.paid === 1 ? existingAtt.amount : 0,
       attended: existingAtt.attended,
       walk_in: existingAtt.walk_in,
       isRemoved: false,
@@ -62,7 +61,7 @@ export function getEffectiveAttendance(
 
   return {
     paid: 0,
-    amount: defaultFee,
+    amount: 0,
     attended: 0,
     walk_in: 0,
     isRemoved: false,
@@ -71,23 +70,19 @@ export function getEffectiveAttendance(
 }
 
 /**
- * Tính toán tổng số tiền đã thu, số cầu thủ đã đóng, số cầu thủ chưa đóng trên phiếu nháp
  */
 export function calculateDraftTotals(
   participatingPlayers: Player[],
   attByPlayer: Map<number, MatchAttendance>,
   draft: CollectionDraftState,
-  defaultFee: number
 ): {
   totalCollected: number;
   totalPaidCount: number;
-  totalUnpaidCount: number;
   dirtyCount: number;
   netAmountDiff: number;
 } {
   let totalCollected = 0;
   let totalPaidCount = 0;
-  let totalUnpaidCount = 0;
   let origTotalCollected = 0;
 
   for (const player of participatingPlayers) {
@@ -100,7 +95,6 @@ export function calculateDraftTotals(
       player.id,
       orig,
       draft[player.id],
-      defaultFee
     );
 
     if (effective.isRemoved) {
@@ -110,8 +104,6 @@ export function calculateDraftTotals(
     if (effective.paid === 1) {
       totalCollected += effective.amount;
       totalPaidCount++;
-    } else {
-      totalUnpaidCount++;
     }
   }
 
@@ -120,7 +112,7 @@ export function calculateDraftTotals(
   for (const [pIdStr, item] of Object.entries(draft)) {
     const pId = Number(pIdStr);
     const orig = attByPlayer.get(pId);
-    const eff = getEffectiveAttendance(pId, orig, item, defaultFee);
+    const eff = getEffectiveAttendance(pId, orig, item);
     if (eff.isDirty) {
       dirtyCount++;
     }
@@ -129,7 +121,6 @@ export function calculateDraftTotals(
   return {
     totalCollected,
     totalPaidCount,
-    totalUnpaidCount,
     dirtyCount,
     netAmountDiff: totalCollected - origTotalCollected,
   };
@@ -141,21 +132,20 @@ export function calculateDraftTotals(
 export function buildBatchPayloadItems(
   draft: CollectionDraftState,
   attByPlayer: Map<number, MatchAttendance>,
-  defaultFee: number
 ): BatchCollectFeeItem[] {
   const items: BatchCollectFeeItem[] = [];
 
   for (const [pIdStr, item] of Object.entries(draft)) {
     const pId = Number(pIdStr);
     const orig = attByPlayer.get(pId);
-    const eff = getEffectiveAttendance(pId, orig, item, defaultFee);
+    const eff = getEffectiveAttendance(pId, orig, item);
 
     if (eff.isDirty) {
       items.push({
         player_id: pId,
         attended: eff.attended,
         paid: eff.paid,
-        amount: eff.amount,
+        amount: eff.paid === 1 ? eff.amount : 0,
         walk_in: item.walk_in,
         remove: eff.isRemoved,
       });
