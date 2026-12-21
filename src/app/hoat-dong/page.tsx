@@ -77,6 +77,7 @@ export default function HoatDongPage() {
   };
 
   const [visibleCount, setVisibleCount] = useState(ARTICLE_STEP);
+  const [order, setOrder] = useState("new");
   const [filtersReady, setFiltersReady] = useState(false);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
@@ -85,18 +86,23 @@ export default function HoatDongPage() {
     const category = ACTIVITY_CATEGORIES.find(c => c.id === params.get("category"));
     if (year && /^(\d{4}|unknown)$/.test(year)) setSelectedYear(year);
     if (category) setSelectedCategory(category.id);
+    const gallery = ACTIVITY_CATEGORIES.find(c => c.id === params.get("gallery"));
+    if (gallery) setGalleryCategory(gallery.id);
+    if (params.get("order") === "old") setOrder("old");
     setFiltersReady(true);
   }, []);
 
   useEffect(() => {
     if (!filtersReady) return;
     const url = new URL(window.location.href);
-    for (const [key, value] of [["year", selectedYear], ["category", selectedCategory]]) {
+    for (const [key, value] of [["year", selectedYear], ["category", selectedCategory], ["gallery", galleryCategory]]) {
       if (value === "all") url.searchParams.delete(key);
       else url.searchParams.set(key, value);
     }
+    if (order === "old") url.searchParams.set("order", order);
+    else url.searchParams.delete("order");
     if (url.href !== window.location.href) window.history.replaceState(null, "", url);
-  }, [filtersReady, selectedYear, selectedCategory]);
+  }, [filtersReady, selectedYear, selectedCategory, galleryCategory, order]);
 
   const [archiveError, setArchiveError] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -122,7 +128,7 @@ export default function HoatDongPage() {
     return () => controller.abort();
   }, [retry]);
 
-  const [order, setOrder] = useState("new");
+
   const sorted = useMemo(() => [...posts].sort((a, b) => b.publishedDate.localeCompare(a.publishedDate)), [posts]);
   const latest = sorted[0];
   const channels = ([
@@ -313,7 +319,7 @@ export default function HoatDongPage() {
               {searchQuery && (
                 <button
                   type="button"
-                  onClick={() => { setVisibleCount(ARTICLE_STEP); setSearchQuery(""); }}
+                  onClick={() => { setVisibleCount(ARTICLE_STEP); setVisiblePhotoCount(INITIAL_GALLERY_LIMIT); setSearchQuery(""); }}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-300 hover:text-white ds-focus-dark rounded px-1"
                 >
                   Xóa
@@ -349,7 +355,7 @@ export default function HoatDongPage() {
             Chưa tải đủ bài viết và ảnh. Kết quả tìm kiếm có thể còn thiếu.{" "}
             <button type="button" className="min-h-11 underline" onClick={() => { setLoading(true); setArchiveError(false); setRetry(n => n + 1); }}>Thử lại</button>
           </p>}
-        {!searchQuery && latest && (
+        {filtersReady && !searchQuery && selectedYear === "all" && selectedCategory === "all" && order === "new" && latest && (
           <section id="ban-tin" aria-label="Bản tin FC HĐH Gò Nổi" className="grid gap-4 lg:grid-cols-[1.6fr_1fr] scroll-mt-24">
             <Link href={"/hoat-dong/" + encodeURIComponent(latest.id)} className="group relative isolate flex min-h-80 items-end overflow-hidden rounded-xl bg-navy-800 p-5 sm:p-8 ds-focus-dark">
               {latest.featuredImage && <Image src={latest.featuredImage} alt="" fill sizes="(min-width: 1024px) 60vw, 100vw" unoptimized={!latest.featuredImage.startsWith("/")} className="-z-20 object-cover" />}
@@ -385,7 +391,7 @@ export default function HoatDongPage() {
               <option value="old">Cũ nhất</option>
             </select>
             {(selectedCategory !== "all" || selectedYear !== "all" || searchQuery) &&
-              <button className="min-h-11 font-bold text-gold-300 underline" onClick={() => { chooseYear("all"); setSearchQuery(""); }}>Xóa bộ lọc bài viết</button>}
+              <button className="min-h-11 font-bold text-gold-300 underline" onClick={() => { chooseYear("all", false); setSelectedCategory("all"); setSearchQuery(""); }}>Xóa bộ lọc bài viết</button>}
           </div>
         </div>
         <div role="group" aria-label="Lọc kỷ niệm theo năm" className="flex flex-wrap gap-2">
@@ -428,7 +434,8 @@ export default function HoatDongPage() {
               <button
                 type="button"
                 onClick={() => {
-                  chooseYear("all");
+                  chooseYear("all", false);
+                  setSelectedCategory("all");
                   setSearchQuery("");
                 }}
                 className="mt-4 px-4 py-2 rounded-xl bg-gold-500 text-slate-950 font-bold text-xs uppercase"
