@@ -347,13 +347,13 @@ export function ActivitiesMagazine({
           )}
         </PageContainer>
       </section>
-      <section id="gallery" className="bg-navy-950 text-slate-100">
+      <section id="gallery" className="bg-sky-50 text-slate-100">
         <PageContainer variant="broadcast" className="pt-16 sm:pt-24 pb-10">
           <Reveal>
             <SectionHeader
               eyebrow="06 // TƯ LIỆU SÂN CỎ • HÌNH ẢNH THỰC TẾ"
               title="Khoảnh khắc của đội"
-              surface="dark"
+              surface="light"
               displayFont
             />
             <Link href="/hoat-dong#ky-niem" className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-navy-950 px-4 text-sm font-bold text-gold-300 hover:bg-navy-700">
