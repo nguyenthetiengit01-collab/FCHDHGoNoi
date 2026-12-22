@@ -112,3 +112,18 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+self.addEventListener("push", (event) => {
+  const message = event.data?.json() || {};
+  event.waitUntil(self.registration.showNotification(message.title || "FC HĐH Gò Nổi tại TP.HCM", {
+    body: message.body || "Mở ứng dụng để xem lịch thi đấu.",
+    icon: "/icons/icon-192.png",
+    tag: message.tag || "schedule",
+    lang: "vi",
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow("/?tab=schedule"));
+});

@@ -1,5 +1,6 @@
 "use client";
 
+import { installGuide } from "./ScheduleNotifications";
 import React, { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Download, RefreshCw, X } from "lucide-react";
@@ -29,6 +30,7 @@ export function PwaManager() {
   const pathname = usePathname();
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
+  const [guide, setGuide] = useState("");
   const [showInstallBanner, setShowInstallBanner] = useState(false);
   const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(
     null
@@ -54,6 +56,13 @@ export function PwaManager() {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
+    const help = installGuide();
+    if (help) {
+      setGuide(help);
+      try {
+        if (!sessionStorage.getItem(INSTALL_DISMISSED_KEY)) setShowInstallBanner(true);
+      } catch { setShowInstallBanner(true); }
+    }
     const handleBeforeInstall = (e: Event) => {
       if (window.matchMedia("(display-mode: standalone)").matches ||
           (navigator as Navigator & { standalone?: boolean }).standalone) return;
@@ -196,18 +205,18 @@ export function PwaManager() {
               Cài đặt ứng dụng FC Gò Nổi
             </div>
             <p className="text-[11px] text-slate-300">
-              Mở nhanh lịch đấu &amp; quỹ đội ngay từ màn hình chính
+              {installPrompt ? "Mở nhanh lịch đấu và quỹ đội từ màn hình chính" : guide}
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
+            {installPrompt && <button
               type="button"
               onClick={handleInstallClick}
               className="inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-lg bg-navy-700 hover:bg-navy-600 border border-gold-500/50 text-gold-300 text-xs font-bold transition"
             >
               <Download className="h-3.5 w-3.5" />
               Cài đặt
-            </button>
+            </button>}
             <button
               type="button"
               aria-label="Đóng gợi ý cài đặt"
