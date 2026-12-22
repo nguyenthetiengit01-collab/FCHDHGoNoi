@@ -1,3 +1,4 @@
+import { generateVAPIDKeys } from "web-push";
 import { defineConfig } from "@playwright/test";
 import {
   HTML_REPORT_DIR,
@@ -49,6 +50,7 @@ export default defineConfig({
     env: {
       ...process.env,
       NODE_ENV: "development",
+      SCHEDULE_VAPID: JSON.stringify(generateVAPIDKeys()),
       USE_LOCAL_SQLITE: "true",
       SQLITE_DB_PATH: QA_DB_PATH,
       AUTH_SECRET: "phase65-synthetic-qa-secret-32-chars",

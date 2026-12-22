@@ -2,7 +2,8 @@ import { revalidatePath } from "next/cache";
 import { privateResponse } from "@/lib/privateResponse";
 import { createHash } from "node:crypto";
 import type { Player } from "@/types/app";
-import { NextRequest, NextResponse } from "next/server";
+import { scheduleNotice, sendSchedule, type Fixture } from "@/lib/schedulePush";
+import { after, NextRequest, NextResponse } from "next/server";
 import {
   getAsyncDb,
   getFullAppData,
@@ -476,6 +477,13 @@ async function handlePOST(req: NextRequest) {
       if (!error) auditRecordedInTx = true;
       return error;
     }
+
+    const notify = !!process.env.SCHEDULE_VAPID &&
+      ["upsert_match", "delete_match", "set_match_status"].includes(action);
+    let fixtureId = notify ? Number(action === "set_match_status" ? payload.match_id : payload.id) : 0;
+    const previous = fixtureId ? await db.queryOne<Fixture>(
+      "SELECT id,status,match_date,kickoff_time,venue,opponent FROM matches WHERE id=?", [fixtureId]
+    ) : null;
 
     switch (action) {
       case "upsert_player": {
@@ -1078,6 +1086,7 @@ async function handlePOST(req: NextRequest) {
           );
 
           const newMatchId = Number(res.lastInsertRowid);
+          fixtureId = newMatchId;
           const allPlayers = await db.query<{ id: number }>(
             "SELECT id FROM players"
           );
@@ -2186,6 +2195,16 @@ async function handlePOST(req: NextRequest) {
     }
 
     const updated = await getFullAppData();
+    if (notify && fixtureId) {
+      const current = updated.matches.find(m => m.id === fixtureId);
+      const notice = scheduleNotice(previous ?? undefined, current);
+      if (notice && (current || action === "delete_match")) {
+        after(async () => {
+          try { await sendSchedule(db, notice); }
+          catch { console.warn("Schedule notification delivery unavailable"); }
+        });
+      }
+    }
     const responseData =
       validatedMember &&
       (validatedMember.access_role !== "manager" || session?.accessRole !== "manager")

@@ -1,5 +1,6 @@
 "use client";
 
+import { ScheduleNotifications } from "./ScheduleNotifications";
 import { matchInvitation } from "../lib/matchInvitation";
 import { ClubLogo } from "@/components/ClubLogo";
 import React, { useState } from "react";
@@ -581,6 +582,7 @@ export function ScheduleTab({
 
   return (
     <div className="space-y-5">
+      <ScheduleNotifications />
       {/* THANH CHUYỂN ĐỔI 2 KHÔNG GIAN RIÊNG BIỆT: LỊCH TUẦN HIỆN TẠI vs TRẬN ĐẤU ĐÃ KẾT THÚC */}
       <div className="rounded-xl bg-white p-3.5 sm:p-4 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
         <div className="grid grid-cols-2 rounded-lg bg-navy-950 p-1 border border-navy-700">
