@@ -248,15 +248,15 @@ export default function ArticleClient({ post, relatedPosts }: {
               <span>Cầu thủ góp mặt trong hoạt động này</span>
             </h3>
             <div className="flex flex-wrap items-center gap-2">
-              {post.taggedPlayerNames.map((name) => (
-                <span
-                  key={name}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-gold-500/20 border border-white/15 text-xs font-bold text-sky-100"
-                >
-                  <span className="h-2 w-2 rounded-full bg-gold-500" />
-                  <span>{name}</span>
-                </span>
-              ))}
+              {post.taggedPlayerNames.map((name, index) => {
+                const profile = post.taggedProfiles?.[index];
+                const className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-gold-500/20 border border-white/15 text-xs font-bold text-sky-100";
+                return profile ? (
+                  <Link key={name} href={profile.path} prefetch={false} className={className + " hover:underline"}>
+                    {name}{profile.jersey != null && " #" + profile.jersey}
+                  </Link>
+                ) : <span key={name} className={className}>{name}</span>;
+              })}
             </div>
           </div>
         )}

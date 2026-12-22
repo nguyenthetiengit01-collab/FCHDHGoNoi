@@ -532,14 +532,15 @@ export default function HoatDongPage() {
                             <span className="text-[10px] text-sky-200/60 font-bold uppercase">
                               Cầu thủ:
                             </span>
-                            {post.taggedPlayerNames.map((name) => (
-                              <span
-                                key={name}
-                                className="px-2 py-0.5 rounded-md bg-white/10 text-sky-200 text-[10px] font-semibold border border-white/10"
-                              >
-                                {name}
-                              </span>
-                            ))}
+                            {post.taggedPlayerNames.map((name, index) => {
+                              const profile = post.taggedProfiles?.[index];
+                              const className = "px-2 py-0.5 rounded-md bg-white/10 text-sky-200 text-[10px] font-semibold border border-white/10";
+                              return profile ? (
+                                <Link key={name} href={profile.path} prefetch={false} className={className + " hover:underline"}>
+                                  {name}{profile.jersey != null && " #" + profile.jersey}
+                                </Link>
+                              ) : <span key={name} className={className}>{name}</span>;
+                            })}
                           </div>
                         )}
                       </div>

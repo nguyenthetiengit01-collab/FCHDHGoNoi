@@ -23,6 +23,7 @@ export interface ClubActivityPost {
   paragraphs: string[];
   quote?: string;
   highlights?: string[];
+  taggedProfiles?: ({ path: string; jersey: number | null } | null)[];
   taggedPlayerNames?: string[]; // Danh sách cầu thủ gắn liền với bài viết / kỷ niệm
 }
 

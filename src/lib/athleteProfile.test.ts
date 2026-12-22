@@ -11,6 +11,7 @@ import {
   formatBirthYear,
   getPlayerAgeText,
   BIRTH_YEAR_OPTIONS,
+  profileId,
   getPlayerProfilePath,
   getPlayerProfileUrl,
 } from "./athleteProfile";
@@ -151,4 +152,15 @@ describe("BroadcastAthleteCard - Deep Module Domain Logic", () => {
     expect(update.profile_image_url).toBeUndefined();
     expect(update).not.toHaveProperty("gallery_urls");
   });
+});
+
+it("keeps the player identity across name and shirt changes", () => {
+  const player = { id: 27, full_name: "Đặng Văn An", jersey_number: 7 };
+  expect(getPlayerProfilePath(player)).toBe("/cau-thu/dang-van-an-7-aa");
+  for (const jersey_number of [7, 0, null, 22]) {
+    const path = getPlayerProfilePath({ ...player, jersey_number });
+    expect(profileId(path.split("/")[2])).toBe(27);
+  }
+  expect(profileId("7")).toBeNull();
+  expect(profileId("invalid")).toBeNull();
 });

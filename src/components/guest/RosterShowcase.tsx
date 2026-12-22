@@ -1,5 +1,6 @@
 "use client";
 
+import { getPlayerProfilePath } from "@/lib/athleteProfile";
 import React, { useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -311,7 +312,7 @@ export function RosterShowcase({
               >
                 <Link
                   ref={profileLinkRef}
-                  href={`/cau-thu/${selectedPlayer.id}`}
+                  href={getPlayerProfilePath(selectedPlayer)}
                   aria-label={`Mở hồ sơ công khai của ${selectedPlayer.full_name}`}
                   className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-navy-950 hover:bg-navy-950 hover:text-white hover:border-navy-950 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900"
                 >

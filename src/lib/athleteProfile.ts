@@ -242,7 +242,32 @@ export const BIRTH_YEAR_OPTIONS: number[] = Array.from(
 /**
  * Đường dẫn nội bộ đến hồ sơ cầu thủ độc lập
  */
-export function getPlayerProfilePath(playerId: number | string): string {
+type ProfileRef = Pick<Player, "id" | "full_name" | "jersey_number">;
+
+// A stable alphabetic suffix keeps old links valid after shirt changes.
+function profileKey(id: number) {
+  let key = "";
+  while (id > 0) {
+    id--;
+    key = String.fromCharCode(97 + id % 26) + key;
+    id = Math.floor(id / 26);
+  }
+  return key;
+}
+
+export function profileId(segment: string): number | null {
+  const key = /^[a-z0-9]+(?:-[a-z0-9]+)*-(?:[0-9]+|na)-([a-z]+)$/.exec(segment)?.[1];
+  if (!key) return null;
+  const id = [...key].reduce((n, c) => n * 26 + c.charCodeAt(0) - 96, 0);
+  return Number.isSafeInteger(id) ? id : null;
+}
+
+export function getPlayerProfilePath(playerId: ProfileRef | number | string): string {
+  if (typeof playerId === "object") {
+    const slug = playerId.full_name.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
+      .replace(/đ/g, "d").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    return "/cau-thu/" + [slug || "vdv", playerId.jersey_number ?? "na", profileKey(playerId.id)].join("-");
+  }
   return `/cau-thu/${playerId}`;
 }
 
@@ -250,10 +275,10 @@ export function getPlayerProfilePath(playerId: number | string): string {
  * Đường dẫn URL đầy đủ đến hồ sơ cầu thủ để chia sẻ đa nền tảng
  */
 export function getPlayerProfileUrl(
-  playerId: number | string,
+  playerId: ProfileRef | number | string,
   baseUrl = "https://fchdhgonoi.vercel.app"
 ): string {
-  return `${baseUrl.replace(/\/+$/, "")}/cau-thu/${playerId}`;
+  return `${baseUrl.replace(/\/+$/, "")}${getPlayerProfilePath(playerId)}`;
 }
 
 

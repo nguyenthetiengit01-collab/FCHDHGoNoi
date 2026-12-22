@@ -1,4 +1,4 @@
-import { getPublicArticle, safeParseArr } from "@/lib/publicArticle";
+import { linkPlayers, getPublicArticle, safeParseArr } from "@/lib/publicArticle";
 import { NextRequest, NextResponse } from "next/server";
 import { getAsyncDb } from "@/lib/db";
 import { CLUB_ACTIVITIES_POSTS, type ClubActivityPost } from "@/data/clubActivities";
@@ -109,7 +109,7 @@ export async function GET(req: NextRequest) {
           }));
 
     return NextResponse.json(
-      { posts, ...(archive ? { more: (rows?.length ?? 0) > limit } : {}) },
+      { posts: archive ? await linkPlayers(posts) : posts, ...(archive ? { more: (rows?.length ?? 0) > limit } : {}) },
       { status: 200, headers: { "Cache-Control": "public, max-age=60, stale-while-revalidate=300" } }
     );
   } catch {

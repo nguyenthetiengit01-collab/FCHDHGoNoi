@@ -1,7 +1,7 @@
 import { publicAttendance, publicSeasons } from "./publicAttendance";
 import { cache } from "react";
 import { getAsyncDb } from "@/lib/db";
-import { formatBirthYear, getFeaturedGallery } from "@/lib/athleteProfile";
+import { profileId, formatBirthYear, getFeaturedGallery } from "@/lib/athleteProfile";
 import { getTeamStatistics } from "@/lib/teamStatistics";
 import { CLUB_ACTIVITIES_POSTS, type ClubActivityPost } from "@/data/clubActivities";
 import {
@@ -290,8 +290,9 @@ export const getPublicPlayerProfileByIdOrJersey = cache(
     attendances: MatchAttendance[];
   }> => {
     const db = getAsyncDb();
-    const numeric = Number(idOrJersey);
-    const row = Number.isInteger(numeric)
+    const key = profileId(idOrJersey);
+    const numeric = key ?? (/^\d+$/.test(idOrJersey) ? Number(idOrJersey) : NaN);
+    const row = Number.isSafeInteger(numeric)
       ? await db.queryOne<{
           id: number;
           code_order: number;
@@ -317,7 +318,7 @@ export const getPublicPlayerProfileByIdOrJersey = cache(
            WHERE id = ? OR jersey_number = ?
            ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END
            LIMIT 1`,
-          [numeric, numeric, numeric]
+          [numeric, key === null ? numeric : null, numeric]
         )
       : null;
 

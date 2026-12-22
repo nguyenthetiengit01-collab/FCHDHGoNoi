@@ -1,5 +1,6 @@
 "use client";
 
+import { getPlayerProfilePath } from "@/lib/athleteProfile";
 import { ClubLogo } from "@/components/ClubLogo";
 import React, { useMemo, useState } from "react";
 import {
@@ -134,7 +135,7 @@ export function BroadcastAthleteCard({
     season: period,
     appearances: matchesPlayed + " / " + eligibleMatchesCount,
     rate: formatAttendanceRate(attendanceRate),
-    profile: "fchdhgonoi.vercel.app/cau-thu/" + player.id,
+    profile: "fchdhgonoi.vercel.app" + getPlayerProfilePath(player),
   }), [player.full_name, player.jersey_number, player.hometown, player.id, position, hamlet,
     cleanBirthYear, period, matchesPlayed, eligibleMatchesCount, attendanceRate]);
   const exportButton = <AthleteCardExport key={player.id} card={card} portrait={portrait || ""}
@@ -263,7 +264,7 @@ export function BroadcastAthleteCard({
             />
             <span>FC HỘI ĐỒNG HƯƠNG GÒ NỔI • OFFICIAL ATHLETE</span>
           </div>
-          <span className="font-mono text-slate-300">fchdhgonoi.vercel.app/cau-thu/{player.id}</span>
+          <span className="font-mono text-slate-300">fchdhgonoi.vercel.app{getPlayerProfilePath(player)}</span>
         </div>
       </div>
     );
