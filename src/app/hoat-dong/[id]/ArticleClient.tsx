@@ -248,15 +248,15 @@ export default function ArticleClient({ post, relatedPosts }: {
               <span>Cầu thủ góp mặt trong hoạt động này</span>
             </h3>
             <div className="flex flex-wrap items-center gap-2">
-              {post.taggedPlayerNames.map((name) => (
-                <span
-                  key={name}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-gold-500/20 border border-white/15 text-xs font-bold text-sky-100"
-                >
-                  <span className="h-2 w-2 rounded-full bg-gold-500" />
-                  <span>{name}</span>
-                </span>
-              ))}
+              {post.taggedPlayerNames.map((name, index) => {
+                const profile = post.taggedProfiles?.[index];
+                const className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-gold-500/20 border border-white/15 text-xs font-bold text-sky-100";
+                return profile ? (
+                  <Link key={name} href={profile.path} prefetch={false} className={className + " hover:underline"}>
+                    {name}{profile.jersey != null && " #" + profile.jersey}
+                  </Link>
+                ) : <span key={name} className={className}>{name}</span>;
+              })}
             </div>
           </div>
         )}
@@ -317,6 +317,32 @@ export default function ArticleClient({ post, relatedPosts }: {
         )}
 
         {/* Nút điều hướng cuối bài */}
+        {post.id === "post-kn-1" ? (
+          <aside id="que-huong" aria-labelledby="que-huong-title" className="mt-10 scroll-mt-24 rounded-xl border border-white/15 bg-navy-800 p-5 sm:p-7">
+            <p className="text-sm font-semibold text-gold-300">Xã Gò Nổi • TP. Đà Nẵng</p>
+            <h2 id="que-huong-title" className="mt-2 text-xl font-bold text-white">Quê mình ở đâu?</h2>
+            <p className="mt-3 leading-7 text-slate-200">
+              Trên sân bóng ở TP.HCM, khi hỏi nhau “Ở mô bên Gò Nổi?”, anh em vẫn gọi những cái tên thân thuộc
+              như Điện Phong, Điện Trung hay Điện Quang. Đó là ba xã trước đây thuộc thị xã Điện Bàn, tỉnh Quảng Nam,
+              nay hợp nhất thành xã Gò Nổi, TP. Đà Nẵng.
+            </p>
+            <p className="mt-3 leading-7 text-slate-200">
+              Trên thẻ cầu thủ, FC HĐH Gò Nổi tại TP.HCM vẫn giữ tên xã cũ để anh em nhận ra người cùng quê,
+              cùng xóm ngay từ lần đầu gặp mặt.
+            </p>
+            <p className="mt-4 text-sm leading-6 text-slate-300">
+              Theo Cổng thông tin điện tử xã Gò Nổi,{" "}
+              <a href="https://gonoi.danang.gov.vn/chi-tiet-tin/group/113/nid/4410/suc-song-moi-cua-que-huong-go-noi" target="_blank" rel="noopener noreferrer" className="font-semibold text-gold-300 underline underline-offset-4 hover:text-white">
+                Sức sống mới của quê hương Gò Nổi <span aria-hidden="true">↗</span>
+              </a>
+            </p>
+          </aside>
+        ) : (
+          <Link href="/hoat-dong/post-kn-1#que-huong" className="mt-8 inline-flex min-h-11 items-center text-sm font-semibold text-gold-300 underline underline-offset-4 hover:text-white">
+            Đọc thêm về quê hương Gò Nổi và ba xã xưa
+          </Link>
+        )}
+
         <div className="mt-12 pt-8 border-t border-white/15 flex flex-wrap items-center justify-between gap-4">
           <Link
             href="/hoat-dong"

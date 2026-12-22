@@ -70,7 +70,7 @@ for (const viewport of [
       const share = actions.getByRole("button", { name: "Chia sẻ", exact: true });
       const manual = actions.getByRole("textbox", { name: "Liên kết hồ sơ để sao chép thủ công", exact: true });
       const copied = actions.getByText("Đã sao chép liên kết hồ sơ.", { exact: true });
-      const expectedUrl = new URL("/cau-thu/2", page.url()).href;
+      const expectedUrl = new URL("/cau-thu/tran-van-qa-hai-4-b", page.url()).href;
       await expect(copy).toBeVisible();
       await expect(share).toBeVisible();
       const copyBox = (await copy.boundingBox())!;

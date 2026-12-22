@@ -1,5 +1,6 @@
 "use client";
 
+import { getPlayerProfilePath } from "@/lib/athleteProfile";
 import React, { useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -194,19 +195,19 @@ export function RosterShowcase({
   return (
       <section
         id="squad-section"
-        className="relative bg-navy-950 text-slate-100 py-16 sm:py-24 overflow-hidden border-y border-white/10"
+        className="relative bg-sky-50 text-navy-950 py-16 sm:py-24 overflow-hidden border-y border-white/10"
       >
         <PageContainer variant="broadcast">
           <Reveal>
-            <div className="pb-6 border-b border-white/10">
+            <div className="pb-6 border-b border-slate-300">
               <SectionHeader
                 eyebrow={`03 // ĐỘI HÌNH & HỒ SƠ ${totalPlayerCount}+ CẦU THỦ`}
                 title={`Đội hình ${totalPlayerCount}+ chiến binh`}
                 description="Chọn cầu thủ để xem thẻ VĐV, hồ sơ và thành tích theo năm thi đấu."
-                surface="dark"
+                surface="light"
                 displayFont
                 actions={
-                  <Badge variant="gold" surface="dark" size="md">
+                  <Badge variant="gold" surface="light" size="md">
                     {totalPlayerCount}+ Cầu thủ chính thức
                   </Badge>
                 }
@@ -285,7 +286,7 @@ export function RosterShowcase({
               <div className="max-h-72 space-y-2 overflow-y-auto pr-1 lg:max-h-[640px]">
                 {displayedSquad.length === 0 ? (
                   <EmptyState
-                    surface="dark"
+                    surface="light"
                     compact
                     title="Không tìm thấy cầu thủ"
                     description="Thử đổi từ khóa hoặc bộ lọc vị trí."
@@ -311,7 +312,7 @@ export function RosterShowcase({
               >
                 <Link
                   ref={profileLinkRef}
-                  href={`/cau-thu/${selectedPlayer.id}`}
+                  href={getPlayerProfilePath(selectedPlayer)}
                   aria-label={`Mở hồ sơ công khai của ${selectedPlayer.full_name}`}
                   className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-navy-950 hover:bg-navy-950 hover:text-white hover:border-navy-950 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy-900"
                 >

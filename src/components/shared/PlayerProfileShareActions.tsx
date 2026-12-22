@@ -1,5 +1,6 @@
 "use client";
 
+import { getPlayerProfilePath } from "@/lib/athleteProfile";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Check, Copy, Share2 } from "lucide-react";
 import { Button, Input } from "@/components/ui";
@@ -27,7 +28,7 @@ export function PlayerProfileShareActions({ player }: PlayerProfileShareActionsP
     if (busy) return;
 
     triggerRef.current = event.currentTarget;
-    const url = new URL(`/cau-thu/${player.id}`, window.location.origin).href;
+    const url = new URL(getPlayerProfilePath(player), window.location.origin).href;
     setBusy(true);
     setCopied(false);
 

@@ -1,6 +1,7 @@
+import { getPlayerProfilePath } from "@/lib/athleteProfile";
 import React from "react";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getPublicPlayerProfileByIdOrJersey, getPublicTeammates } from "@/lib/publicHome";
 import { getPlayerPositionBadge, getPlayerHamlet, getPlayerProfileImage } from "@/lib/athleteProfile";
 import { PlayerProfileClient } from "@/components/PlayerProfileClient";
@@ -37,11 +38,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     title,
     description,
-    alternates: { canonical: `/cau-thu/${player.id}` },
+    alternates: { canonical: getPlayerProfilePath(player) },
     openGraph: {
       title,
       description,
-      url: `https://fchdhgonoi.vercel.app/cau-thu/${player.id}`,
+      url: `https://fchdhgonoi.vercel.app${getPlayerProfilePath(player)}`,
       siteName: "FC Hội Đồng Hương Gò Nổi",
       images: [
         {
@@ -67,6 +68,9 @@ export default async function CauThuProfilePage({ params }: PageProps) {
   const { player, matches, attendances } = await getPublicPlayerProfileByIdOrJersey(id);
 
   if (!player) notFound();
+
+  const path = getPlayerProfilePath(player);
+  if (path !== "/cau-thu/" + id) redirect(path);
 
   const safePlayer = {
     ...player,

@@ -1,7 +1,26 @@
+import { getPlayerProfilePath } from "./athleteProfile";
 import { cache } from "react";
 import { getAsyncDb } from "@/lib/db";
 import { CLUB_ACTIVITIES_POSTS, type ClubActivityPost } from "@/data/clubActivities";
 import { toPublicGalleryArray, toPublicMediaSrc } from "@/lib/publicHome";
+
+export async function linkPlayers(posts: ClubActivityPost[]) {
+  if (!posts.some(post => post.taggedPlayerNames?.length)) return posts;
+  const players = await getAsyncDb().query<{
+    id: number; full_name: string; short_name: string; jersey_number: number | null;
+  }>("SELECT id, full_name, short_name, jersey_number FROM players");
+  const normalize = (name: string) => name.trim().normalize("NFC").toLowerCase();
+  return posts.map(post => ({
+    ...post,
+    taggedProfiles: post.taggedPlayerNames?.map(name => {
+      const matches = players.filter(p => [p.full_name, p.short_name].some(
+        value => value && normalize(value) === normalize(name)
+      ));
+      if (matches.length !== 1) return null;
+      return { path: getPlayerProfilePath(matches[0]), jersey: matches[0].jersey_number };
+    }),
+  }));
+}
 
 export function safeParseArr(raw: string | null | undefined): string[] {
   if (!raw) return [];
@@ -75,7 +94,7 @@ export const getPublicArticle = cache(async (idParam: string) => {
       }
     : CLUB_ACTIVITIES_POSTS.find((p) => p.id === idParam || p.slug === idParam);
 
-  return post;
+  return post ? (await linkPlayers([post]))[0] : undefined;
 });
 
 export async function relatedArticles(id: string) {

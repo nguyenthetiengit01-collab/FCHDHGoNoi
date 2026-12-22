@@ -1,5 +1,6 @@
 "use client";
 
+import { getPlayerProfilePath } from "@/lib/athleteProfile";
 import { ClubLogo } from "@/components/ClubLogo";
 import React, { useState } from "react";
 import Image from "next/image";
@@ -149,7 +150,7 @@ export function PlayerProfileClient({
                 return (
                   <Link
                     key={tm.id}
-                    href={`/cau-thu/${tm.id}`}
+                    href={getPlayerProfilePath(tm)}
                     prefetch={false}
                     className="group rounded-xl p-3 bg-navy-900 hover:bg-navy-800 border border-white/10 hover:border-gold-400/50 transition-colors flex flex-col items-center text-center cursor-pointer"
                   >
