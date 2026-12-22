@@ -302,6 +302,9 @@ export default function HoatDongPage() {
               title="Hoạt động và kỷ niệm"
               description="Những trận đấu, buổi giao lưu và câu chuyện của anh em Điện Phong - Điện Trung - Điện Quang trong màu áo FC HĐH Gò Nổi tại TP.HCM."
             />
+            <Link href="/hoat-dong/post-kn-1#que-huong" className="mt-3 inline-flex min-h-11 items-center text-sm font-bold text-gold-300 underline underline-offset-4 hover:text-white">
+              Tìm hiểu quê hương Gò Nổi
+            </Link>
           </div>
 
           <FilterBar surface="dark" className="justify-between">
